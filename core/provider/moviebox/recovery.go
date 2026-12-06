@@ -22,6 +22,19 @@ const streamUserAgent = "ExoPlayerLib/2.19.1"
 // resourcePageLimit bounds resource pagination so a broken pager cannot loop.
 const resourcePageLimit = 20
 
+// resourcePageSize is the largest page the live cluster accepts. A bigger
+// perPage is answered with HTTP 400 for every page, which silently emptied the
+// duration scan, the per-episode caption id and the resource rung.
+const resourcePageSize = 20
+
+// ugcPageLimit bounds collection pagination. Collections are ordered by
+// episode and can be longer than one page (One Piece: 1155 items), so a single
+// page silently stranded every episode past the first fifty.
+const ugcPageLimit = 100
+
+// ugcPageSize is what the download-list endpoint accepts (it rejects 100).
+const ugcPageSize = 50
+
 // resolveStream walks the reference clients' stream-recovery ladder. It exists
 // because the gateway deliberately answers unofficial clients with a 23-second
 // "please update your app" decoy (OFFICIAL_API_DOCUMENTATION.md §3 Phase 5), and
@@ -279,38 +292,51 @@ func (p *Provider) ugcBypass(ctx context.Context, id string, season, episode int
 // in a collection with no markers at all, as Kotlin does
 // (LocalMovieBoxServer.kt:864-890).
 func (p *Provider) ugcCollection(ctx context.Context, collectionID string, season, episode int) []wireUGCResource {
-	var dl wireUGCDownload
-	path := "/wefeed-mobile-bff/ugc/collection/download-list?" + query("collectionId", collectionID, "page", "1", "perPage", "50")
-	if err := p.call(ctx, http.MethodGet, path, "", &dl); err != nil {
-		return nil
-	}
 	se, ep := targetEpisode(season, episode)
 	var bare []wireUGCResource
 	bareSet := false
-	for _, it := range dl.Items {
-		switch ugcMarkerRank(it.EpTitle, it.Title, se, ep) {
-		case 2:
-			return it.Resources
-		case 1:
-			// Remembered, not returned: a later item may name the season and
-			// episode exactly and outrank a bare episode marker.
-			if !bareSet {
-				bare, bareSet = it.Resources, true
+	var first []wireUGCResource
+	firstSet := false
+	marked := false
+	for page := 1; page <= ugcPageLimit; page++ {
+		var dl wireUGCDownload
+		path := "/wefeed-mobile-bff/ugc/collection/download-list?" +
+			query("collectionId", collectionID, "page", strconv.Itoa(page), "perPage", strconv.Itoa(ugcPageSize))
+		if err := p.call(ctx, http.MethodGet, path, "", &dl); err != nil {
+			break
+		}
+		for _, it := range dl.Items {
+			if !firstSet {
+				first, firstSet = it.Resources, true
 			}
+			if ugcHasEpisodeMarker(it.EpTitle, it.Title) {
+				marked = true
+			}
+			switch ugcMarkerRank(it.EpTitle, it.Title, se, ep) {
+			case 2:
+				return it.Resources
+			case 1:
+				// Remembered, not returned: a later item may name the season
+				// and episode exactly and outrank a bare episode marker.
+				if !bareSet {
+					bare, bareSet = it.Resources, true
+				}
+			}
+		}
+		// A first page with no episode marker is a film collection (one video),
+		// not an episode tree: paging further cannot identify the episode.
+		if page == 1 && !marked {
+			if ep == 1 && firstSet {
+				return first
+			}
+			return nil
+		}
+		if !dl.Pager.HasMore {
+			break
 		}
 	}
 	if bareSet {
 		return bare
-	}
-	marked := false
-	for _, it := range dl.Items {
-		if ugcHasEpisodeMarker(it.EpTitle, it.Title) {
-			marked = true
-			break
-		}
-	}
-	if ep == 1 && !marked && len(dl.Items) > 0 {
-		return dl.Items[0].Resources
 	}
 	return nil
 }
@@ -520,7 +546,7 @@ func (p *Provider) resources(ctx context.Context, id string, season, episode int
 	var out []wireResourceItem
 	for page := 1; page <= resourcePageLimit; page++ {
 		var listing wireResourcePage
-		params := append(append([]string{}, base...), "page", strconv.Itoa(page), "perPage", "50")
+		params := append(append([]string{}, base...), "page", strconv.Itoa(page), "perPage", strconv.Itoa(resourcePageSize))
 		if err := p.call(ctx, http.MethodGet, "/wefeed-mobile-bff/subject-api/resource?"+query(params...), "", &listing); err != nil {
 			return out, len(out) > 0
 		}
@@ -569,6 +595,9 @@ type wireUGCFirst struct {
 
 type wireUGCDownload struct {
 	Items []wireUGCItem `json:"items"`
+	Pager struct {
+		HasMore bool `json:"hasMore"`
+	} `json:"pager"`
 }
 
 type wireUGCItem struct {

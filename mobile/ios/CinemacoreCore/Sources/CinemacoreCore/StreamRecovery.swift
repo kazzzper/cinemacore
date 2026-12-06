@@ -16,6 +16,20 @@ public enum StreamRecovery {
     /// Bounds resource pagination so a broken pager cannot loop.
     static let resourcePageLimit = 20
 
+    /// The largest page the live cluster accepts on the resource listing. A
+    /// bigger `perPage` is answered with HTTP 400 for every page, which
+    /// silently emptied the duration scan, the per-episode caption id and the
+    /// resource rung (its links are the decoy anyway).
+    static let resourcePageSize = 20
+
+    /// Bounds collection pagination. A UGC collection holds more episodes than
+    /// one page (One Piece: 1155 items), so reading page one stranded every
+    /// episode past the fiftieth.
+    static let ugcPageLimit = 100
+
+    /// What the download-list endpoint accepts (`perPage=100` is rejected).
+    static let ugcPageSize = 50
+
     // MARK: - Decoy detection (rung gate)
 
     /// Whether `raw` is the anti-piracy placeholder instead of content.

@@ -262,3 +262,62 @@ disconnected before the gesture could be checked on the SM-G960F.
 - `WebStreamView` was red on the shared tree (another harness's in-flight web-message listener):
   `WebMessageCompat` and `JavaScriptReplyProxy` are top-level `androidx.webkit` types, not nested in
   `WebViewCompat`. Corrected the references and imports; no behaviour change.
+- 2026-12-06T13:41:18.997Z — registered (opencode)
+- 2026-12-06T13:41:31.014Z — claimed T-043 — iOS + core: episodes past the first provider collection page resolve
+
+## T-043 · "some series: no available source" after the HEVC fix
+
+**Reported:** after the `hev1` → `hvc1` work, some series report no playable source.
+
+**Not HEVC.** Two live provider bugs starve the recovery ladder for series; the play-info rung
+answers with the 23-second decoy for every series sampled (120 of them), so UGC is the only path:
+
+1. `ugc/collection/download-list` was read **page 1 only** (`perPage=50`). Collections are ordered
+   by episode and longer than 50 items (One Piece: 1155), so every episode past the fiftieth — and
+   every later season whose exact `S{se}EP{ep}` marker sat on page 2+ — resolved to nothing (or, via
+   the bare-`E` fallback, to season one's episode).
+   Live proof: `/v1/play?subjectId=398...&season=1&episode=60` answered
+   `502 stream_unavailable` before the fix; it now returns 4 renditions.
+2. `subject-api/resource` was asked for `perPage=50`. The live cluster rejects anything above
+   **20** with HTTP 400, so the page never arrived: episode durations were always empty, the
+   per-episode caption id fell back to the title's detector (episode 3 showed episode 1's
+   subtitles), and rung 4 was dead. Fixed to `perPage=20` on Go, iOS (Android still T-044).
+
+**Changed**
+- `core/provider/moviebox/recovery.go`: `ugcCollection` follows the pager until the marker is found
+  or `hasMore` is false (bounded by `ugcPageLimit`), keeping the exact-beats-bare ranking; the first
+  page with no marker is still treated as a single-video collection. `resources` now sends
+  `perPage=20`.
+- `mobile/ios/CinemacoreCore`: same two rules (`StreamRecovery.ugcPageLimit/resourcePageSize`,
+  `UGCDownload.pager`).
+- Tests: Go `TestStream_PagesTheUGCCollection`, `TestStream_ResourceListingUsesAcceptedPageSize`;
+  iOS two paging tests + the `perPage=20` assertion (stub gained page-aware routes).
+
+**Verified**
+- `go build ./...`, `go test ./core/provider/moviebox/`, full `swift test` (452) green.
+- Live, via the local server: Black-ish S1E1 vs S5E1 now return different renditions (S5E1 used to
+  fall back to S1's bare `E1`), S8E1 resolves with its own subtitle tracks, durations are back
+  (1291s…), One Piece S1E60 and S1E900 resolve.
+- Device not checked (no phone attached); the app target is unchanged apart from Core.
+
+**Cost note:** a collection request now walks pages until the marker. Episodes 1–50 are one request;
+S1E900 is ~18 sequential requests (~13s in this environment). Only the UGC rung pays it, and it is
+the rung every series uses. A binary search over the ordered listing is the follow-up if the wait is
+felt on device.
+
+**Parity:** Android had both bugs (`DirectMovieBoxRepository.kt:269`, `:349`) — fixed in T-044
+in the same session, row flipped in `docs/PARITY.md`.
+- 2026-12-06T13:41:54.645Z — updated T-043 -> review: Go+iOS green (452 swift tests), live One Piece S1E60/900 + Black-ish S5E1/S8E1 resolve; device check pending; Android parity T-044
+
+**Android (T-044) same session:** `DirectMovieBoxRepository.ugcCollection` now follows the
+download-list pager (`MovieBoxWire.ugcCollectionPage` exposes the pager flag) and `resources` asks
+`perPage=20`. `MovieBoxWireTest` gained the pager-parse case. `:app:testDebugUnitTest` and
+`:app:assembleDebug` green offline; Android was not run on a device.
+
+**T-044 verified:** `:app:testDebugUnitTest` (MovieBoxWireTest 39 tests, 0 failures) and
+`:app:assembleDebug` green offline. Device not run.
+
+**Region lock-out:** written up as a proposal only — `docs/PLAN-region-lockout.md`. No code. It
+recommends classifying a real 403/451/region envelope as `.locked` (never the decoy), resolving one
+configurable identity region into both the `region` header and `X-Client-Info`, and landing iOS +
+Android together. Relays/proxies are explicitly rejected.

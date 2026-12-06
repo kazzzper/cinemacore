@@ -44,6 +44,7 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 | StreamHype web playback | ✅ | ✅ | Android pins the embed's root height to the measured viewport (WebView reports a 0 CSS viewport height) |
 | Tap toggles the web player chrome | ✅ | ✅ | Own touch listener observes without consuming |
 | Provider subtitles | ✅ | ✅ | |
+| Provider source resolution past collection page 1 | ✅ | ✅ | The UGC collection is ordered and longer than one page (One Piece: 1155 items), so page one alone stranded every episode after the fiftieth; both surfaces now follow the pager and ask the resource listing for `perPage=20`, the largest the cluster accepts (50 is HTTP 400). Shared recovery tests on both sides |
 | Community subtitles (keyless, OpenSubtitles v3) | ✅ | ✅ | Ported with the same fixtures: Cinemeta id lookup, episode-marker guard, ranking |
 | Community captions on a playback opened from History | ✅ | ✅ | iOS stores the show title (not the composed player title) and resolves the catalog subject for the year; Android already records the detail subject |
 | Downloads carry their captions | ✅ | 🟡 | iOS archives provider tracks, else the community ones the player would show, scoped per episode, and backfills after a background completion; Android archives provider tracks only — T-039 |

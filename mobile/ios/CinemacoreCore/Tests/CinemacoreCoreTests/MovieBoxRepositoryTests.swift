@@ -27,6 +27,10 @@ final class MovieBoxStubURLProtocol: URLProtocol {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var routes: [String: Response] = [:]
+    /// Page-numbered routes for the paginated listings. Keyed by path, then by
+    /// the request's `page` query value, so a test can prove a second page was
+    /// asked for and answer it with a different body.
+    nonisolated(unsafe) private static var pageRoutes: [String: [Int: Response]] = [:]
     nonisolated(unsafe) private static var failures: [String: URLError.Code] = [:]
     /// Answers already served, so a test can assert the query a route was
     /// called with instead of only that it was called.
@@ -36,6 +40,7 @@ final class MovieBoxStubURLProtocol: URLProtocol {
         lock.lock()
         defer { lock.unlock() }
         routes = [:]
+        pageRoutes = [:]
         failures = [:]
         served = []
     }
@@ -44,6 +49,12 @@ final class MovieBoxStubURLProtocol: URLProtocol {
         lock.lock()
         defer { lock.unlock() }
         routes[path] = response
+    }
+
+    static func stub(_ path: String, page: Int, _ response: Response) {
+        lock.lock()
+        defer { lock.unlock() }
+        pageRoutes[path, default: [:]][page] = response
     }
 
     static func requests() -> [String] {
@@ -66,8 +77,14 @@ final class MovieBoxStubURLProtocol: URLProtocol {
         Self.lock.lock()
         Self.served.append(request.url?.absoluteString ?? "")
         let path = request.url?.path ?? ""
+        var page: Int?
+        if let url = request.url,
+           let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems {
+            page = items.first { $0.name == "page" }?.value.flatMap(Int.init)
+        }
         let failure = Self.failures[path]
-        let response = Self.routes[path]
+        let response = page.flatMap { Self.pageRoutes[path]?[$0] }
+            ?? Self.routes[path]
             ?? .json(#"{"code":"not_found","message":"no stub route"}"#, status: 404)
         Self.lock.unlock()
 
@@ -390,6 +407,101 @@ struct MovieBoxEpisodeSelectionTests {
         )
 
         #expect(info.streams.map(\.url) == ["https://cdn.test/ugc-unlabelled.mp4"])
+    }
+
+    /// The live collection is ordered by episode and longer than one page
+    /// (One Piece: 1155 items under `S1EPn`). Reading page one only made every
+    /// episode past the fiftieth resolve to "no playback source".
+    private func stubPagedUGC(page2EpTitle: String = "S1EP51") {
+        stubEmptyPlayInfo()
+        MovieBoxStubURLProtocol.stub(
+            "/wefeed-mobile-bff/ugc/video/first-by-subject",
+            .json(#"{"code":0,"data":{"belongToCollection":{"collectionId":"c1"}}}"#)
+        )
+        MovieBoxStubURLProtocol.stub(
+            "/wefeed-mobile-bff/ugc/collection/download-list",
+            page: 1,
+            .json(#"""
+            {"code":0,"data":{"pager":{"hasMore":true},"items":[
+            {"epTitle":"S1EP1","title":"Pilot","resources":[{"url":"https://cdn.test/ugc-page1-e1.mp4","resolutions":"1080","size":"1","duration":100,"signCookie":""}]},
+            {"epTitle":"S1EP2","title":"The Talk","resources":[{"url":"https://cdn.test/ugc-page1-e2.mp4","resolutions":"1080","size":"1","duration":100,"signCookie":""}]}
+            ]}}
+            """#)
+        )
+        MovieBoxStubURLProtocol.stub(
+            "/wefeed-mobile-bff/ugc/collection/download-list",
+            page: 2,
+            .json(#"""
+            {"code":0,"data":{"pager":{"hasMore":false},"items":[
+            {"epTitle":"\#(page2EpTitle)","title":"Later","resources":[{"url":"https://cdn.test/ugc-page2.mp4","resolutions":"1080","size":"2","duration":100,"signCookie":""}]}
+            ]}}
+            """#)
+        )
+        MovieBoxStubURLProtocol.stub(
+            "/wefeed-mobile-bff/subject-api/resource",
+            .json(emptyResources)
+        )
+    }
+
+    @Test("a collection episode past page one still resolves")
+    func ugcCollectionPagesBeyondTheFirstPage() async throws {
+        MovieBoxStubURLProtocol.reset()
+        stubPagedUGC()
+
+        let info = try await repository().playInfo(
+            subjectID: "ugc-series-five",
+            season: 1,
+            episode: 51
+        )
+
+        #expect(info.streams.map(\.url) == ["https://cdn.test/ugc-page2.mp4"])
+        #expect(MovieBoxStubURLProtocol.requests().contains { $0.contains("page=2") })
+    }
+
+    /// Without the pager, season five's exact marker was never read: a bare
+    /// `E1` on page one (season one) answered first and played episode one.
+    @Test("an exact season marker on a later page outranks an early bare one")
+    func ugcExactSeasonMarkerOutranksEarlyBareMarker() async throws {
+        MovieBoxStubURLProtocol.reset()
+        stubPagedUGC(page2EpTitle: "S5EP2")
+
+        let info = try await repository().playInfo(
+            subjectID: "ugc-series-six",
+            season: 5,
+            episode: 2
+        )
+
+        #expect(info.streams.map(\.url) == ["https://cdn.test/ugc-page2.mp4"])
+    }
+
+    /// The live cluster rejects `perPage` above 20 with HTTP 400. Asking for 50
+    /// emptied the resource rung, the duration scan and the per-episode caption
+    /// id without any error the caller could see.
+    @Test("the resource listing asks for the page size the gateway accepts")
+    func resourceListingUsesAcceptedPageSize() async throws {
+        MovieBoxStubURLProtocol.reset()
+        stubEmptyPlayInfo()
+        MovieBoxStubURLProtocol.stub(
+            "/wefeed-mobile-bff/subject-api/resource",
+            .json(#"""
+            {"code":0,"data":{"pager":{"hasMore":false},"list":[
+            {"se":1,"ep":1,"duration":100,"resolution":1080,"size":"1","resourceId":"r1","resourceLink":"https://cdn.test/res-e1.mp4"}
+            ]}}
+            """#)
+        )
+
+        let info = try await repository().playInfo(
+            subjectID: "series-seven",
+            season: 1,
+            episode: 1
+        )
+
+        #expect(info.streams.map(\.url) == ["https://cdn.test/res-e1.mp4"])
+        let calls = MovieBoxStubURLProtocol.requests().filter {
+            $0.contains("subject-api/resource")
+        }
+        #expect(!calls.isEmpty)
+        #expect(calls.allSatisfy { $0.contains("perPage=20") })
     }
 
     private func stubDetail(resourceId: String = "res-1") {

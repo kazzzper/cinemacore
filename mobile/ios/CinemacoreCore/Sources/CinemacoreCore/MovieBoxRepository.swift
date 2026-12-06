@@ -235,39 +235,54 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
 
     /// Matches the requested episode inside a UGC collection by its `S{se}EP{ep}`
     /// marker, falling back to the first item for episode 1 (Kotlin :864-890).
+    ///
+    /// Collections are ordered by episode and can be longer than one page, so
+    /// every page is read until the marker is found or the pager stops.
     private func ugcCollection(collectionID: String, season: Int?, episode: Int?) async throws -> [UGCResource] {
-        let download: Envelope<UGCDownload> = try await envelope(
-            "GET",
-            "/wefeed-mobile-bff/ugc/collection/download-list?collectionId=\(collectionID)&page=1&perPage=50"
-        )
-        let items = download.data?.items ?? []
         let se = max(season ?? 1, 1)
         let ep = max(episode ?? 1, 1)
         var bare: [UGCResource]?
-        for item in items {
-            switch Self.ugcMarkerRank(
-                epTitle: item.epTitle,
-                title: item.title,
-                season: se,
-                episode: ep
-            ) {
-            case 2:
-                return item.resources ?? []
-            case 1:
-                // Remembered, not returned: a later item may name the season
-                // and episode exactly and outrank a bare episode marker.
-                if bare == nil { bare = item.resources ?? [] }
-            default:
-                break
+        var first: [UGCResource]?
+        var marked = false
+        for page in 1...StreamRecovery.ugcPageLimit {
+            guard let download: Envelope<UGCDownload> = try? await envelope(
+                "GET",
+                "/wefeed-mobile-bff/ugc/collection/download-list" +
+                    "?collectionId=\(collectionID)&page=\(page)&perPage=\(StreamRecovery.ugcPageSize)"
+            ) else { break }
+            let items = download.data?.items ?? []
+            if page == 1 {
+                first = items.first?.resources ?? []
             }
+            for item in items {
+                if Self.ugcHasEpisodeMarker(epTitle: item.epTitle, title: item.title) {
+                    marked = true
+                }
+                switch Self.ugcMarkerRank(
+                    epTitle: item.epTitle,
+                    title: item.title,
+                    season: se,
+                    episode: ep
+                ) {
+                case 2:
+                    return item.resources ?? []
+                case 1:
+                    // Remembered, not returned: a later item may name the season
+                    // and episode exactly and outrank a bare episode marker.
+                    if bare == nil { bare = item.resources ?? [] }
+                default:
+                    break
+                }
+            }
+            // A first page with no episode marker is one video, not an episode
+            // tree: paging further cannot identify the episode.
+            if page == 1, !marked {
+                if ep == 1, let first { return first }
+                return []
+            }
+            if download.data?.pager?.hasMore != true { break }
         }
         if let bare { return bare }
-        let marked = items.contains {
-            Self.ugcHasEpisodeMarker(epTitle: $0.epTitle, title: $0.title)
-        }
-        if ep == 1, !marked, let first = items.first {
-            return first.resources ?? []
-        }
         return []
     }
 
@@ -432,7 +447,7 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         var out: [ResourceItem] = []
         for page in 1...StreamRecovery.resourcePageLimit {
             let listing: Envelope<ResourcePage> = try await envelope(
-                "GET", "\(path)&page=\(page)&perPage=50"
+                "GET", "\(path)&page=\(page)&perPage=\(StreamRecovery.resourcePageSize)"
             )
             out.append(contentsOf: listing.data?.list ?? [])
             if listing.data?.pager?.hasMore != true { break }

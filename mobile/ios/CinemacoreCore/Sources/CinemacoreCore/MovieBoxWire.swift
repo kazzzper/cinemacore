@@ -303,14 +303,20 @@ struct UGCFirst: Decodable {
 
 struct UGCDownload: Decodable {
     let items: [UGCItem]?
+    let pager: Pager?
+
+    struct Pager: Decodable {
+        let hasMore: Bool?
+    }
 
     init(from decoder: any Decoder) throws {
-        items = try decoder.container(keyedBy: CodingKeys.self)
-            .decodeIfPresent([UGCItem].self, forKey: .items) ?? []
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        items = try container.decodeIfPresent([UGCItem].self, forKey: .items) ?? []
+        pager = try container.decodeIfPresent(Pager.self, forKey: .pager)
     }
 
     enum CodingKeys: String, CodingKey {
-        case items
+        case items, pager
     }
 }
 

@@ -577,8 +577,27 @@ class MovieBoxWireTest {
         assertTrue(items[1].resources.isEmpty())
     }
 
-    // MARK: - Resource listing
+    @Test
+    fun `a collection page carries its pager flag`() {
+        val (more, hasMore) = MovieBoxWire.ugcCollectionPage(
+            """
+            {"code":0,"data":{"pager":{"hasMore":true},"items":[
+              {"epTitle":"S1EP51","title":"Episode 51","resources":[]}
+            ]}}
+            """.trimIndent(),
+        )
+        assertEquals(1, more.size)
+        assertEquals("S1EP51", more[0].epTitle)
+        assertTrue(hasMore)
 
+        val (last, done) = MovieBoxWire.ugcCollectionPage(
+            """{"code":0,"data":{"items":[{"epTitle":"S1EP52"}]}}""",
+        )
+        assertEquals(1, last.size)
+        assertFalse(done)
+    }
+
+    // MARK: - Resource listing
     @Test
     fun `maps the resource listing and pager`() {
         val (list, hasMore) = MovieBoxWire.resources(

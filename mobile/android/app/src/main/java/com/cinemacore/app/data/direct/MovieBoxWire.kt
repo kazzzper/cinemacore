@@ -347,6 +347,13 @@ object MovieBoxWire {
 
     fun ugcCollectionItems(json: String): List<UgcItem> = ugcItems(json)
 
+    /** One collection page plus its pager flag, so callers can keep reading. */
+    fun ugcCollectionPage(json: String): Pair<List<UgcItem>, Boolean> {
+        val data = envelopeObject(json) ?: return emptyList<UgcItem>() to false
+        val hasMore = data.obj("pager")?.boolean("hasMore") == true
+        return ugcItems(json) to hasMore
+    }
+
     private fun ugcItems(json: String): List<UgcItem> {
         val data = envelopeObject(json) ?: return emptyList()
         return data.array("items").mapNotNull { entry ->

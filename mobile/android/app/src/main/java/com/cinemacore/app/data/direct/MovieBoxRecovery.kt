@@ -23,6 +23,24 @@ object MovieBoxRecovery {
     /** Bounds resource pagination so a broken pager cannot loop. */
     const val resourcePageLimit = 20
 
+    /**
+     * The largest page the live cluster accepts on the resource listing. A
+     * bigger perPage is answered with HTTP 400 for every page, which silently
+     * emptied the duration scan, the per-episode caption id and the resource
+     * rung.
+     */
+    const val resourcePageSize = 20
+
+    /**
+     * Bounds collection pagination. A UGC collection is ordered by episode and
+     * longer than one page (One Piece: 1155 items), so reading page one
+     * stranded every episode past the fiftieth.
+     */
+    const val ugcPageLimit = 100
+
+    /** What the download-list endpoint accepts (perPage=100 is rejected). */
+    const val ugcPageSize = 50
+
     private const val base64Alphabet =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 

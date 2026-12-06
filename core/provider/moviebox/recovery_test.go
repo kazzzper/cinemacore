@@ -475,3 +475,75 @@ func TestSubtitles_FallsBackToDetector(t *testing.T) {
 		t.Fatalf("film captions requested resourceId=%q, want rid-film", gotResourceID)
 	}
 }
+
+// TestStream_PagesTheUGCCollection pins the live collection shape: one page
+// holds fifty episodes, so an episode beyond page one must still resolve.
+// One Piece's collection carries 1155 items under S1EPn, and reading only
+// page one stranded every episode after the fiftieth.
+func TestStream_PagesTheUGCCollection(t *testing.T) {
+	var pages []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/play-info"):
+			_, _ = w.Write([]byte(fixture(t, "play-info-decoy.json")))
+		case strings.HasSuffix(r.URL.Path, "/first-by-subject"):
+			_, _ = w.Write([]byte(`{"code":0,"data":{"belongToCollection":{"collectionId":"c1"}}}`))
+		case strings.HasSuffix(r.URL.Path, "/collection/download-list"):
+			page := r.URL.Query().Get("page")
+			pages = append(pages, page)
+			if page == "2" {
+				_, _ = w.Write([]byte(fixture(t, "ugc-collection-page-2.json")))
+				return
+			}
+			_, _ = w.Write([]byte(fixture(t, "ugc-collection-page-1.json")))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p := New(session.New(session.Config{Hosts: []string{srv.URL}}))
+
+	s, err := p.Stream(context.Background(), "1", 1, 51)
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if !strings.Contains(s.URL, "e51-1080.mp4") {
+		t.Fatalf("url = %q, want the S1EP51 resource from page 2", s.URL)
+	}
+	if len(pages) != 2 || pages[0] != "1" || pages[1] != "2" {
+		t.Fatalf("collection pages requested = %v, want [1 2]", pages)
+	}
+}
+
+// TestStream_ResourceListingUsesAcceptedPageSize guards the live cap: the
+// cluster rejects perPage > 20 with HTTP 400, which silently emptied the
+// duration scan and the per-episode caption id along with this rung.
+func TestStream_ResourceListingUsesAcceptedPageSize(t *testing.T) {
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/play-info"):
+			_, _ = w.Write([]byte(fixture(t, "play-info-decoy.json")))
+		case strings.HasSuffix(r.URL.Path, "/subject-api/resource"):
+			gotQuery = r.URL.RawQuery
+			_, _ = w.Write([]byte(fixture(t, "resource-series-episodes.json")))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p := New(session.New(session.Config{Hosts: []string{srv.URL}}))
+
+	s, err := p.Stream(context.Background(), "1", 1, 1)
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if !strings.Contains(s.URL, "ep1-360.mp4") {
+		t.Fatalf("url = %q, want the resource listing's episode-1 link", s.URL)
+	}
+	if !strings.Contains(gotQuery, "perPage=20") {
+		t.Fatalf("resource query = %q, want perPage=20 (the cluster rejects larger pages)", gotQuery)
+	}
+}

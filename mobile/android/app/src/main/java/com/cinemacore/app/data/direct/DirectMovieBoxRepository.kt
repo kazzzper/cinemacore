@@ -262,37 +262,50 @@ class DirectMovieBoxRepository(
         season: Int?,
         episode: Int?,
     ): List<UgcResource> {
-        val items = MovieBoxWire.ugcCollectionItems(
-            fetch(
-                "GET",
-                "/wefeed-mobile-bff/ugc/collection/download-list" +
-                    "?collectionId=${encode(collectionId)}&page=1&perPage=50",
-                null,
-            ),
-        )
         val wantedSeason = maxOf(season ?: 1, 1)
         val wantedEpisode = maxOf(episode ?: 1, 1)
         var bare: List<UgcResource>? = null
+        var first: List<UgcResource>? = null
+        var marked = false
 
-        for (item in items) {
-            when (
-                MovieBoxRecovery.ugcMarkerRank(
-                    epTitle = item.epTitle,
-                    title = item.title,
-                    season = wantedSeason,
-                    episode = wantedEpisode,
+        for (page in 1..MovieBoxRecovery.ugcPageLimit) {
+            val raw = runCatching {
+                fetch(
+                    "GET",
+                    "/wefeed-mobile-bff/ugc/collection/download-list" +
+                        "?collectionId=${encode(collectionId)}" +
+                        "&page=$page&perPage=${MovieBoxRecovery.ugcPageSize}",
+                    null,
                 )
-            ) {
-                2 -> return item.resources
-                1 -> if (bare == null) bare = item.resources
+            }.getOrNull() ?: break
+            val (items, hasMore) = MovieBoxWire.ugcCollectionPage(raw)
+            if (page == 1) first = items.firstOrNull()?.resources.orEmpty()
+
+            for (item in items) {
+                if (MovieBoxRecovery.ugcHasEpisodeMarker(item.epTitle, item.title)) {
+                    marked = true
+                }
+                when (
+                    MovieBoxRecovery.ugcMarkerRank(
+                        epTitle = item.epTitle,
+                        title = item.title,
+                        season = wantedSeason,
+                        episode = wantedEpisode,
+                    )
+                ) {
+                    2 -> return item.resources
+                    1 -> if (bare == null) bare = item.resources
+                }
             }
+            // A first page with no episode marker is one video, not an episode
+            // tree: paging further cannot identify the episode.
+            if (page == 1 && !marked) {
+                if (wantedEpisode == 1) return first.orEmpty()
+                return emptyList()
+            }
+            if (!hasMore) break
         }
         bare?.let { return it }
-
-        val marked = items.any {
-            MovieBoxRecovery.ugcHasEpisodeMarker(it.epTitle, it.title)
-        }
-        if (wantedEpisode == 1 && !marked) return items.firstOrNull()?.resources.orEmpty()
         return emptyList()
     }
 
@@ -346,7 +359,7 @@ class DirectMovieBoxRepository(
 
         val out = mutableListOf<RawResource>()
         for (page in 1..MovieBoxRecovery.resourcePageLimit) {
-            val raw = fetch("GET", "$path&page=$page&perPage=50", null)
+            val raw = fetch("GET", "$path&page=$page&perPage=${MovieBoxRecovery.resourcePageSize}", null)
             val (items, hasMore) = MovieBoxWire.resources(raw)
             out += items
             if (!hasMore) break

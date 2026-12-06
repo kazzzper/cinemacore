@@ -26,7 +26,7 @@
       "harness": "opencode",
       "model": null,
       "startedAt": "2026-10-17T21:31:24.602Z",
-      "lastSeen": "2026-10-30T12:59:00.261Z"
+      "lastSeen": "2026-12-06T13:41:18.995Z"
     },
     {
       "id": "dsh-player",
@@ -539,6 +539,28 @@
       "deps": [],
       "acceptance": "Continue Watching renders under the hero banner; grouped downloads navigate a show into seasons then episodes on both platforms; version copy shows a transient confirmation; disabling local feature flags removes their tabs/entries and download affordances; builds and unit tests green; parity doc updated",
       "updatedAt": "2026-11-26T16:59:07.934Z",
+      "links": []
+    },
+    {
+      "id": "T-043",
+      "title": "iOS + core: episodes past the first provider collection page resolve",
+      "status": "review",
+      "module": "source",
+      "owner": "opencode",
+      "deps": [],
+      "acceptance": "An episode whose UGC collection item sits past page 1 resolves; the collection pager is followed; the resource listing asks perPage=20; tests pin both",
+      "updatedAt": "2026-12-06T13:41:54.644Z",
+      "links": []
+    },
+    {
+      "id": "T-044",
+      "title": "Android: episodes past the first provider collection page resolve",
+      "status": "review",
+      "module": "source",
+      "owner": null,
+      "deps": [],
+      "acceptance": "DirectMovieBoxRepository pages the UGC download-list instead of reading page 1 only, and asks the resource listing for perPage=20; parity tests mirror T-043",
+      "updatedAt": "2026-12-06T13:50:19.608Z",
       "links": []
     }
   ]
