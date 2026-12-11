@@ -648,7 +648,7 @@
       "owner": "opencode",
       "deps": [],
       "acceptance": "A persisted preference (Auto / H.264-first / preferred resolution) decides the first rendition on both surfaces; changing it affects the next playback and is visible in settings; parity tests",
-      "updatedAt": "2026-12-11T16:02:58.141Z",
+      "updatedAt": "2026-12-11T16:06:35.791Z",
       "links": []
     },
     {

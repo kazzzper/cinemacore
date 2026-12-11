@@ -360,3 +360,4 @@ with an empty result set, so 406 is never a legitimate "no results" signal.
 - 2026-12-11T16:02:58.045Z — done T-051
 - 2026-12-11T16:02:58.097Z — updated T-052: VideoQualityPreference (Auto / H.264 first / 1080p / 720p / 480p) persisted in LibrarySettings and AppSettings; Android domain rendition carries codec from MovieBox recovery; both players start on the preferred rendition and settings expose it; JVM + Swift parity tests green
 - 2026-12-11T16:02:58.142Z — done T-052
+- 2026-12-11T16:06:35.791Z — updated T-052: Installed on iPhone (00008101-000530913442001E): Cinemacore 0.0.1-beta.3, build 133, commit e10b3f0; make dev-ios ARGS=--usb succeeded after two provisioning retries (transient 409/reset)
