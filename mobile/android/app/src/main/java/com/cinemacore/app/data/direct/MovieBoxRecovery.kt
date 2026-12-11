@@ -378,6 +378,8 @@ data class RecoveredRendition(
         url = url,
         size = size,
         cookie = cookie,
+        // Carried so the viewer's quality preference can tell H.264 from HEVC.
+        codec = codec,
     )
 }
 

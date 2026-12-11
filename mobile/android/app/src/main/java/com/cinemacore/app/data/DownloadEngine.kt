@@ -227,6 +227,9 @@ class DownloadEngine(
 
     fun fileFor(item: DownloadItem): File = finalFile(item)
 
+    /** The growing file behind an in-progress download. */
+    fun partFileFor(item: DownloadItem): File = partFile(item)
+
     fun downloadsDir(): File = directory
 
     fun subtitleFiles(item: DownloadItem): List<File> =
@@ -351,7 +354,6 @@ class DownloadEngine(
                 item.cookie?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) }
                 if (existing > 0) header("Range", "bytes=$existing-")
             }
-            .get()
             .build()
 
         http.newCall(request).execute().use { response ->

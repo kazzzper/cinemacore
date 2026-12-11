@@ -24,6 +24,38 @@ enum class SourceMode {
 }
 
 @Serializable
+enum class VideoQualityPreference {
+    /** The provider's own ordering, which leads with its adaptive manifest. */
+    AUTO,
+
+    /** A viewer whose device stutters on HEVC asked for the AVC copy. */
+    H264_FIRST,
+
+    RES_1080,
+    RES_720,
+    RES_480,
+    ;
+
+    val label: String
+        get() = when (this) {
+            AUTO -> "Auto"
+            H264_FIRST -> "H.264 first"
+            RES_1080 -> "1080p"
+            RES_720 -> "720p"
+            RES_480 -> "480p"
+        }
+
+    /** The rung the viewer named, when they named one. */
+    val resolution: Int?
+        get() = when (this) {
+            AUTO, H264_FIRST -> null
+            RES_1080 -> 1080
+            RES_720 -> 720
+            RES_480 -> 480
+        }
+}
+
+@Serializable
 enum class DownloadSortKey {
     ADDED,
     TITLE,
@@ -68,6 +100,8 @@ data class AppSettings(
     val railOrder: List<String> = emptyList(),
     val playbackSpeed: Float = 1f,
     val autoPlayNext: Boolean = true,
+    /** Which rendition a fresh playback should start on. */
+    val videoQuality: VideoQualityPreference = VideoQualityPreference.AUTO,
     val playerFillScreen: Boolean = false,
     val playerAvoidNotch: Boolean = false,
     val downloadSortKey: DownloadSortKey = DownloadSortKey.ADDED,

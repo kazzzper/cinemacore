@@ -68,7 +68,11 @@ private enum MediaSource {
     /// A finished download: read from disk, with no HTTP request at all.
     case download(URL)
     /// A growing `.part` read through the in-process loopback server.
-    case progressive(URL)
+    case progressive(loopback: URL, file: URL, itemID: String)
+    /// A remote stream whose `hev1` index was patched in memory and is served
+    /// through an `AVAssetResourceLoader` (see ``HEVCResourceLoader``). The URL
+    /// is the loader's synthetic one; the origin stays behind the delegate.
+    case repaired(StreamRendition, URL)
 
     var isLocal: Bool {
         if case .download = self { return true }
@@ -80,10 +84,18 @@ private enum MediaSource {
         return false
     }
 
+    var isRepaired: Bool {
+        if case .repaired = self { return true }
+        return false
+    }
+
     var url: URL? {
         switch self {
-        case .stream(_, let url), .download(let url), .progressive(let url):
+        case .stream(_, let url), .download(let url),
+             .repaired(_, let url):
             url
+        case .progressive(let loopback, _, _):
+            loopback
         }
     }
 }
@@ -256,6 +268,9 @@ final class PlayerModel {
     /// Remote URLs already run through the `hev1` → `hvc1` repair, so a repaired
     /// source that still fails is not repaired again in a loop.
     private var repairedSourceURLs: Set<String> = []
+    /// Keeps the resource-loader delegate alive: `AVAssetResourceLoader` does
+    /// not retain it, and a deallocated delegate answers no range requests.
+    private var hevcLoader: HEVCResourceLoader?
     /// Language subjects recovery has already tried for this episode. Keyed per
     /// episode because the same dub is a different file from one episode to the
     /// next, so a rejection does not carry over.
@@ -463,6 +478,7 @@ final class PlayerModel {
         audioGroup = nil
         currentSource = nil
         currentRendition = nil
+        hevcLoader = nil
         UIApplication.shared.isIdleTimerDisabled = false
         deactivateAudioSession()
     }
@@ -811,7 +827,14 @@ final class PlayerModel {
         currentRendition = rendition
         selectedSubtitle = nil
 
-        rebuild(.progressive(url), startingAt: await resume(restartAt))
+        rebuild(
+            .progressive(
+                loopback: url,
+                file: app.partialFileURL(for: download),
+                itemID: download.id
+            ),
+            startingAt: await resume(restartAt)
+        )
         await hydrateProviderMetadata()
     }
 
@@ -948,9 +971,15 @@ final class PlayerModel {
     /// fresh payload starts on the preferred rendition and the first caption
     /// track — off entirely for a dub, whose own audio is that language.
     private func resetSelections(for info: PlayInfo) {
-        let candidates = PlaybackSourcePolicy.videoCandidates(info.streams)
+        let candidates = PlaybackSourcePolicy.candidates(
+            info.streams,
+            quality: app.settings.videoQuality
+        )
         // A URL already proved unplayable is only revisited when it is the sole
         // option; otherwise the default would walk straight back into it.
+        // The preference decides the order; the failure memory only removes
+        // entries from it, so a preferred rung that already failed falls to the
+        // next one the viewer's choice allows.
         selectedRendition = candidates.first { !unplayableSourceURLs.contains(PlaybackSourcePolicy.sourceKey($0)) }
             ?? candidates.first
         // A dub already speaks the requested language, so an original-language
@@ -982,17 +1011,29 @@ final class PlayerModel {
             // A file has no request to sign or shape; attaching the CDN's cookie
             // to a local read would be meaningless at best.
             asset = AVURLAsset(url: fileURL)
-        case .progressive(let loopbackURL):
+        case .progressive(let loopbackURL, _, _):
             // The loopback server reads this app's own `.part`; the CDN cookie
             // authenticates the origin, not this local hop.
             asset = AVURLAsset(url: loopbackURL)
+        case .repaired(_, let patchedURL):
+            // The loader answers every range from the origin, replacing only the
+            // four bytes of the index. It must be set before the item exists.
+            let patched = AVURLAsset(url: patchedURL)
+            if let hevcLoader {
+                patched.resourceLoader.setDelegate(hevcLoader, queue: .global(qos: .userInitiated))
+            }
+            asset = patched
         }
         isPlayingLocal = source.isLocal
         isPlayingProgressive = source.isProgressive
         currentSource = source
-        if case .stream(let rendition, _) = source {
+        switch source {
+        case .stream(let rendition, _), .repaired(let rendition, _):
             currentRendition = rendition
+        case .download, .progressive:
+            break
         }
+        if !source.isRepaired { hevcLoader = nil }
         isInspectingSource = false
         measuredInspection = nil
 
@@ -1324,42 +1365,55 @@ final class PlayerModel {
         // different failure, and retrying the repair would loop.
         repairedSourceURLs.insert(PlaybackSourcePolicy.sourceKey(url))
         let restart = livePosition
+        let headers = MediaRequest.headers(cookie: rendition.cookie)
 
-        guard let repaired = await HEVCRewrite().repairedFile(
-            at: url,
-            headers: MediaRequest.headers(cookie: rendition.cookie)
-        ) else { return false }
+        // Only the index is read here. The media bytes are fetched by the
+        // resource loader as the player asks for them, so a multi-gigabyte
+        // title costs no whole-file download and no size cap.
+        guard let head = await HEVCRewrite().head(of: url, headers: headers),
+              let patched = HEVCSampleEntry.rewrite(moov: head.moov)
+        else { return false }
 
-        // The bytes are now local, and there is no second copy to fall back to:
-        // `AVURLAsset` cannot be handed a URL without a file behind it.
-        let file = URL.cachesDirectory
-            .appendingPathComponent("HEVCRewrite", isDirectory: true)
-            .appendingPathComponent("\(abs(url.absoluteString.hashValue)).mp4")
-        do {
-            try FileManager.default.createDirectory(
-                at: file.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try repaired.write(to: file, options: .atomic)
-        } catch {
-            return false
-        }
-
-        rebuild(.download(file), startingAt: restart)
+        let stream = HEVCPatchStream(
+            source: .init(url: url, headers: headers, totalBytes: head.totalBytes),
+            moovRange: ByteRange(
+                start: head.moovOffset,
+                end: head.moovOffset + Int64(head.moov.count) - 1
+            ),
+            patchedMoov: patched
+        )
+        let loader = HEVCResourceLoader(stream: stream, totalBytes: head.totalBytes)
+        hevcLoader = loader
+        rebuild(
+            .repaired(rendition, HEVCResourceLoader.assetURL(for: url)),
+            startingAt: restart
+        )
         return true
     }
 
-    /// Repairs the downloaded file this device refused to draw.
+    /// Repairs the on-disk file this device refused to draw.
     ///
-    /// The remote path re-fetches the title to rewrite its index; a file already
+    /// The remote path reads the index and serves a patched copy; a file already
     /// on disk only needs four bytes patched, so this costs no network and no
-    /// second copy. The download the viewer already paid for becomes playable,
-    /// which is the difference between "offline" and the episode they saved.
+    /// second copy. That covers a finished download and the committed prefix of
+    /// one still in progress: the download the viewer already paid for becomes
+    /// playable instead of waiting for the last byte.
     private func repairLocalHEVCSource() async -> Bool {
-        guard isPlayingLocal,
-              case .download(let fileURL) = currentSource,
-              !repairedSourceURLs.contains(PlaybackSourcePolicy.sourceKey(fileURL))
-        else { return false }
+        let fileURL: URL
+        let itemID: String?
+        switch currentSource {
+        case .download(let url):
+            fileURL = url
+            itemID = nil
+        case .progressive(_, let file, let id):
+            fileURL = file
+            itemID = id
+        default:
+            return false
+        }
+        guard !repairedSourceURLs.contains(PlaybackSourcePolicy.sourceKey(fileURL)) else {
+            return false
+        }
 
         // One attempt per file: a patched file that still shows nothing is a
         // different failure, and re-patching would loop.
@@ -1370,7 +1424,14 @@ final class PlayerModel {
         }.value
         guard repaired else { return false }
 
-        rebuild(.download(fileURL), startingAt: restart)
+        if let itemID, let loopback = currentSource?.url {
+            // Re-register so the server's moov cache sees the patched index;
+            // the file itself was edited in place.
+            await app.refreshProgressiveAsset(itemID)
+            rebuild(.progressive(loopback: loopback, file: fileURL, itemID: itemID), startingAt: restart)
+        } else {
+            rebuild(.download(fileURL), startingAt: restart)
+        }
         return true
     }
 

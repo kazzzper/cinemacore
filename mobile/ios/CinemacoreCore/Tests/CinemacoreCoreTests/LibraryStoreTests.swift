@@ -78,6 +78,7 @@ struct LibraryStoreContractTests {
         #expect(settings.categoryOrder.isEmpty)
         #expect(settings.playbackSpeed == 1.0)
         #expect(settings.autoPlayNext)
+        #expect(settings.videoQuality == .auto)
     }
 
     // MARK: - Watchlist
@@ -315,6 +316,7 @@ struct FileLibraryStoreDiskTests {
             settings.categoryOrder = ["Action", "Drama"]
             settings.playbackSpeed = 1.5
             settings.autoPlayNext = false
+            settings.videoQuality = .h264First
         }
 
         let written = await writer.settings()
@@ -324,6 +326,7 @@ struct FileLibraryStoreDiskTests {
         #expect(written.categoryOrder == ["Action", "Drama"])
         #expect(written.playbackSpeed == 1.5)
         #expect(!written.autoPlayNext)
+        #expect(written.videoQuality == .h264First)
 
         // A second instance over the same file proves the file itself changed,
         // not just the in-memory document.

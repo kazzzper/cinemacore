@@ -47,6 +47,13 @@
     <string name="settings_speed_five_quarters">1.25×</string>
     <string name="settings_speed_one_and_half">1.5×</string>
     <string name="settings_speed_double">2×</string>
+    <string name="settings_quality">Default video quality</string>
+    <string name="settings_quality_detail">The rendition playback starts on. A source that does not offer it falls back to the next best copy.</string>
+    <string name="settings_quality_auto">Auto</string>
+    <string name="settings_quality_h264">H.264 first</string>
+    <string name="settings_quality_1080">1080p</string>
+    <string name="settings_quality_720">720p</string>
+    <string name="settings_quality_480">480p</string>
 
     <string name="settings_section_library">Library</string>
     <string name="settings_library_history">History</string>

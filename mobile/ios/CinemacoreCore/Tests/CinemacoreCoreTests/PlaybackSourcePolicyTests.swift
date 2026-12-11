@@ -136,4 +136,41 @@ struct PlaybackSourcePolicyTests {
         #expect(PlaybackSourcePolicy.videoCandidates(streams).isEmpty)
         #expect(PlaybackSourcePolicy.preferred(streams) == nil)
     }
+
+    @Test("H.264 first outranks a higher-resolution HEVC copy")
+    func h264Preference() {
+        // Both decode, so Auto's resolution-led order takes the 4K copy.
+        let vp9 = StreamRendition(
+            quality: "4K",
+            url: "https://cdn.test/4k.mp4",
+            codec: "vp9"
+        )
+        let avc = StreamRendition(
+            quality: "720p",
+            url: "https://cdn.test/720.mp4",
+            codec: "h264"
+        )
+        #expect(PlaybackSourcePolicy.preferred([vp9, avc], quality: .h264First)?.quality == "720p")
+        #expect(PlaybackSourcePolicy.preferred([vp9, avc])?.quality == "4K")
+    }
+
+    @Test("a resolution preference never overshoots the wanted rung")
+    func resolutionPreference() {
+        let streams = [
+            rendition("1080p", "https://cdn.test/1080.mp4"),
+            rendition("720p", "https://cdn.test/720.mp4"),
+            rendition("480p", "https://cdn.test/480.mp4"),
+        ]
+        #expect(PlaybackSourcePolicy.preferred(streams, quality: .p720)?.quality == "720p")
+        #expect(PlaybackSourcePolicy.preferred(streams, quality: .p480)?.quality == "480p")
+        #expect(PlaybackSourcePolicy.candidates(streams, quality: .p1080).map(\.quality)
+            == ["1080p", "720p", "480p"])
+        // A ladder with no labelled rung still has a first source; it just keeps
+        // the provider order rather than inventing one.
+        let unlabelled = [
+            rendition("Auto", "https://cdn.test/master.m3u8"),
+            rendition("Trailer", "https://cdn.test/trailer.m3u8"),
+        ]
+        #expect(PlaybackSourcePolicy.preferred(unlabelled, quality: .p720)?.quality == "Auto")
+    }
 }

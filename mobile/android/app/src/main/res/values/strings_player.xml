@@ -58,6 +58,7 @@
     <string name="player_download_web">StreamHype titles play in the web player and cannot be downloaded.</string>
     <string name="player_download_unavailable">No downloadable stream is available.</string>
     <string name="player_no_stream">The provider returned no playable stream.</string>
+    <string name="player_progressive_fallback">That download is not ready to keep playing, so this is the streamed copy.</string>
     <string name="player_download_not_ready">That download is not ready yet.</string>
     <string name="player_time_format">%1$s / %2$s</string>
 </resources>

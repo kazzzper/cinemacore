@@ -265,7 +265,13 @@ class MovieBoxRecoveryTest {
             assertEquals("h264", rendition.codec)
         }
         assertEquals(
-            StreamRendition(quality = "1080", url = url, size = "3", cookie = "a=b"),
+            StreamRendition(
+                quality = "1080",
+                url = url,
+                size = "3",
+                cookie = "a=b",
+                codec = "h264",
+            ),
             out.first().toStreamRendition(),
         )
     }

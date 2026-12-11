@@ -28,6 +28,7 @@ import com.cinemacore.app.domain.ResumePoint
 import com.cinemacore.app.domain.SourceMode
 import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.Subject
+import com.cinemacore.app.domain.VideoQualityPreference
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -221,6 +222,9 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun setPlaybackSpeed(speed: Float) = updateSettings { it.copy(playbackSpeed = speed) }
 
     suspend fun setAutoPlayNext(enabled: Boolean) = updateSettings { it.copy(autoPlayNext = enabled) }
+
+    suspend fun setVideoQuality(preference: VideoQualityPreference) =
+        updateSettings { it.copy(videoQuality = preference) }
 
     suspend fun setDownloadSort(key: DownloadSortKey, ascending: Boolean, grouping: DownloadGrouping) {
         updateSettings {

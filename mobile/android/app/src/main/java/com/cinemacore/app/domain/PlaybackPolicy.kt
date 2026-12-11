@@ -6,16 +6,67 @@ package com.cinemacore.app.domain
  */
 object PlaybackPolicy {
     /** `null` when the stream is not native media (a web embed). */
-    fun orderedDirect(streams: List<StreamRendition>): List<StreamRendition> =
+    fun orderedDirect(
+        streams: List<StreamRendition>,
+        preference: VideoQualityPreference = VideoQualityPreference.AUTO,
+    ): List<StreamRendition> =
         streams
             .filter { !it.isWeb && it.url.isNotBlank() }
-            .sortedWith(
-                compareByDescending<StreamRendition> { qualityScore(it.quality) }
-                    .thenBy { it.quality },
-            )
+            .sortedWith(comparator(preference))
 
-    fun defaultRendition(streams: List<StreamRendition>): StreamRendition? =
-        orderedDirect(streams).firstOrNull()
+    fun defaultRendition(
+        streams: List<StreamRendition>,
+        preference: VideoQualityPreference = VideoQualityPreference.AUTO,
+    ): StreamRendition? = orderedDirect(streams, preference).firstOrNull()
+
+    /**
+     * Explicit preferences override the Auto-first rule on purpose: the provider's
+     * adaptive manifest can be HEVC-only while a plain H.264 file sits on the same
+     * ladder, and a viewer who named a rung has said which copy they want.
+     */
+    private fun comparator(preference: VideoQualityPreference): Comparator<StreamRendition> =
+        when (preference) {
+            VideoQualityPreference.AUTO ->
+                compareByDescending<StreamRendition> { qualityScore(it.quality) }
+                    .thenBy { it.quality }
+
+            VideoQualityPreference.H264_FIRST ->
+                compareBy<StreamRendition> { codecScore(it.codec) }
+                    .thenByDescending { qualityScore(it.quality) }
+                    .thenBy { it.quality }
+
+            VideoQualityPreference.RES_1080,
+            VideoQualityPreference.RES_720,
+            VideoQualityPreference.RES_480,
+            -> {
+                val target = preference.resolution ?: 0
+                compareBy<StreamRendition> { distance(it.quality, target) }
+                    .thenByDescending { qualityScore(it.quality) }
+                    .thenBy { it.quality }
+            }
+        }
+
+    private fun codecScore(codec: String?): Int {
+        val value = codec.orEmpty().trim().lowercase().filter(Char::isLetterOrDigit)
+        return when {
+            value.isEmpty() -> 2
+            value in setOf("h264", "avc", "avc1", "avc3") -> 0
+            value == "hevc" || value == "h265" || value == "hvc1" || value == "hev1" -> 3
+            else -> 1
+        }
+    }
+
+    /**
+     * Distance from the wanted rung, with every rung above it ranked after every
+     * rung below: asking for 720p must not be answered with a 4K stream the device
+     * may not draw. A label with no readable resolution is only used when nothing
+     * else fits.
+     */
+    private fun distance(quality: String, target: Int): Int {
+        val rank = qualityScore(quality)
+        if (rank == Int.MAX_VALUE || rank <= 0) return 10_000
+        return if (rank <= target) target - rank else 10_000 + (rank - target)
+    }
 
     fun webRendition(streams: List<StreamRendition>): StreamRendition? =
         streams.firstOrNull { it.isWeb && it.url.isNotBlank() }

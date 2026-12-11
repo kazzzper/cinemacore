@@ -34,34 +34,67 @@ public struct HEVCRewrite: Sendable {
 
     /// Fetches enough of `url` to obtain the complete `moov`.
     ///
-    /// Returns `nil` for anything this cannot repair: no `moov` in the prefix,
-    /// a `moov` larger than `maxMoovBytes`, or a container that is not MP4.
+    /// Returns `nil` for anything this cannot repair: no `moov` at the front or
+    /// the tail, a `moov` larger than `maxMoovBytes`, or a container that is
+    /// not MP4.
+    ///
+    /// The walk starts from a one-megabyte prefix, but a `moov` is routinely
+    /// larger than that (`Grown-ish` S1E1: 1,220,252 bytes). Treating "the box
+    /// extends past the probe" as "no index" made every such title fall through
+    /// the repair ladder to the "HEVC this device will not draw" dead end, so
+    /// the header is read first and the body fetched by range.
     public func head(
         of url: URL,
         headers: [String: String],
         maxMoovBytes: Int64 = 32 << 20
     ) async -> Head? {
         guard let first = await fetch(url, headers: headers, range: 0...(1 << 20) - 1),
-              let total = first.totalBytes, total > 0,
-              let scan = Self.scan(in: first.data, totalBytes: total)
+              let total = first.totalBytes, total > 0
         else { return nil }
-        let range = scan.moov
-        guard range.length <= maxMoovBytes else { return nil }
 
+        var range: ByteRange
+        var precedesMedia: Bool
+        if let located = Self.locate(in: first.data, totalBytes: total) {
+            range = located.moov
+            precedesMedia = located.moovPrecedesMedia
+        } else {
+            // `moov` can sit after `mdat`. The tail probe is bounded by the
+            // largest index this repair accepts, so a file with no trailing
+            // index refuses instead of walking the whole media payload.
+            guard total > Int64(first.data.count) else { return nil }
+            let suffixLength = min(total, maxMoovBytes + Int64(first.data.count))
+            let suffixStart = total - suffixLength
+            guard let suffix = await fetch(
+                url,
+                headers: headers,
+                range: suffixStart...(total - 1)
+            ), suffix.totalBytes != nil,
+                  let found = MP4Progressive.moovRange(
+                      prefix: first.data,
+                      suffix: suffix.data,
+                      totalBytes: total
+                  )
+            else { return nil }
+            range = found
+            precedesMedia = range.start < Int64(first.data.count)
+        }
+
+        guard range.length <= maxMoovBytes else { return nil }
         let moov: Data
-        if range.start == 0 && Int64(first.data.count) >= range.length {
-            moov = first.data.prefix(Int(range.length))
+        if range.start >= 0,
+           range.start + range.length <= Int64(first.data.count) {
+            moov = first.data.subdata(in: Int(range.start)..<Int(range.start + range.length))
         } else {
             guard let fetched = await fetch(
                 url,
                 headers: headers,
                 range: range.start...(range.start + range.length - 1)
-            ), Int64(fetched.data.count) >= range.length else { return nil }
+            ) else { return nil }
             // A server that ignores `Range` sends the whole file; slice the
             // index out of it rather than mistaking `ftyp` for `moov`.
-            let start = fetched.data.count > Int(range.length) ? Int(range.start) : 0
-            guard start + Int(range.length) <= fetched.data.count else { return nil }
-            moov = fetched.data.subdata(in: start..<(start + Int(range.length)))
+            let start = Int64(fetched.data.count) > range.length ? range.start : 0
+            guard start >= 0, start + range.length <= Int64(fetched.data.count) else { return nil }
+            moov = fetched.data.subdata(in: Int(start)..<Int(start + range.length))
         }
 
         guard let inspection = HEVCSampleEntry.inspect(moov: moov), inspection.needsRewrite else {
@@ -71,28 +104,62 @@ public struct HEVCRewrite: Sendable {
             moov: moov,
             totalBytes: total,
             moovOffset: range.start,
-            moovPrecedesMedia: scan.moovPrecedesMedia
+            moovPrecedesMedia: precedesMedia
         )
+    }
+
+    /// A `moov` found in a prefix, whether or not the probe holds its body.
+    struct Located {
+        let moov: ByteRange
+        let moovPrecedesMedia: Bool
+    }
+
+    /// Walks top-level headers, reporting a `moov` whose declared size reaches
+    /// past the probe. The body is fetched separately, which is what makes an
+    /// index larger than the probe readable.
+    static func locate(in prefix: Data, totalBytes: Int64) -> Located? {
+        let bytes = [UInt8](prefix)
+        var offset = 0
+        var sawMedia = false
+        while offset + 8 <= bytes.count {
+            var size = Int64(u32(bytes, offset))
+            let type = String(decoding: bytes[(offset + 4)..<(offset + 8)], as: UTF8.self)
+            var header = 8
+            if size == 1 {
+                guard offset + 16 <= bytes.count else { return nil }
+                size = Int64(u64(bytes, offset + 8))
+                header = 16
+            } else if size == 0 {
+                size = totalBytes - Int64(offset)
+            }
+            guard size >= Int64(header), Int64(offset) + size <= totalBytes else { return nil }
+            if type == "moov" {
+                return Located(
+                    moov: ByteRange(start: Int64(offset), end: Int64(offset) + size - 1),
+                    moovPrecedesMedia: !sawMedia
+                )
+            }
+            if type == "mdat" { sawMedia = true }
+            offset += Int(size)
+        }
+        return nil
     }
 
     /// The whole file with a patched `moov`, or `nil` when the patch is not
     /// applicable.
     ///
-    /// The repair only handles a `moov` that reaches the end of the index — that
-    /// is, one followed by the media data it describes. A file whose `moov` sits
-    /// *after* `mdat` would need the patched bytes spliced into the middle,
-    /// which means rewriting offsets the patch deliberately never touches, so it
-    /// is declined rather than guessed at.
+    /// The patch replaces four bytes inside `moov` and the box keeps its size,
+    /// so the index can sit anywhere in the file without moving the media data
+    /// or any offset the index describes. A file whose index follows `mdat` is
+    /// therefore repaired just as safely as a fast-start one.
     ///
-    /// `ftyp` and any other leading boxes are preserved byte for byte: the patch
-    /// lands inside `moov`, so everything before and after it is untouched.
+    /// `ftyp` and any other boxes are preserved byte for byte.
     public func repairedFile(
         at url: URL,
         headers: [String: String],
         maxBytes: Int64 = 512 << 20
     ) async -> Data? {
         guard let head = await head(of: url, headers: headers),
-              head.moovPrecedesMedia,
               head.totalBytes <= maxBytes,
               head.moovOffset + Int64(head.moov.count) <= head.totalBytes,
               let whole = await fetch(

@@ -64,7 +64,9 @@ import com.cinemacore.app.BuildConfig
 import com.cinemacore.app.R
 import com.cinemacore.app.data.Feature
 import com.cinemacore.app.domain.SourceMode
+import com.cinemacore.app.domain.VideoQualityPreference
 import com.cinemacore.app.ui.CinemacoreViewModel
+import com.cinemacore.app.ui.components.CinemacoreMark
 import com.cinemacore.app.ui.components.SectionTitle
 import com.cinemacore.app.ui.theme.CinemaColors
 import com.cinemacore.app.ui.theme.CinemaShape
@@ -92,6 +94,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val versionLabel = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.GIT_COMMIT}"
+    val versionClipLabel = stringResource(R.string.settings_about_version)
     var actionFailed by remember { mutableStateOf(false) }
     var switchingSource by remember { mutableStateOf(false) }
     var applyingGateway by remember { mutableStateOf(false) }
@@ -191,6 +194,28 @@ fun SettingsScreen(
                 bottom = CinemaSpacing.x3,
             ),
         )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CinemaSpacing.screenHorizontal, vertical = CinemaSpacing.x3),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x3),
+        ) {
+            CinemacoreMark(size = 44.dp)
+            Column {
+                Text(
+                    text = "Cinemacore",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = CinemaColors.TextPrimary,
+                )
+                Text(
+                    text = "Cinema, curated.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CinemaColors.TextSecondary,
+                )
+            }
+        }
 
         if (actionFailed) {
             Text(
@@ -418,6 +443,38 @@ fun SettingsScreen(
                         }
                     }
                 }
+                CardDivider()
+                Column(Modifier.padding(CinemaSpacing.x4)) {
+                    Text(
+                        text = stringResource(R.string.settings_quality),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = CinemaColors.TextPrimary,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_quality_detail),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CinemaColors.TextSecondary,
+                    )
+                    Spacer(Modifier.height(CinemaSpacing.x3))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x2),
+                    ) {
+                        VideoQualityPreference.values().forEach { preference ->
+                            SpeedPill(
+                                label = stringResource(qualityLabel(preference)),
+                                selected = app.settings.videoQuality == preference,
+                                onClick = {
+                                    launchAction { app.setVideoQuality(preference) }
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -467,10 +524,7 @@ fun SettingsScreen(
                         .clickable {
                             val clipboard = context.getSystemService(ClipboardManager::class.java)
                             clipboard?.setPrimaryClip(
-                                ClipData.newPlainText(
-                                    context.getString(R.string.settings_about_version),
-                                    versionLabel,
-                                ),
+                                ClipData.newPlainText(versionClipLabel, versionLabel),
                             )
                             copiedVersion = true
                         }
@@ -733,3 +787,11 @@ private fun speedLabel(speed: Float): String = stringResource(
         else -> R.string.settings_speed_double
     },
 )
+
+private fun qualityLabel(preference: VideoQualityPreference): Int = when (preference) {
+    VideoQualityPreference.AUTO -> R.string.settings_quality_auto
+    VideoQualityPreference.H264_FIRST -> R.string.settings_quality_h264
+    VideoQualityPreference.RES_1080 -> R.string.settings_quality_1080
+    VideoQualityPreference.RES_720 -> R.string.settings_quality_720
+    VideoQualityPreference.RES_480 -> R.string.settings_quality_480
+}

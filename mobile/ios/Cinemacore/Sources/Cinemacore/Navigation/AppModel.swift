@@ -392,6 +392,13 @@ final class AppModel {
         downloadsEngine.fileURL(for: item)
     }
 
+    /// The in-progress `.part` backing a still-downloading item. Its committed
+    /// prefix is what the loopback server serves (and what an HEVC repair
+    /// patches in place).
+    func partialFileURL(for item: DownloadItem) -> URL {
+        downloadsEngine.partialURL(for: item)
+    }
+
     /// The loopback URL for a direct download that is still growing.
     ///
     /// `nil` when the server is stopped or the item is no longer registered,
@@ -404,6 +411,11 @@ final class AppModel {
     /// start streaming this partial file.
     func isProgressiveReady(_ item: DownloadItem) async -> Bool {
         await progressive.isReady(item)
+    }
+
+    /// Re-publishes one in-progress item after its bytes were patched in place.
+    func refreshProgressiveAsset(_ itemID: String) async {
+        await progressive.refresh(itemID)
     }
 
     /// Re-registers the queue with the loopback store and refreshes the set the

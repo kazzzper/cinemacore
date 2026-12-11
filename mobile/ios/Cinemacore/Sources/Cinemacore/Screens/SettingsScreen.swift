@@ -20,9 +20,24 @@ struct SettingsScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             List {
+                Section {
+                    HStack(spacing: Layout.spacing3) {
+                        CinemacoreMark(size: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Cinemacore")
+                                .font(Typography.sectionTitle)
+                                .foregroundStyle(theme.textPrimary.color)
+                            Text("Cinema, curated.")
+                                .font(Typography.metadata)
+                                .foregroundStyle(theme.textSecondary.color)
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                }
+
                 Section {
                     Picker("Catalog source", selection: sourceBinding) {
                         Text("Built-in (direct)").tag(CatalogResolver.SourceMode.builtIn)
@@ -107,7 +122,7 @@ struct SettingsScreen: View {
                     }
                 }
 
-                Section("Playback") {
+                Section {
                     Toggle(
                         "Autoplay next episode",
                         isOn: Binding(
@@ -118,6 +133,25 @@ struct SettingsScreen: View {
                         )
                     )
                     .tint(theme.brand.color)
+
+                    Picker(
+                        "Video quality",
+                        selection: Binding(
+                            get: { app.settings.videoQuality },
+                            set: { value in
+                                Task { await app.updateSettings { $0.videoQuality = value } }
+                            }
+                        )
+                    ) {
+                        ForEach(VideoQualityPreference.allCases) { preference in
+                            Text(preference.label).tag(preference)
+                        }
+                    }
+                    .tint(theme.brand.color)
+                } header: {
+                    Text("Playback")
+                } footer: {
+                    Text("The quality a title starts on. A source that does not offer it falls back to the next best rendition. Takes effect on the next playback.")
                 }
 
                 Section("About") {

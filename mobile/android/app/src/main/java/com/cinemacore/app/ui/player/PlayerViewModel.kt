@@ -14,6 +14,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -26,6 +27,7 @@ import com.cinemacore.app.data.Feature
 import com.cinemacore.app.data.FeatureEvent
 import com.cinemacore.app.data.FreeSubtitleRequest
 import com.cinemacore.app.data.FreeSubtitles
+import com.cinemacore.app.data.GrowingFileDataSource
 import com.cinemacore.app.domain.CinemacoreError
 import com.cinemacore.app.domain.DownloadItem
 import com.cinemacore.app.domain.DownloadStatus
@@ -35,6 +37,7 @@ import com.cinemacore.app.domain.LoadState
 import com.cinemacore.app.domain.MediaContainer
 import com.cinemacore.app.domain.PlayInfo
 import com.cinemacore.app.domain.PlaybackPolicy
+import com.cinemacore.app.domain.ProgressivePlayback
 import com.cinemacore.app.domain.PlaybackRequest
 import com.cinemacore.app.domain.Season
 import com.cinemacore.app.domain.StreamRendition
@@ -109,6 +112,7 @@ data class SkipIndicator(
  * lifetime: [AppContainer.player] outlives this view model so PiP and the media
  * session keep the same transport.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerViewModel(
     private val container: AppContainer,
     initialRequest: PlaybackRequest,
@@ -134,6 +138,14 @@ class PlayerViewModel(
     private var selectedSubtitleFile: File? = null
     private var activeUri: Uri? = null
     private var activeRendition: StreamRendition? = null
+    /** Kept so a reprepare (fill-screen, notch) uses the same source factory. */
+    private var activeDataSourceFactory: DataSource.Factory? = null
+    /**
+     * True while the growing `.part` file is what plays. A failure there is not
+     * the title's failure: the network copy is still there to fall back to.
+     */
+    private var isPlayingProgressive = false
+    private var ignoresProgressive = false
     private var loadJob: Job? = null
     private var progressJob: Job? = null
     private var settingsJob: Job? = null
@@ -183,6 +195,10 @@ class PlayerViewModel(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (isPlayingProgressive && !ignoresProgressive) {
+                fallbackFromProgressive()
+                return
+            }
             fail(CinemacoreError.Unknown(error.localizedMessage))
         }
     }
@@ -705,6 +721,15 @@ class PlayerViewModel(
             return
         }
 
+        // A running download whose metadata is already committed starts from
+        // its prefix; the reader waits for the rest as it arrives.
+        if (!ignoresProgressive) {
+            inProgressCopy(request)?.let { item ->
+                playProgressive(item, request)
+                return
+            }
+        }
+
         val info = try {
             container.repository.play(request.subjectId, request.season, request.episode)
         } catch (cancelled: CancellationException) {
@@ -745,7 +770,10 @@ class PlayerViewModel(
             return
         }
 
-        val rendition = PlaybackPolicy.defaultRendition(info.streams)
+        val rendition = PlaybackPolicy.defaultRendition(
+            info.streams,
+            container.settings.value.videoQuality,
+        )
         if (rendition == null) {
             fail(CinemacoreError.Upstream(appContext.getString(R.string.player_no_stream)))
             loadMetadata(request)
@@ -859,6 +887,75 @@ class PlayerViewModel(
                 container.downloads.fileFor(item).let { it.exists() && it.length() > 0 }
         }
 
+    /**
+     * A download whose committed prefix already contains its metadata.
+     *
+     * Only a running download qualifies: the reader parks at the committed end
+     * until more bytes arrive, so a paused item would look like a finished file
+     * that ends early.
+     */
+    private fun inProgressCopy(request: PlaybackRequest): DownloadItem? =
+        container.downloads.items.value.firstOrNull { item ->
+            item.status == DownloadStatus.DOWNLOADING &&
+                item.container.isDirectDownload &&
+                item.subjectId == request.subjectId &&
+                item.season == request.season &&
+                item.episode == request.episode &&
+                ProgressivePlayback.isReady(container.downloads.partFileFor(item))
+        }
+
+    private fun playProgressive(item: DownloadItem, request: PlaybackRequest) {
+        val start = resumePositionMs(request)
+        val localSubtitles = item.subtitles.map { subtitle ->
+            SubtitleTrack(
+                language = subtitle.language,
+                url = Uri.fromFile(
+                    File(container.downloads.downloadsDir(), subtitle.fileName),
+                ).toString(),
+                format = subtitle.format,
+            )
+        }
+        state = state.copy(
+            loadState = LoadState.Loaded(PlayInfo(streams = emptyList())),
+            streams = emptyList(),
+            subtitles = localSubtitles,
+            webUrl = null,
+            rendition = null,
+            resumePositionMs = start,
+            isBuffering = true,
+        )
+        val complete = {
+            container.downloads.items.value
+                .firstOrNull { it.id == item.id }
+                ?.status == DownloadStatus.COMPLETED
+        }
+        prepare(
+            uri = Uri.fromFile(container.downloads.partFileFor(item)),
+            rendition = null,
+            startPositionMs = start,
+            playWhenReady = true,
+            dataSourceFactory = GrowingFileDataSource.Factory(complete),
+        )
+        loadMetadata(request)
+    }
+
+    /**
+     * A prefix that stopped growing (paused, failed, or a server that stopped
+     * answering) hands the viewer the network copy from where they were, rather
+     * than an error for a title that still plays.
+     */
+    private fun fallbackFromProgressive() {
+        ignoresProgressive = true
+        isPlayingProgressive = false
+        val position = player.currentPosition.coerceAtLeast(0)
+        open(
+            state.request.copy(
+                startPositionMs = position.takeIf { it > 0 },
+            ),
+        )
+        state = state.copy(notice = appContext.getString(R.string.player_progressive_fallback))
+    }
+
     private fun playLocal(
         uri: Uri,
         request: PlaybackRequest,
@@ -921,9 +1018,12 @@ class PlayerViewModel(
         rendition: StreamRendition?,
         startPositionMs: Long,
         playWhenReady: Boolean,
+        dataSourceFactory: DataSource.Factory? = null,
     ) {
         activeUri = uri
         activeRendition = rendition
+        activeDataSourceFactory = dataSourceFactory
+        isPlayingProgressive = dataSourceFactory != null
 
         val builder = MediaItem.fromUri(uri).buildUpon()
             .setMediaMetadata(
@@ -957,7 +1057,8 @@ class PlayerViewModel(
         }
         // The container factory only knows HTTP. Downloads and side-loaded
         // subtitles are file URIs, so route through DefaultDataSource.
-        val dataSource = DefaultDataSource.Factory(container.context, baseDataSource)
+        val dataSource = dataSourceFactory
+            ?: DefaultDataSource.Factory(container.context, baseDataSource)
         val mediaSource = DefaultMediaSourceFactory(dataSource)
             .createMediaSource(builder.build())
 
@@ -971,7 +1072,7 @@ class PlayerViewModel(
         val uri = activeUri ?: return
         val start = player.currentPosition.coerceAtLeast(0)
         val play = player.playWhenReady || player.isPlaying
-        prepare(uri, activeRendition, start, play)
+        prepare(uri, activeRendition, start, play, activeDataSourceFactory)
     }
 
     private fun resumePositionMs(request: PlaybackRequest): Long {

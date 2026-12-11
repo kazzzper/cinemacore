@@ -111,6 +111,19 @@ final class ProgressiveDownloads {
         await store.isReady(item.id)
     }
 
+    /// Re-publishes one item after its on-disk bytes were edited in place.
+    ///
+    /// An HEVC repair patches the `.part` file (and the prefetched `moov` copy)
+    /// without changing their sizes, so the store's ranges stay valid but its
+    /// cached index would otherwise keep serving the old sample entry.
+    func refresh(_ itemID: String) async {
+        guard let asset = await store.asset(itemID) else { return }
+        if let moovURL = asset.moovURL {
+            _ = HEVCRewrite().repairInPlace(at: moovURL)
+        }
+        await store.register(asset)
+    }
+
     // MARK: - Metadata
 
     private static func defaultThreshold(for totalBytes: Int64) -> Int64 {

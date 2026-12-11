@@ -98,7 +98,7 @@ struct HEVCRewriteTests {
         return body
     }
 
-    private func movie(fourcc: String = "hev1", arrays: UInt8 = 4) -> [UInt8] {
+    private func movie(fourcc: String = "hev1", arrays: UInt8 = 4, padding: Int = 0) -> [UInt8] {
         var entry = [UInt8](repeating: 0, count: 78)
         entry += box("hvcC", hvcC(arrays: arrays))
         let stsd = box("stsd", [0, 0, 0, 0] + u32(1) + box(fourcc, entry))
@@ -106,13 +106,14 @@ struct HEVCRewriteTests {
         let mdia = box("mdia", box("hdlr", [0, 0, 0, 0] + [0, 0, 0, 0] + Array("vide".utf8) + [0, 0, 0, 0])
             + box("minf", stbl))
         let trak = box("trak", mdia)
-        return box("moov", trak)
+        let filler = padding > 0 ? box("free", [UInt8](repeating: 0x11, count: padding)) : []
+        return box("moov", trak + filler)
     }
 
     /// A whole MP4: `ftyp`, `moov`, then media data.
-    private func file(fourcc: String = "hev1", arrays: UInt8 = 4) -> Data {
+    private func file(fourcc: String = "hev1", arrays: UInt8 = 4, padding: Int = 0) -> Data {
         var out = box("ftyp", Array("isom".utf8) + [0, 0, 0, 0])
-        out += movie(fourcc: fourcc, arrays: arrays)
+        out += movie(fourcc: fourcc, arrays: arrays, padding: padding)
         out += box("mdat", [UInt8](repeating: 0x5A, count: 4096))
         return Data(out)
     }
@@ -172,16 +173,35 @@ struct HEVCRewriteTests {
         #expect(await HEVCRewrite(session: session()).repairedFile(at: url(), headers: [:]) == nil)
     }
 
-    @Test("a moov after the media data is not spliced")
-    func moovAtEndRefused() async {
-        // Splicing a patched index into the middle of a file is a different,
-        // much larger job; the repair declines rather than guessing.
+    @Test("a moov after the media data is still repaired")
+    func moovAtEndRepaired() async throws {
+        // The patch replaces four bytes inside `moov` and the box keeps its
+        // size, so an index after `mdat` is just as safe to splice.
         var out = box("ftyp", Array("isom".utf8) + [0, 0, 0, 0])
         out += box("mdat", [UInt8](repeating: 0x5A, count: 2048))
         out += movie()
         Stub.body = Data(out)
         Stub.ignoreRanges = false
-        #expect(await HEVCRewrite(session: session()).repairedFile(at: url(), headers: [:]) == nil)
+        let repaired = try #require(await HEVCRewrite(session: session()).repairedFile(at: url(), headers: [:]))
+        #expect(repaired.range(of: Data("hvc1".utf8)) != nil)
+        #expect(repaired.range(of: Data("hev1".utf8)) == nil)
+        #expect(repaired.count == out.count)
+    }
+
+    @Test("a moov larger than the scan prefix is located and repaired")
+    func moovBiggerThanProbe() async throws {
+        // Grown-ish S1E1 serves a 1,220,252-byte index: the walk used to stop
+        // at the one-megabyte probe and report "no moov", which sent every
+        // HEVC rendition to the "format this device will not draw" dead end.
+        var out = box("ftyp", Array("isom".utf8) + [0, 0, 0, 0])
+        out += movie(padding: 1_200_000)
+        out += box("mdat", [UInt8](repeating: 0x5A, count: 4096))
+        Stub.body = Data(out)
+        Stub.ignoreRanges = false
+
+        let repaired = try #require(await HEVCRewrite(session: session()).repairedFile(at: url(), headers: [:]))
+        #expect(repaired.range(of: Data("hvc1".utf8)) != nil)
+        #expect(repaired.range(of: Data("hev1".utf8)) == nil)
     }
 
     @Test("the repair sends the media headers it was given")

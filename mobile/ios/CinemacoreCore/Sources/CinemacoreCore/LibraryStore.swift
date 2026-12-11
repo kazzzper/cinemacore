@@ -47,6 +47,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
     public var playbackSpeed: Double
     /// Autoplay the next episode when one finishes.
     public var autoPlayNext: Bool
+    /// Which rendition a fresh playback should start on.
+    public var videoQuality: VideoQualityPreference
     /// How the Downloads screen orders its queue.
     public var downloadSortKey: DownloadSortKey
     public var downloadSortAscending: Bool
@@ -65,6 +67,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         categoryOrder: [String] = [],
         playbackSpeed: Double = 1.0,
         autoPlayNext: Bool = true,
+        videoQuality: VideoQualityPreference = .auto,
         downloadSortKey: DownloadSortKey = .dateAdded,
         downloadSortAscending: Bool = false,
         downloadGrouping: DownloadGrouping = .none,
@@ -77,6 +80,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         self.categoryOrder = categoryOrder
         self.playbackSpeed = playbackSpeed
         self.autoPlayNext = autoPlayNext
+        self.videoQuality = videoQuality
         self.downloadSortKey = downloadSortKey
         self.downloadSortAscending = downloadSortAscending
         self.downloadGrouping = downloadGrouping
@@ -85,6 +89,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case catalogSourceMode, gatewayURL, preferredLanguage, hiddenRails, categoryOrder, playbackSpeed, autoPlayNext
+        case videoQuality
         case downloadSortKey, downloadSortAscending, downloadGrouping, downloadGroupingMigrated
     }
 
@@ -100,6 +105,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         categoryOrder = try container.decodeIfPresent([String].self, forKey: .categoryOrder) ?? []
         playbackSpeed = try container.decodeIfPresent(Double.self, forKey: .playbackSpeed) ?? 1.0
         autoPlayNext = try container.decodeIfPresent(Bool.self, forKey: .autoPlayNext) ?? true
+        videoQuality = try container.decodeIfPresent(VideoQualityPreference.self, forKey: .videoQuality)
+            ?? .auto
         downloadSortKey = try container.decodeIfPresent(DownloadSortKey.self, forKey: .downloadSortKey)
             ?? .dateAdded
         downloadSortAscending = try container.decodeIfPresent(Bool.self, forKey: .downloadSortAscending)

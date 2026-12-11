@@ -140,6 +140,8 @@ data class StreamRendition(
     val size: String? = null,
     val cookie: String? = null,
     val kind: StreamKind = StreamKind.DIRECT,
+    /** The provider's codec label, when the source names one (direct only). */
+    val codec: String? = null,
 ) {
     val isWeb: Boolean
         get() = kind == StreamKind.WEB

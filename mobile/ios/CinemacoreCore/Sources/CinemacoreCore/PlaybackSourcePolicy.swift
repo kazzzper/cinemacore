@@ -1,5 +1,41 @@
 import Foundation
 
+/// What the viewer asked the first rendition to be.
+///
+/// `auto` keeps the provider's own ordering, which leads with its adaptive
+/// manifest. Every other case deliberately overrides that bias: a viewer who
+/// chose H.264 has a reason (a TV stick that stutters on HEVC), and the
+/// manifest can be HEVC-only even when a plain H.264 file is on the ladder.
+public enum VideoQualityPreference: String, Codable, Sendable, CaseIterable, Identifiable {
+    case auto
+    case h264First
+    case p1080
+    case p720
+    case p480
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .auto: "Auto"
+        case .h264First: "H.264 first"
+        case .p1080: "1080p"
+        case .p720: "720p"
+        case .p480: "480p"
+        }
+    }
+
+    /// The rung the viewer named, when they named one.
+    public var resolution: Int? {
+        switch self {
+        case .auto, .h264First: nil
+        case .p1080: 1080
+        case .p720: 720
+        case .p480: 480
+        }
+    }
+}
+
 /// Which provider renditions may be handed to `AVPlayer` as video.
 ///
 /// The provider lists audio-only tracks beside real video renditions, and it
@@ -173,8 +209,64 @@ public enum PlaybackSourcePolicy {
     }
 
     /// The rendition a fresh session should start on.
-    public static func preferred(_ streams: [StreamRendition]) -> StreamRendition? {
-        videoCandidates(streams).first
+    public static func preferred(
+        _ streams: [StreamRendition],
+        quality: VideoQualityPreference = .auto
+    ) -> StreamRendition? {
+        candidates(streams, quality: quality).first
+    }
+
+    /// Playback candidates re-ordered for the viewer's preference.
+    ///
+    /// `.auto` is the untouched provider order; the other cases sort a stable
+    /// copy, so two equally good renditions keep the order the provider gave.
+    public static func candidates(
+        _ streams: [StreamRendition],
+        quality: VideoQualityPreference = .auto
+    ) -> [StreamRendition] {
+        let candidates = videoCandidates(streams)
+        guard quality != .auto else { return candidates }
+        return candidates.enumerated()
+            .sorted { lhs, rhs in
+                let left = preferenceScore(lhs.element, quality)
+                let right = preferenceScore(rhs.element, quality)
+                if left != right { return left < right }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
+    }
+
+    /// Lower is better.
+    ///
+    /// A resolution preference scores its distance from the wanted rung, with
+    /// every rung *above* the target ranked after every rung below it: asking
+    /// for 720p must not be answered with a 4K stream the device may not draw.
+    /// An entry with no readable resolution scores worst, so it is only used
+    /// when nothing labelled fits.
+    private static func preferenceScore(
+        _ rendition: StreamRendition,
+        _ quality: VideoQualityPreference
+    ) -> Int {
+        switch quality {
+        case .auto:
+            return 0
+        case .h264First:
+            if isH264(codec: rendition.codec) { return 0 }
+            if isHEVC(codec: rendition.codec) { return 3 }
+            return isKnownDecodableVideo(codec: rendition.codec) ? 1 : 2
+        case .p1080, .p720, .p480:
+            let target = quality.resolution ?? 0
+            let rank = rendition.resolutionRank
+            guard rank > 0 else { return 10_000 }
+            return rank <= target ? target - rank : 10_000 + (rank - target)
+        }
+    }
+
+    /// The AVC family, as the provider spells it.
+    public static func isH264(codec raw: String?) -> Bool {
+        guard let raw else { return false }
+        let value = compact(raw)
+        return value == "h264" || value == "avc" || value == "avc1" || value == "avc3"
     }
 
     /// The next source to try after one proved unplayable.    ///

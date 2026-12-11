@@ -83,6 +83,61 @@ class PlaybackPolicyTest {
     }
 
     @Test
+    fun `h264 first outranks a higher-resolution hevc copy`() {
+        // Both decode, so the provider's resolution-led order keeps the 4K copy.
+        val vp9 = StreamRendition(
+            quality = "4K",
+            url = "https://cdn.example/4k.mp4",
+            codec = "vp9",
+        )
+        val avc = StreamRendition(
+            quality = "720p",
+            url = "https://cdn.example/720.mp4",
+            codec = "h264",
+        )
+
+        assertEquals(
+            "720p",
+            PlaybackPolicy.defaultRendition(
+                listOf(vp9, avc),
+                VideoQualityPreference.H264_FIRST,
+            )?.quality,
+        )
+        assertEquals("4K", PlaybackPolicy.defaultRendition(listOf(vp9, avc))?.quality)
+    }
+
+    @Test
+    fun `a resolution preference never overshoots the wanted rung`() {
+        val streams = listOf(direct("1080p"), direct("720p"), direct("480p"))
+
+        assertEquals(
+            "720p",
+            PlaybackPolicy.defaultRendition(streams, VideoQualityPreference.RES_720)?.quality,
+        )
+        assertEquals(
+            "480p",
+            PlaybackPolicy.defaultRendition(streams, VideoQualityPreference.RES_480)?.quality,
+        )
+        assertEquals(
+            "1080p",
+            PlaybackPolicy.defaultRendition(
+                listOf(direct("2160p"), direct("1080p")),
+                VideoQualityPreference.RES_1080,
+            )?.quality,
+        )
+    }
+
+    @Test
+    fun `a preference never picks a web or empty stream`() {
+        val streams = listOf(web(), direct("720p", " "), direct("480p"))
+
+        assertEquals(
+            "480p",
+            PlaybackPolicy.defaultRendition(streams, VideoQualityPreference.RES_1080)?.quality,
+        )
+    }
+
+    @Test
     fun `web rendition is the first web stream with a url`() {
         val found = PlaybackPolicy.webRendition(
             listOf(direct("1080p"), web(url = " "), web(url = "https://embed.example/2")),
