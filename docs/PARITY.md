@@ -7,10 +7,13 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 
 | Feature | iOS | Android | Notes |
 |---|---|---|---|
-| Splash + app icon | ✅ | ✅ | Android: `SplashScreen` + Android 12 attrs, iOS icon densities ported |
+| Splash + app icon | ✅ | ✅ | One flat geometric mark drawn from shared 100-unit geometry (`scripts/brand-assets`, `CinemacoreMark`). Mark-only handoff, no wordmark/tagline, gone as soon as content can draw; the iOS launch screen is background-only |
 | Source picker (Built-in / StreamHype / Gateway / Demo) | ✅ | ✅ | Android keeps the previous catalogue on screen while switching |
 | Provider switch keeps navigation | ✅ | ✅ | Screens re-key on `repositoryGeneration` |
 | Home rails + featured | ✅ | ✅ | |
+| Home hero (editorial art, FEATURED, Play / Save / Details) | ✅ | ✅ | One hero composition on both: 300 pt art, double scrim, serif title, red Play, outlined save and info actions |
+| Search remembers recent queries | ✅ | ✅ | Device-local only (UserDefaults / SharedPreferences), newest first, de-duplicated, eight entries, clearable |
+| Cinematic Obsidian design system | ✅ | ✅ | Warm near-black canvas, slate surfaces, bone text, red reserved for CTA/progress, gold accent, serif display + sans UI; one shared atmosphere behind every screen — `docs/DESIGN.md` |
 | Home: Continue Watching rail | ✅ | ✅ | App-owned: built from the device's resume points, newest first, one row per title, and resumable only. A provider session cannot remove it. Listed as a flag in Manage categories, so it can be hidden and re-enabled |
 | Home rail order + hidden rails | ✅ | ✅ | The saved Manage categories order now applies on Home on both platforms (it used to be stored but ignored) |
 | Home pull-to-refresh | ✅ | ✅ | iOS `.refreshable`; Android `PullToRefreshBox` — the reload icon is gone |
@@ -18,8 +21,11 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 | Detail: seasons, episodes, dub switch, download | ✅ | ✅ | Per-episode download button on both |
 | Downloads: queue, pause/resume, local playback | ✅ | ✅ | Android `DownloadService` (foreground dataSync) |
 | Downloads: library, seasons, and episodes | ✅ | ✅ | A series is one row that opens its seasons and episodes, Netflix-style; iOS shows a flat title library with an inline season picker, Android keeps its grouping menu. An old stored "ungrouped" default is migrated once. |
-| Progressive playback of an in-progress download | ✅ | ⬜ | iOS: loopback range server over `.part`; readiness no longer depends on a known total size; Android plays only finished files — T-032 |
+| Progressive playback of an in-progress download | ✅ | ✅ | iOS: loopback range server over `.part`; Android: a moov-aware readiness check plus a growing file source that parks at the committed end, falling back to the network copy if the prefix stalls. Readiness never depends on a known total size |
+| Default video quality (Auto / H.264 first / 1080p / 720p / 480p) | ✅ | ✅ | Persisted per device (library document / `settings.json`); decides the first rendition on the next playback. A source without that rung falls back to the next best copy; resolution preferences never overshoot the wanted rung |
 | A finished download starts without a provider round trip | ✅ | ✅ | Both check the queue first and open the file; Android used to ask the provider first, so a downloaded episode waited and failed offline |
+| A download opens straight on the picture | ✅ | ✅ | iOS presents a downloaded title/episode as a full-screen player instead of pushing it into the tab's navigation stack, where it could sit behind the list until the viewer navigated back |
+| StreamHype embeds cannot navigate to advertising | ✅ | ✅ | iOS: content-blocker rules for the ad/tracker hosts plus `window.open`/`top` stubs. Android: no popup windows, ad hosts and ad paths denied, cross-origin anchor clicks stopped in the page, and after playback starts a main-frame navigation to another site is refused |
 | Download quality choice before queueing | ✅ | ✅ | iOS resolves the episode's ladder and shows it in a sheet; Android `DownloadQualityDialog` |
 | StreamHype resume position | ✅ | ✅ | Both inject a seek/report script into the embed and store the position with native resume rows. The seek is re-asserted on every media event and by a short poll, because embed players create or reload their `<video>` and overwrite a single `loadedmetadata` seek |
 | `hev1` container repaired before a failed item is blamed | ✅ | n/a | Media3 reads `hev1` as served, so Android needs no rename |
@@ -56,7 +62,6 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 
 | Gap | Task | Note |
 |---|---|---|
-| Progressive playback of an in-progress download on Android | T-032 | Needs the range-capable loopback surface or a Media3 equivalent; iOS already ships it |
 | Community caption fallback when bundling a download on Android | T-039 | Provider-less titles download with an empty subtitle sheet offline |
 
 ## How to update this file

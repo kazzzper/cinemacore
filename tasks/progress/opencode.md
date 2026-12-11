@@ -351,3 +351,12 @@ with an empty result set, so 406 is never a legitimate "no results" signal.
 
 **Not done:** no device run. Android/iOS only change a constant in the identity they already send.
 - 2026-12-11T14:11:14.191Z — done T-049: 32-hex device_id fixed in Go/Swift/Kotlin; live /v1 search, suggestions, detail, seasons, play 200; go+swift+android tests green
+- 2026-12-11T14:36:47.817Z — registered (opencode)
+- 2026-12-11T14:36:54.952Z — claimed T-050 — iOS/core: repair HEVC whose moov is larger than the 1 MB scan prefix
+- 2026-12-11T14:36:55.000Z — claimed T-051 — iOS + Android: play a download before it finishes
+- 2026-12-11T14:36:55.040Z — claimed T-052 — iOS + Android: let the viewer choose the default video format/quality
+- 2026-12-11T14:36:55.083Z — updated T-050: Reproduced with Grown-ish S1E1: 198 MB HEVC, moov at offset 28 but 1,220,252 bytes, so HEVCRewrite.head's 1 MB scan rejects it; every rendition then falls through to the 'HEVC in a format this device will not draw' terminal state
+- 2026-12-11T16:02:57.995Z — updated T-051: Android: moov-aware prefix readiness (ProgressivePlayback) and GrowingFileDataSource park at the committed end and resume as bytes arrive; PlayerViewModel opens a downloading episode's .part and falls back to the network copy on a stalled prefix; iOS path re-verified (swift test 461, xtool build green). No device run: deploy blocked on Apple provisioning 409
+- 2026-12-11T16:02:58.045Z — done T-051
+- 2026-12-11T16:02:58.097Z — updated T-052: VideoQualityPreference (Auto / H.264 first / 1080p / 720p / 480p) persisted in LibrarySettings and AppSettings; Android domain rendition carries codec from MovieBox recovery; both players start on the preferred rendition and settings expose it; JVM + Swift parity tests green
+- 2026-12-11T16:02:58.142Z — done T-052

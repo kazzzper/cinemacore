@@ -390,3 +390,119 @@ still needs a look on the connected iPhone.
 - Local feature flags now gate the shell: turning off Search/Watchlist/Downloads removes that tab, History/Manage Categories disappears from Settings, downloads leaves the detail screen, and a tab whose feature is switched off while open falls back to Home. Toggling a flag refreshes the shell immediately.
 
 Verified: iOS `xtool dev build` clean; Android `:app:testDebugUnitTest :app:assembleDebug` green.
+- 2026-12-11T14:04:53.405Z — registered (freebuff)
+- 2026-12-11T14:05:16.823Z — claimed T-045 — iOS: downloaded playback opens the player immediately, and the Downloads library reads like a streaming service
+- 2026-12-11T14:05:17.340Z — claimed T-046 — Android: block StreamHype ad navigations and tighten the player chrome
+- 2026-12-11T14:05:17.992Z — claimed T-047 — Brand: a real Cinemacore mark and an honest launch/splash on iOS and Android
+- 2026-12-11T14:05:18.768Z — claimed T-048 — Design review and research agents for UI work
+
+## 2026-12-11 — UI foundation pass (T-045…T-048)
+
+Research brief (design-research skill):
+- Both platforms: Apple HIG `Launching` — a launch screen "isn't a splash screen and isn't an opportunity for
+  artistic expression"; if branding is wanted, show it after launch, briefly. App icons: "embrace simplicity…
+  minimal number of shapes", prefer a simple background. Android `Splash screens` — the system owns the splash
+  from Android 12; brand icon ≤ 1,000 ms, hand off when the first frame draws.
+- Playing video (HIG): use the system player's behaviour as the reference; custom chrome that diverges breaks
+  habitual interactions. Exit playback into a contextually relevant screen (here: the library/title), never into
+  a second stacked copy.
+- Downloads reference (DAZN downloads case study): each tile states what the user can do ("Ready to watch",
+  "Resume", "Watch again"); in-progress shows time left and a bar; destructive actions live behind the tile.
+- Refused: glossy 3D/glass logos, wordmark + tagline splash with a minimum duration, duplicate player controls,
+  and any embed allowed to navigate its own main frame to an ad page.
+- 2026-12-11T14:08:09.147Z — updated T-048: design-research + design-review skills written and used for the UI foundation brief
+
+### Implementation (T-045…T-048)
+
+- **Brand (T-047).** Replaced the glossy glass-orbit raster with a flat mark: an aperture ring closed around a
+  play core, defined once in a 100-unit space and mirrored by `scripts/brand-assets`, `CinemacoreMark.swift`
+  and `CinemacoreMark.kt`. Regenerated the 1024 iOS icon, all five Android legacy/round densities and the
+  adaptive foreground (drawn inside the 66/108 safe zone). Splash is now the mark only: no wordmark, tagline,
+  glow, spinner or choreographed keyframes. iOS launch screen is background-only and the app hides the mark as
+  soon as bootstrap and a 220 ms floor are both done; Android's overlay does the same over the system splash.
+- **iOS downloads (T-045).** A downloaded title or episode now presents `PlayerScreen` as a `fullScreenCover`
+  instead of pushing it into the downloads tab's stack. The exact mechanism behind the report ("you have to go
+  back to see the play screen") was not reproducible without a device; a modal player removes the whole class of
+  failure where a pushed player sits behind the tab it was opened from. The library was rebuilt around what a viewer can do:
+  "Ready to watch · 1.2 GB", "Downloading · 45% · 1.1 GB", series progress as "3 of 5 downloaded", progress
+  pinned to the poster, a real circular play control, inset separators, and a storage summary that counts titles.
+- **Android StreamHype (T-046).** Popups are denied (`onCreateWindow` false), `.cfd` rotating hosts and known
+  ad networks/paths are blocked for every resource, cross-origin anchor clicks are stopped in the page, and once
+  the page reports a playing video a main-frame navigation to another site is refused. The native player chrome
+  now fades instead of popping and shows the remaining time, not the total.
+
+### design-review verdict: SHIP (device screenshots outstanding)
+
+| Row | Verdict |
+|---|---|
+| Hierarchy | Pass — storage summary is supporting; row leads with title + action state; transport owns the player. |
+| Spacing | Pass — Layout tokens; separator inset = poster + spacing + margin. |
+| Typography | Pass — Typography roles and Dynamic Type only. |
+| Colour/contrast | Pass after changing the failure line from brand red (~4.0:1) to accent amber; ready green and secondary text clear 4.5:1 on #090A10. |
+| Affordances | Pass — 44 pt row targets, 38 pt glyph in a 44 pt frame, all player icons 44. |
+| States | Pass — empty/loading/error via StateView; queued/paused/downloading/completed/failed each have copy and a control. |
+| Motion | Pass — 160 ms chrome fade, 220 ms splash fade, Reduce Motion honoured in downloads. |
+| Platform fit | Pass — iOS large title + modal player + safe areas; Android Material 3 + BackHandler + system splash. |
+| Brand | Pass — mark appears on the icon and launch handoff only, never over content. |
+| Distinctiveness | Pass — custom mark, poster progress, status-first rows. |
+
+Known exceptions / unverified:
+- The player's top-bar download shortcut (opens the offline quality sheet) coexists with per-quality download rows
+  in the options sheet; kept deliberately as a shortcut, not an identical duplicate.
+- No simulator/device here: the download→player presentation, the splash handoff and the ad containment need a
+  device look (the Android click-overlay path in particular).
+- Android unit tests + `assembleDebug` green; iOS `scripts/xtool dev build` green. No UI automation was run.
+- 2026-12-11T14:35:25.050Z — updated T-047: flat geometric mark + regenerated icons; mark-only splash handoff on both platforms
+- 2026-12-11T14:35:25.095Z — updated T-045: downloads present the player full screen; library rebuilt around ready/in-progress state and storage
+- 2026-12-11T14:35:25.140Z — updated T-046: StreamHype popups/ad hosts/ad paths/cross-site navigation blocked after playback; player chrome fades and shows remaining time
+- 2026-12-11T14:35:25.200Z — done T-048
+- 2026-12-11T14:35:25.313Z — done T-045
+- 2026-12-11T14:35:25.364Z — done T-046
+- 2026-12-11T14:35:25.415Z — done T-047
+- 2026-12-11T15:27:33.193Z — claimed T-053 — Design system pass: Cinematic Obsidian palette, shared atmosphere, editorial hero/search/settings (iOS + Android)
+- 2026-12-11T15:27:45.888Z — done T-043: reviewed: collection pager followed, perPage=20 pinned; 455 core tests green
+- 2026-12-11T15:27:45.939Z — done T-044: reviewed: Android pager + perPage=20 parity; unit tests green
+- 2026-12-11T15:27:45.991Z — done T-029: reviewed: single player surface, chrome hide does not resize; xtool dev build green (no device available)
+- 2026-12-11T15:27:46.044Z — done T-030: reviewed: splash, web embed containment, edge levels, lock; assembleDebug + tests + lint green
+- 2026-12-11T15:27:46.103Z — done T-034: reviewed: web embed reports and reopens at stored position; assembleDebug green
+- 2026-12-11T15:27:46.163Z — done T-035: reviewed: PlayerViewModel checks the download queue before the provider; compile + unit tests green
+
+## T-053 — Cinematic Obsidian design pass (2026-12-11)
+
+**What changed**
+- Palette re-based in `DesignTokens.swift` + `Theme.kt`: `#0A0B0F` canvas, `#14171F` surface,
+  `#1E232D` elevated, `#F5F2EC` bone text, `#A6AAB6` secondary, `#E7B46A` marquee gold, red kept for
+  the CTA and progress only. `DesignTokensTests` pins every value plus gold/text contrast.
+- Typography: serif screen and section titles, sans UI/metadata. `CinemacoreMark` used in Settings.
+- One atmosphere behind the app (`CinemaAtmosphere` / `CinemaBackground`); every screen's own
+  background/gradient removed, Android root Scaffold is transparent over the canvas.
+- Home hero: 300 pt art, double scrim, FEATURED eyebrow, serif title, Play + Save + Details; Continue
+  Watching shows `SxEy · N min left` on a 3 pt red track.
+- Search idle is editorial and lists up to 8 device-local recent queries (UserDefaults /
+  SharedPreferences) with Clear, on both platforms.
+- Detail hero is left-aligned film programme (FILM/SERIES eyebrow + serif title); Settings opens with
+  the mark and "Cinema, curated."; chips are outlines instead of filled pills.
+- `docs/DESIGN.md` records tokens, layout, component rules and sources (Netflix, Hulu, Apple HIG,
+  Material 3, editorial cinema layouts).
+- Android follow-ups: core-library desugaring (java.time at minSdk 24), media3 opt-in annotations,
+  configuration-aware clipboard labels, WebChromeClient API guard, removed a false-positive
+  `Request.get()`. Gradle build/configuration cache and the daemon are now the documented loop
+  (`AGENTS.md`), and the Makefile no longer forces `--no-daemon`.
+
+**Verified**
+- `swift test` — 455 tests green (one HEVC HTTP test flaked once, passed alone and on rerun).
+- `./scripts/xtool dev build` — green.
+- `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` — green (lint 0 errors).
+
+**Not done**
+- No simulator/device on this host: no screenshot review, and dynamic type/landscape were not eyeballed.
+- T-050/T-051/T-052 are opencode's in-flight items (HEVC large moov, progressive downloads, default
+  quality). T-050's core work is in the tree and its tests pass; T-051/T-052 are still incomplete.
+- 2026-12-11T15:28:20.604Z — done T-053: Cinematic Obsidian palette/type/atmosphere on both platforms; editorial Home hero + Search recents + Detail/Settings; swift test 455, xtool build, Android tests+assemble+lint green; docs/DESIGN.md
+- 2026-12-11T15:28:32.734Z — done T-023: reviewed: caption overlay geometry, video rung queueing, local flag clearing; swift test + xtool build green
+- 2026-12-11T15:28:32.775Z — done T-024: reviewed: transport failures map to readable retryable messages; tests green
+- 2026-12-11T15:28:32.827Z — done T-025: reviewed: finished download repairs and plays offline; tests green
+- 2026-12-11T15:28:32.882Z — done T-026: reviewed: download captions, edge levels, season drill-in; tests green
+- 2026-12-11T15:28:32.931Z — done T-038: reviewed: stored-row + download community captions and backfill; swift test green
+- 2026-12-11T15:28:45.841Z — done T-037: reviewed: release.yml builds iOS with xcodebuild only (no xtool), unsigned device ipa + simulator app + simulator tests; not executed on the runner from this host
+- 2026-12-11T15:28:45.895Z — updated T-050 -> review: HEVCRewrite now locates a moov past the 1 MB probe and after mdat; 455 core tests green and app builds. Device/simulator playback of Grown-ish S1E1 not run on this host
