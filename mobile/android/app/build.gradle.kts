@@ -43,6 +43,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // minSdk is 24, but the API models use java.time throughout; desugaring
+        // keeps those types off the 26+ floor without a second date library.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     packaging {
@@ -82,6 +85,7 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

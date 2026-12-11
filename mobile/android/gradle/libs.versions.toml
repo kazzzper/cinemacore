@@ -13,6 +13,7 @@ coil = "2.7.0"
 media3 = "1.11.1"
 webkit = "1.18.0"
 junit = "4.13.2"
+desugarJdkLibs = "2.1.5"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -50,6 +51,7 @@ media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasourc
 androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugarJdkLibs" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

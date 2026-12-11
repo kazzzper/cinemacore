@@ -30,6 +30,7 @@ import okhttp3.OkHttpClient
  * their dependencies through [CinemacoreViewModel], never through a global
  * singleton, which keeps the JVM-testable logic independent of Android.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 

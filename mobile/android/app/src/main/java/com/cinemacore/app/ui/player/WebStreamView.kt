@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.Message
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -70,6 +71,11 @@ fun WebStreamView(
 ) {
     var loading by remember(url) { mutableStateOf(true) }
     val webViewRef = remember { java.util.concurrent.atomic.AtomicReference<WebView?>() }
+    // Set by the page's own `playing` event. After the picture is running, a
+    // main-frame navigation to another site has no legitimate purpose left:
+    // the embed owns the document, and anything else is a pop-under, a
+    // clickjacking overlay or an ad redirect.
+    val playbackStarted = remember(url) { java.util.concurrent.atomic.AtomicBoolean(false) }
     val currentOnTap = rememberUpdatedState(onTap)
     val lifecycleOwner = LocalLifecycleOwner.current
     // A backgrounded WebView keeps decoding the embed's audio. Mirror the
@@ -152,7 +158,11 @@ fun WebStreamView(
                     }
 
                     installDocumentStartScript(this, startAtMs)
-                    installProgressListener(this, onProgress)
+                    installProgressListener(
+                        this,
+                        onProgress = onProgress,
+                        onPlaying = { playbackStarted.set(true) },
+                    )
 
                     val chrome = StreamChromeClient(context) { showing ->
                         onFullscreenChanged(showing)
@@ -191,12 +201,9 @@ fun WebStreamView(
                             val target = request?.url ?: return null
                             val host = target.host?.lowercase() ?: return null
                             val path = target.path.orEmpty()
-                            if (BLOCKED_HOSTS.any { host == it || host.endsWith(".$it") }) {
-                                return blocked()
-                            }
-                            if (path.contains("disable-devtool", ignoreCase = true)) {
-                                return blocked()
-                            }
+                            if (isBlockedHost(host)) return blocked()
+                            if (path.contains("disable-devtool", ignoreCase = true)) return blocked()
+                            if (isAdPath(path)) return blocked()
                             return null
                         }
 
@@ -205,10 +212,22 @@ fun WebStreamView(
                             request: WebResourceRequest?,
                         ): Boolean {
                             val target = request?.url ?: return false
-                            val scheme = target.scheme ?: return true
-                            // Keep navigation inside the embed; never hand an
-                            // arbitrary redirect to an external browser.
-                            return scheme != "http" && scheme != "https"
+                            val scheme = target.scheme?.lowercase() ?: return true
+                            // Never hand an arbitrary redirect to an external
+                            // browser or app.
+                            if (scheme != "http" && scheme != "https") return true
+                            val host = target.host?.lowercase() ?: return true
+                            if (isBlockedHost(host)) return true
+                            if (isAdPath(target.path.orEmpty())) return true
+
+                            if (playbackStarted.get()) {
+                                val documentHost = view?.url
+                                    ?.let { Uri.parse(it).host?.lowercase() }
+                                if (documentHost != null && !sameSite(host, documentHost)) {
+                                    return true
+                                }
+                            }
+                            return false
                         }
                     }
                 }
@@ -222,7 +241,11 @@ fun WebStreamView(
                 }
             },
             onRelease = { view ->
-                (view.webChromeClient as? StreamChromeClient)?.release()
+                // getWebChromeClient is API 26+; below that the client is still
+                // detached by assigning null a few lines down.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    (view.webChromeClient as? StreamChromeClient)?.release()
+                }
                 controller.chrome = null
                 webViewRef.set(null)
                 view.webChromeClient = null
@@ -252,6 +275,24 @@ private fun installDocumentStartScript(webView: WebView, startAtMs: Long?) {
         """
         window.open = function() { return null; };
         try { Object.defineProperty(window, 'top', { get: function() { return window; } }); } catch (e) {}
+        (function () {
+          // These embeds monetise a tap on the picture with a cross-origin
+          // anchor or a full-bleed overlay link. The player never needs one
+          // (its own source list is same-origin or JS-driven), so a click that
+          // would leave the document is stopped before it becomes a navigation.
+          document.addEventListener('click', function (event) {
+            var node = event.target;
+            var anchor = node && node.closest ? node.closest('a[href]') : null;
+            if (!anchor) return;
+            try {
+              var url = new URL(anchor.href, location.href);
+              if (url.host !== location.host) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+              }
+            } catch (e) {}
+          }, true);
+        })();
         $FIT_EMBED_VIEWPORT_JS
         ${progressScript(maxOf(startAtMs ?: 0L, 0L))}
         """.trimIndent(),
@@ -267,7 +308,11 @@ private fun installDocumentStartScript(webView: WebView, startAtMs: Long?) {
  * to it. Only one origin-less JSON payload travels back, and only numbers are
  * read from it.
  */
-private fun installProgressListener(webView: WebView, onProgress: (Long, Long) -> Unit) {
+private fun installProgressListener(
+    webView: WebView,
+    onProgress: (Long, Long) -> Unit,
+    onPlaying: () -> Unit,
+) {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
     WebViewCompat.addWebMessageListener(
         webView,
@@ -281,7 +326,12 @@ private fun installProgressListener(webView: WebView, onProgress: (Long, Long) -
                 isMainFrame: Boolean,
                 replyProxy: JavaScriptReplyProxy,
             ) {
-                val parsed = message.data?.let(::parseProgress) ?: return
+                val raw = message.data ?: return
+                if (isPlayingReport(raw)) {
+                    onPlaying()
+                    return
+                }
+                val parsed = parseProgress(raw) ?: return
                 onProgress(parsed.first, parsed.second)
             }
         },
@@ -358,6 +408,21 @@ private fun progressScript(startAtMs: Long): String = """
         if (Date.now() > watchUntil) clearInterval(poll);
       }, 400);
 
+      // One report is enough: the native side only needs to know the picture
+      // is running before it locks the document to this site.
+      var announced = false;
+      function announce() {
+        if (announced) return;
+        announced = true;
+        try {
+          window.$WebStreamProgressObject.postMessage(JSON.stringify({ playing: true }));
+        } catch (e) {}
+      }
+      document.addEventListener('playing', function (event) {
+        var v = event.target;
+        if (v && v.tagName === 'VIDEO' && !v.paused) announce();
+      }, true);
+
       setInterval(function () {
         var v = activeVideo();
         if (v && !v.paused) report(v);
@@ -365,6 +430,10 @@ private fun progressScript(startAtMs: Long): String = """
       document.addEventListener('pause', function () { report(activeVideo()); }, true);
     })();
 """
+
+/** Reads the page's one-shot `{"playing": true}` signal. */
+private fun isPlayingReport(raw: String): Boolean =
+    runCatching { JSONObject(raw).optBoolean("playing", false) }.getOrDefault(false)
 
 /** Reads `{"p": seconds, "d": seconds}` and converts to milliseconds. */
 private fun parseProgress(raw: String): Pair<Long, Long>? {
@@ -419,7 +488,45 @@ private val BLOCKED_HOSTS = setOf(
     "juchartfardinglazybed.cfd",
     "eo145lzbx5hw2wpq.cfd",
     "jokeconnect.com",
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "popads.net",
+    "propellerads.com",
+    "onclickads.net",
+    "adsterra.com",
+    "exoclick.com",
+    "juicyads.com",
+    "trafficjunky.com",
+    "hilltopads.net",
 )
+
+/** The rotating pop-under hosts all live on `.cfd`; a wildcard beats a list. */
+private fun isBlockedHost(host: String): Boolean =
+    host.endsWith(".cfd") || BLOCKED_HOSTS.any { host == it || host.endsWith(".$it") }
+
+private val AD_PATH_MARKERS = listOf(
+    "/ads/",
+    "/ad/",
+    "popunder",
+    "clickunder",
+    "interstitial",
+    "advert",
+    "/banner",
+    "sponsor",
+)
+
+/** A path the ad stack uses on a host we cannot enumerate in advance. */
+private fun isAdPath(path: String): Boolean {
+    val lower = path.lowercase()
+    return AD_PATH_MARKERS.any { lower.contains(it) }
+}
+
+/** Two hosts share a site when their last two labels match. */
+private fun sameSite(a: String, b: String): Boolean = site(a) == site(b)
+
+private fun site(host: String): String =
+    host.split('.').filter { it.isNotEmpty() }.takeLast(2).joinToString(".")
 
 /**
  * Lets the screen drive the HTML5 fullscreen host: hardware back and the
@@ -490,6 +597,14 @@ private class StreamChromeClient(
     override fun onHideCustomView() {
         hide()
     }
+
+    /** No second window, ever: a pop-under that asks for one gets nothing. */
+    override fun onCreateWindow(
+        view: WebView?,
+        isDialog: Boolean,
+        isUserGesture: Boolean,
+        resultMsg: Message?,
+    ): Boolean = false
 
     fun release() {
         hide()

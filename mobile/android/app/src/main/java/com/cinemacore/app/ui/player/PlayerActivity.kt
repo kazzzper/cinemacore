@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
  * ExoPlayer itself belongs to [com.cinemacore.app.AppContainer] so PiP, the
  * media session and this screen always control the same transport.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
     private val container by lazy { (application as CinemacoreApp).container }
     private lateinit var viewModel: PlayerViewModel

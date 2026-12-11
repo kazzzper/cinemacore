@@ -73,14 +73,14 @@ test-swift:
 	cd mobile/ios/CinemacoreCore && swift test
 
 test-android:
-	cd $(ANDROID) && ./gradlew --no-daemon :app:testDebugUnitTest
+	cd $(ANDROID) && ./gradlew :app:testDebugUnitTest
 
 dev-ios:
 	./scripts/xtool dev run $(ARGS)
 
 dev-android:
 	@set -a; source <(./scripts/version --env); set +a; \
-	cd $(ANDROID) && ./gradlew --no-daemon :app:installDebug
+	cd $(ANDROID) && ./gradlew :app:installDebug
 
 # xtool cannot expand $(BUILD_SETTINGS); the wrapper swaps in a concrete
 # Info.plist for the build and restores the committed dev fallback afterwards.
@@ -115,7 +115,7 @@ ios-release:
 
 android android-apk:
 	@set -a; source <(./scripts/version --env); set +a; \
-	cd $(ANDROID) && ./gradlew --no-daemon :app:assembleDebug && \
+	cd $(ANDROID) && ./gradlew :app:assembleDebug && \
 	mkdir -p $(RELEASE_DIR) && \
 	cp app/build/outputs/apk/debug/app-debug.apk \
 	  $(RELEASE_DIR)/Cinemacore-$$APP_TAG-debug.apk
@@ -124,7 +124,7 @@ android android-apk:
 # installs; set those vars for a real production signature.
 android-release:
 	@set -a; source <(./scripts/version --env); set +a; \
-	cd $(ANDROID) && ./gradlew --no-daemon :app:assembleRelease && \
+	cd $(ANDROID) && ./gradlew :app:assembleRelease && \
 	mkdir -p $(RELEASE_DIR) && \
 	cp app/build/outputs/apk/release/app-release.apk \
 	  $(RELEASE_DIR)/Cinemacore-$$APP_TAG.apk

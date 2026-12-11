@@ -48,6 +48,21 @@ git config core.hooksPath .githooks
 
 Missing toolchain? `go` ✅ · `swift` ✅ (6.4.1) · `xtool` ✅. Android setup (JDK 17, Android CLI, SDK) is in [`ANDROID.md`](ANDROID.md). Build recipes live in [`docs/BUILDING.md`](docs/BUILDING.md); releases in [`RELEASING.md`](RELEASING.md).
 
+### Build caches — never throw work away
+
+Both toolchains keep their outputs between runs; a clean is the exception, not the loop.
+
+- Android: `org.gradle.caching`, the configuration cache and parallel execution are on in
+  [`mobile/android/gradle.properties`](mobile/android/gradle.properties). Run `./gradlew` through the
+  daemon (the Makefile does); do **not** add `--no-daemon` and do **not** run `clean` unless a stale
+  output is the suspected cause. Prefer the narrowest task: `:app:compileDebugKotlin` while editing,
+  then `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug` once at the end.
+- iOS: `xtool`/SwiftPM reuse `.build` automatically. Keep using `./scripts/xtool dev build` for UI
+  checks; it reuses the SwiftPM cache and the versioned Info.plist wrapper. Never delete `.build` to
+  "fix" a failure — read the first error instead.
+- CI keeps `~/.gradle` and `.build` cached; local runs should mirror that. Report the cache state when
+  a timing claim matters (`--console=plain` prints whether tasks were `FROM-CACHE`).
+
 ## 2. Agent + harness workflow (required)
 
 Every agent registers and tracks its own work. Never edit `tasks/registry.json` by hand.
