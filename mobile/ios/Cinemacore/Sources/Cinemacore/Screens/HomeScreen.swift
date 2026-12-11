@@ -10,9 +10,9 @@ struct HomeScreen: View {
     @State private var builtGeneration: Int
     @Environment(\.theme) private var theme
 
-    /// Compact on purpose: art plus actions stay under 360pt, so a small screen
+    /// Compact on purpose: art plus actions stay under 390pt, so a small screen
     /// still shows the first rail without scrolling.
-    private let heroArtHeight: CGFloat = 280
+    private let heroArtHeight: CGFloat = 300
 
     init(app: AppModel) {
         self.app = app
@@ -22,7 +22,7 @@ struct HomeScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             VStack(spacing: 0) {
                 if !app.isLive {
@@ -115,25 +115,17 @@ struct HomeScreen: View {
                                     .clipShape(
                                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     )
-                                    .overlay(alignment: .bottom) {
-                                        ProgressView(value: point.progress)
-                                            .tint(theme.brand.color)
-                                    }
+                                    .overlay(alignment: .bottom) { resumeProgress(point) }
 
                                 Text(point.title)
                                     .font(Typography.rowTitle)
                                     .foregroundStyle(theme.textPrimary.color)
                                     .lineLimit(1)
 
-                                if let label = point.episodeLabel {
-                                    Text(label)
-                                        .font(Typography.metadata)
-                                        .foregroundStyle(theme.textSecondary.color)
-                                } else if let remaining = point.remainingText {
-                                    Text(remaining)
-                                        .font(Typography.metadata)
-                                        .foregroundStyle(theme.textSecondary.color)
-                                }
+                                Text(resumeLine(point))
+                                    .font(Typography.metadata)
+                                    .foregroundStyle(theme.textSecondary.color)
+                                    .lineLimit(1)
                             }
                             .frame(width: 132, alignment: .leading)
                         }
@@ -148,11 +140,34 @@ struct HomeScreen: View {
         }
     }
 
-    private func resumeLabel(_ point: ResumePoint) -> String {
-        if let label = point.episodeLabel {
-            return "Resume \(point.title), \(label)"
+    /// Three points of red on a dark track, pinned to the poster: the same
+    /// progress language the downloads screen and the player scrubber use.
+    private func resumeProgress(_ point: ResumePoint) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.black.opacity(0.45))
+                Rectangle()
+                    .fill(theme.brand.color)
+                    .frame(
+                        width: proxy.size.width * min(max(point.progress, 0), 1)
+                    )
+            }
         }
-        return "Resume \(point.title)"
+        .frame(height: 3)
+        .accessibilityHidden(true)
+    }
+
+    /// The facts that decide whether a tap continues: what episode, and how
+    /// much of the sitting is left.
+    private func resumeLine(_ point: ResumePoint) -> String {
+        [point.episodeLabel, point.remainingText]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    private func resumeLabel(_ point: ResumePoint) -> String {
+        let facts = resumeLine(point)
+        return facts.isEmpty ? "Resume \(point.title)" : "Resume \(point.title), \(facts)"
     }
 
     private func posterURL(_ poster: String?) -> URL? {
@@ -173,9 +188,24 @@ struct HomeScreen: View {
                     .frame(height: heroArtHeight)
                     .frame(maxWidth: .infinity)
                     .clipped()
+                    // Two scrims: a long dissolve into the canvas, plus a
+                    // denser foot so the title holds over bright artwork.
                     .overlay(BrandGradient.heroScrim(for: theme))
+                    .overlay(alignment: .bottom) {
+                        LinearGradient(
+                            colors: [.clear, .black.opacity(0.55)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 180)
+                    }
 
-                VStack(alignment: .leading, spacing: Layout.spacing1) {
+                VStack(alignment: .leading, spacing: Layout.spacing2) {
+                    Text("FEATURED")
+                        .font(Typography.badge)
+                        .kerning(1.4)
+                        .foregroundStyle(theme.accent.color)
+
                     Text(subject.title)
                         .font(Typography.screenTitle)
                         .foregroundStyle(theme.textPrimary.color)
@@ -193,22 +223,66 @@ struct HomeScreen: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: Layout.radiusLarge, style: .continuous))
 
-            HStack(spacing: Layout.spacing2) {
-                NavigationLink(value: Route.player(PlaybackRequest(subject: subject))) {
-                    Label("Play", systemImage: "play.fill")
-                        .font(Typography.button)
-                        .frame(maxWidth: .infinity, minHeight: Layout.minimumTarget)
-                }
-                .glassButton(prominent: true)
-
-                NavigationLink(value: Route.detail(subject)) {
-                    Label("Details", systemImage: "info.circle")
-                        .font(Typography.button)
-                        .frame(maxWidth: .infinity, minHeight: Layout.minimumTarget)
-                }
-                .glassButton()
-            }
+            HeroActions(subject: subject, app: app)
         }
         .padding(.horizontal, Layout.spacing4)
+    }
+}
+
+/// Play, save, or read more — the three things a billboard is for.
+///
+/// Play keeps the full width because it is the one action the screen exists
+/// for; save and details are icon buttons at the same height, so the row never
+/// looks like three equal choices.
+private struct HeroActions: View {
+    let subject: Subject
+    let app: AppModel
+
+    @State private var saved = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: Layout.spacing2) {
+            NavigationLink(value: Route.player(PlaybackRequest(subject: subject))) {
+                Label("Play", systemImage: "play.fill")
+                    .font(Typography.button)
+                    .frame(maxWidth: .infinity, minHeight: Layout.minimumTarget)
+            }
+            .glassButton(prominent: true)
+
+            iconButton(
+                saved ? "bookmark.fill" : "bookmark",
+                label: saved ? "Remove from watchlist" : "Add to watchlist"
+            ) {
+                saved = await app.toggleWatchlist(subject)
+            }
+
+            NavigationLink(value: Route.detail(subject)) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(theme.textPrimary.color)
+                    .frame(width: Layout.minimumTarget, height: Layout.minimumTarget)
+            }
+            .glassButton()
+            .accessibilityLabel("Details")
+        }
+        .task(id: subject.id) { saved = app.isInWatchlist(subject.id) }
+    }
+
+    private func iconButton(
+        _ symbol: String,
+        label: String,
+        action: @escaping () async -> Void
+    ) -> some View {
+        Button {
+            Task { await action() }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(theme.textPrimary.color)
+                .frame(width: Layout.minimumTarget, height: Layout.minimumTarget)
+        }
+        .glassButton()
+        .accessibilityLabel(label)
     }
 }

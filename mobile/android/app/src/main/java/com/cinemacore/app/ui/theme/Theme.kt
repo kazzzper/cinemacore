@@ -1,10 +1,17 @@
 package com.cinemacore.app.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -19,16 +26,16 @@ import androidx.compose.ui.unit.sp
  * to its dark palette, so an invented light theme would not be the brand.
  */
 object CinemaColors {
-    val Background = Color(0xFF090A10)
-    val Surface = Color(0xFF141622)
-    val SurfaceElevated = Color(0xFF1F2235)
+    val Background = Color(0xFF0A0B0F)
+    val Surface = Color(0xFF14171F)
+    val SurfaceElevated = Color(0xFF1E232D)
     val Brand = Color(0xFFE50914)
-    val BrandPressed = Color(0xFFB81D24)
-    val Accent = Color(0xFFFF8C00)
-    val TextPrimary = Color(0xFFF5F5F7)
-    val TextSecondary = Color(0xFF9E9EAF)
-    val Separator = Color(0xFF2B2D3D)
-    val PosterPlaceholder = Color(0xFF202230)
+    val BrandPressed = Color(0xFFB20710)
+    val Accent = Color(0xFFE7B46A)
+    val TextPrimary = Color(0xFFF5F2EC)
+    val TextSecondary = Color(0xFFA6AAB6)
+    val Separator = Color(0xFF2A2D36)
+    val PosterPlaceholder = Color(0xFF1F222A)
     val Success = Color(0xFF34C759)
     val Black = Color(0xFF000000)
 }
@@ -77,28 +84,30 @@ private val CinemacoreScheme = darkColorScheme(
 
 private val CinemacoreTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.Black,
         fontSize = 48.sp,
-        letterSpacing = 6.sp,
+        letterSpacing = 4.sp,
     ),
+    // Display and section titles are serif on purpose: an editorial, film
+    // programme voice. Running text, controls and metadata stay sans.
     headlineLarge = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
         lineHeight = 38.sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.Default,
@@ -144,6 +153,39 @@ private val CinemacoreTypography = Typography(
         letterSpacing = 0.4.sp,
     ),
 )
+
+/**
+ * The canvas every screen sits on.
+ *
+ * One near-black base with a faint projector wash at the top and a cooler
+ * fall-off at the bottom. Deliberately almost invisible: it stops the app
+ * reading as a flat rectangle without competing with poster art. No screen
+ * paints its own second gradient.
+ */
+@Composable
+fun CinemaBackground(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(CinemaColors.Background)
+            .drawBehind {
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(CinemaColors.Accent.copy(alpha = 0.10f), Color.Transparent),
+                        center = Offset(size.width / 2f, -size.height * 0.18f),
+                        radius = size.width * 1.35f,
+                    ),
+                )
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(CinemaColors.Brand.copy(alpha = 0.055f), Color.Transparent),
+                        center = Offset(size.width * 0.05f, size.height * 0.95f),
+                        radius = size.width,
+                    ),
+                )
+            },
+    )
+}
 
 @Composable
 fun CinemacoreTheme(content: @Composable () -> Unit) {

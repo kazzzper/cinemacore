@@ -9,6 +9,9 @@ struct SearchScreen: View {
     @State private var query = ""
     /// The source generation `model` was built against, so a switch rebuilds it.
     @State private var builtGeneration: Int
+    /// Recent searches, newest first, one per line. Local to the device: a
+    /// search is not something the catalogue needs to know about.
+    @AppStorage("search.recent") private var recentRaw = ""
     @Environment(\.theme) private var theme
 
     init(app: AppModel) {
@@ -19,14 +22,10 @@ struct SearchScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             if case .idle = model.state {
-                ContentUnavailableView(
-                    "Search Cinemacore",
-                    systemImage: "magnifyingglass",
-                    description: Text("Find movies and series by title, genre, or year.")
-                )
+                idleState
             } else {
                 StateView(
                     state: model.state,
@@ -54,7 +53,7 @@ struct SearchScreen: View {
                 model.queryChanged(value)
             }
         }
-        .onSubmit { Task { await model.submit(query) } }
+        .onSubmit { run(query) }
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
         // A source switch changes which catalogue a query runs against. The
@@ -69,6 +68,78 @@ struct SearchScreen: View {
         }
     }
 
+    // MARK: - Idle
+
+    /// The first thing a viewer sees in Search is not an empty state; it is
+    /// the place their last few queries come back to. A blank screen with a
+    /// magnifying glass wasted the one moment where the app could help.
+    private var idleState: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Layout.spacing5) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Find something to watch")
+                        .font(Typography.screenTitle)
+                        .foregroundStyle(theme.textPrimary.color)
+                    Text("Search by title, genre, or year.")
+                        .font(Typography.body)
+                        .foregroundStyle(theme.textSecondary.color)
+                }
+
+                if !recents.isEmpty {
+                    VStack(alignment: .leading, spacing: Layout.spacing3) {
+                        HStack {
+                            Text("Recent")
+                                .font(Typography.sectionTitle)
+                                .foregroundStyle(theme.textPrimary.color)
+                            Spacer()
+                            Button("Clear") { recentRaw = "" }
+                                .font(Typography.metadata.weight(.semibold))
+                                .foregroundStyle(theme.textSecondary.color)
+                                .frame(minHeight: Layout.minimumTarget)
+                        }
+
+                        ScrollView(.horizontal) {
+                            HStack(spacing: Layout.spacing2) {
+                                ForEach(recents, id: \.self) { term in
+                                    Button {
+                                        run(term)
+                                    } label: {
+                                        Chip(text: term)
+                                            .frame(minHeight: Layout.minimumTarget)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .scrollIndicators(.hidden)
+                    }
+                }
+            }
+            .padding(Layout.spacing4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var recents: [String] {
+        recentRaw.split(separator: "\n").map(String.init)
+    }
+
+    private func remember(_ term: String) {
+        let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var list = recents.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }
+        list.insert(trimmed, at: 0)
+        recentRaw = list.prefix(8).joined(separator: "\n")
+    }
+
+    /// Every path that actually searches goes through here, so a query cannot
+    /// reach the catalogue without also being remembered.
+    private func run(_ term: String) {
+        query = term
+        remember(term)
+        Task { await model.submit(term) }
+    }
+
     @ViewBuilder
     private var suggestRow: some View {
         if !model.suggestions.isEmpty {
@@ -76,8 +147,7 @@ struct SearchScreen: View {
                 HStack(spacing: Layout.spacing2) {
                     ForEach(model.suggestions, id: \.self) { suggestion in
                         Button {
-                            query = suggestion
-                            Task { await model.submit(suggestion) }
+                            run(suggestion)
                         } label: {
                             Chip(text: suggestion)
                                 .frame(minHeight: Layout.minimumTarget)

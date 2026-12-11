@@ -80,7 +80,7 @@ fun DownloadShowScreen(
             }
     }
 
-    Column(modifier = modifier.fillMaxSize().background(CinemaColors.Background)) {
+    Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

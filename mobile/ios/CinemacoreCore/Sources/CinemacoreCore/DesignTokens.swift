@@ -59,18 +59,21 @@ public struct RGB: Sendable, Hashable {
 
 /// The raw "Cinematic Obsidian" palette.
 ///
-/// Extracted verbatim from the Genga-World Android theme
-/// (`app/src/main/java/com/example/ui/theme/Color.kt`) so both surfaces share a
-/// single brand definition. These are the only literal colours in the codebase.
+/// One brand definition for both surfaces: a warm near-black canvas, neutral
+/// slate surfaces, bone text, cinematic red reserved for primary action and
+/// progress, and a marquee gold for ratings and highlights. Red is a signal,
+/// never a wash; the canvas gets one faint atmospheric gradient (see
+/// `CinemaAtmosphere`), not decoration per screen. These are the only literal
+/// colours in the codebase.
 public enum CinematicObsidian {
-    public static let obsidianDark = RGB(hex: 0x090A10)
-    public static let obsidianCard = RGB(hex: 0x141622)
+    public static let obsidianDark = RGB(hex: 0x0A0B0F)
+    public static let obsidianCard = RGB(hex: 0x14171F)
     public static let cinematicRed = RGB(hex: 0xE50914)
-    public static let crimsonRed = RGB(hex: 0xB81D24)
-    public static let accentAmber = RGB(hex: 0xFF8C00)
-    public static let textPrimary = RGB(hex: 0xF5F5F7)
-    public static let textSecondary = RGB(hex: 0x9E9EAF)
-    public static let surfaceVariant = RGB(hex: 0x1F2235)
+    public static let crimsonRed = RGB(hex: 0xB20710)
+    public static let accentAmber = RGB(hex: 0xE7B46A)
+    public static let textPrimary = RGB(hex: 0xF5F2EC)
+    public static let textSecondary = RGB(hex: 0xA6AAB6)
+    public static let surfaceVariant = RGB(hex: 0x1E232D)
     public static let pureWhite = RGB(hex: 0xFFFFFF)
 }
 

@@ -6,7 +6,7 @@ import Foundation
 struct RGBTests {
     @Test("hex round-trips exactly")
     func hexRoundTrip() {
-        for hex: UInt32 in [0x000000, 0xFFFFFF, 0x090A10, 0x141622, 0xE50914, 0x9E9EAF, 0xFF8C00] {
+        for hex: UInt32 in [0x000000, 0xFFFFFF, 0x0A0B0F, 0x14171F, 0xE50914, 0xA6AAB6, 0xE7B46A] {
             #expect(RGB(hex: hex).hex == String(format: "%06X", hex))
         }
     }
@@ -47,16 +47,21 @@ struct RGBTests {
 
 @Suite("Cinematic Obsidian palette")
 struct PaletteTests {
-    @Test("brand colours match the Genga-World source exactly")
-    func brandColoursAreVerbatim() {
-        #expect(CinematicObsidian.obsidianDark.hex == "090A10")
-        #expect(CinematicObsidian.obsidianCard.hex == "141622")
+    @Test("palette values are the approved brand set")
+    func paletteIsApproved() {
+        #expect(CinematicObsidian.obsidianDark.hex == "0A0B0F")
+        #expect(CinematicObsidian.obsidianCard.hex == "14171F")
         #expect(CinematicObsidian.cinematicRed.hex == "E50914")
-        #expect(CinematicObsidian.crimsonRed.hex == "B81D24")
-        #expect(CinematicObsidian.accentAmber.hex == "FF8C00")
-        #expect(CinematicObsidian.textPrimary.hex == "F5F5F7")
-        #expect(CinematicObsidian.textSecondary.hex == "9E9EAF")
-        #expect(CinematicObsidian.surfaceVariant.hex == "1F2235")
+        #expect(CinematicObsidian.crimsonRed.hex == "B20710")
+        #expect(CinematicObsidian.accentAmber.hex == "E7B46A")
+        #expect(CinematicObsidian.textPrimary.hex == "F5F2EC")
+        #expect(CinematicObsidian.textSecondary.hex == "A6AAB6")
+        #expect(CinematicObsidian.surfaceVariant.hex == "1E232D")
+    }
+
+    @Test("the gold accent is legible on the canvas")
+    func accentContrasts() {
+        #expect(CinematicObsidian.accentAmber.contrastRatio(against: CinematicObsidian.obsidianDark) >= 4.5)
     }
 }
 

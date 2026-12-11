@@ -20,7 +20,7 @@ struct FeatureTrackingScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             if let snapshot {
                 list(snapshot)

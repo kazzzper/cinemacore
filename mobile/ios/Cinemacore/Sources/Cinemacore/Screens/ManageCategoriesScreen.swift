@@ -16,7 +16,7 @@ struct ManageCategoriesScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             if isLoading {
                 LoadingView(message: "Loading categories")

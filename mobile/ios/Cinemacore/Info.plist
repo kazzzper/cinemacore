@@ -44,15 +44,11 @@
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
 
-	<!-- Launch screen: the aperture mark over the app's own obsidian
-	     background, so the first frame already looks like the product. -->
+	<!-- Launch screen: background only. Apple's guidance is that a launch
+	     screen is not a branding surface; the mark is drawn by the first SwiftUI
+	     frame, where it can hand over to content as soon as bootstrap finishes. -->
 	<key>UILaunchScreen</key>
-	<dict>
-		<key>UIImageName</key>
-		<string>SplashLogo</string>
-		<key>UIImageRespectsSafeAreaInsets</key>
-		<true/>
-	</dict>
+	<dict/>
 
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

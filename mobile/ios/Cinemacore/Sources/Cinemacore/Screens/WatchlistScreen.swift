@@ -16,7 +16,7 @@ struct WatchlistScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             StateView(
                 state: model.state,

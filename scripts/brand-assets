@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Regenerate the Cinemacore mark and every app-icon raster from one geometry.
+
+The mark is drawn in a 100 x 100 coordinate space so the SwiftUI and Compose
+versions can reproduce it exactly:
+
+  * a 68-unit aperture ring with an 80-degree opening on the right,
+  * a play triangle whose centroid sits on the ring's centre,
+  * flat colours only: warm white ring, brand-red triangle, obsidian tile.
+
+Run `scripts/brand-assets` after changing the geometry. Requires Pillow.
+"""
+
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parent.parent
+
+BACKGROUND = (11, 12, 18, 255)   # #0B0C12, one step above the app's #090A10
+RING = (245, 245, 247, 255)      # #F5F5F7
+PLAY = (229, 9, 20, 255)         # #E50914
+
+# Geometry in the 100-unit space. Keep these in step with CinemacoreMark.swift
+# and CinemacoreMark.kt.
+MARK_SPAN = 68.0
+RING_STROKE = 9.6
+OPENING_DEGREES = 80.0
+TRIANGLE = ((39.5, 34.0), (39.5, 66.0), (65.0, 50.0))
+
+SUPERSAMPLE = 4
+
+
+def _scaled(value: float, unit: float) -> float:
+    return value * unit
+
+
+def draw_mark(draw: ImageDraw.ImageDraw, unit: float, origin_x: float, origin_y: float) -> None:
+    """Draws the mark into an existing canvas; `unit` is one 100-space unit."""
+    cx = origin_x + 50 * unit
+    cy = origin_y + 50 * unit
+    outer = MARK_SPAN / 2 * unit
+    stroke = RING_STROKE * unit
+    radius = outer - stroke / 2
+    box = [cx - radius, cy - radius, cx + radius, cy + radius]
+    half_opening = OPENING_DEGREES / 2
+    draw.arc(
+        box,
+        start=half_opening,
+        end=360 - half_opening,
+        fill=RING,
+        width=max(1, round(stroke)),
+    )
+    draw.polygon(
+        [(origin_x + x * unit, origin_y + y * unit) for x, y in TRIANGLE],
+        fill=PLAY,
+    )
+
+
+def icon(size: int, *, tile: bool, mark_fraction: float = 0.70) -> Image.Image:
+    """An opaque square icon: the mark on the obsidian tile."""
+    canvas = Image.new("RGBA", (size * SUPERSAMPLE, size * SUPERSAMPLE), BACKGROUND if tile else (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+    canvas_size = size * SUPERSAMPLE
+    unit = canvas_size * mark_fraction / MARK_SPAN
+    draw_mark(
+        draw,
+        unit,
+        canvas_size / 2 - 50 * unit,
+        canvas_size / 2 - 50 * unit,
+    )
+    return canvas.resize((size, size), Image.LANCZOS)
+
+
+def write(image: Image.Image, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+    print(f"wrote {path.relative_to(ROOT)} ({image.width}x{image.height})")
+
+
+def main() -> None:
+    ios = ROOT / "mobile/ios/Cinemacore/Resources/AppIcon.png"
+    write(icon(1024, tile=True), ios)
+
+    densities = {
+        "mdpi": 48,
+        "hdpi": 72,
+        "xhdpi": 96,
+        "xxhdpi": 144,
+        "xxxhdpi": 192,
+    }
+    android = ROOT / "mobile/android/app/src/main/res"
+    for name, size in densities.items():
+        art = icon(size, tile=True)
+        write(art, android / f"mipmap-{name}/ic_launcher.png")
+        write(art, android / f"mipmap-{name}/ic_launcher_round.png")
+
+    # Adaptive foreground: transparent, drawn inside the 66/108 safe zone
+    # (61% of the 432 dp canvas) so a circular mask never clips the ring.
+    foreground = icon(432, tile=False, mark_fraction=0.58)
+    write(foreground, android / "drawable-nodpi/ic_launcher_foreground.png")
+
+
+if __name__ == "__main__":
+    main()

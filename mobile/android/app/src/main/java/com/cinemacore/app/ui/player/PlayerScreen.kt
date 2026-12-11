@@ -7,6 +7,8 @@ import android.content.ContextWrapper
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -80,6 +82,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -265,20 +268,31 @@ fun PlayerScreen(
                     else -> {
                         if (!state.inPip) {
                             if (state.controlsVisible) {
-                                PlayerControls(
-                                    state = state,
-                                    viewModel = viewModel,
-                                    onBack = onBack,
-                                    onDownload = { showDownloadQuality = true },
-                                    onOpenOptions = { showOptions = true },
-                                    autoHide = !showOptions && !showDownloadQuality,
-                                )
-                            } else {
+                                // The tap target sits under the chrome so the
+                                // buttons win, and the chrome fades rather than
+                                // popping between two layouts.
                                 Box(
                                     Modifier
                                         .fillMaxSize()
                                         .playerTapGestures(viewModel),
                                 )
+                                val chromeAlpha by animateFloatAsState(
+                                    targetValue = if (state.controlsVisible) 1f else 0f,
+                                    animationSpec = tween(CONTROLS_FADE_MS),
+                                    label = "player-chrome",
+                                )
+                                if (chromeAlpha > 0.01f) {
+                                    Box(Modifier.fillMaxSize().alpha(chromeAlpha)) {
+                                        PlayerControls(
+                                            state = state,
+                                            viewModel = viewModel,
+                                            onBack = onBack,
+                                            onDownload = { showDownloadQuality = true },
+                                            onOpenOptions = { showOptions = true },
+                                            autoHide = !showOptions && !showDownloadQuality,
+                                        )
+                                    }
+                                }
                             }
                             if (
                                 state.isBuffering &&
@@ -376,6 +390,7 @@ fun PlayerScreen(
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun PlayerSurface(
     playerView: PlayerView,
@@ -932,7 +947,9 @@ private fun PlayerControls(
                         color = CinemaColors.TextPrimary,
                     )
                     Text(
-                        text = PlayerViewModel.formatTime(duration),
+                        text = "-" + PlayerViewModel.formatTime(
+                            (duration - shownPosition).coerceAtLeast(0L),
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = CinemaColors.TextSecondary,
                     )
@@ -1324,4 +1341,5 @@ private fun PlayerUiState.errorMessage(): String = when (val load = loadState) {
 }
 
 private const val CONTROLS_HIDE_DELAY_MS = 4_000L
+private const val CONTROLS_FADE_MS = 160
 private const val LEVEL_HUD_LINGER_MS = 700L

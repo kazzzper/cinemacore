@@ -189,7 +189,7 @@ fun DetailScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(CinemaColors.Background)) {
+    Box(modifier = modifier.fillMaxSize()) {
         StateView(
             state = model.state,
             emptyTitle = stringResource(R.string.detail_empty_title),

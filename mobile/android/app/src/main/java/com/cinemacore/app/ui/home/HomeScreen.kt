@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
@@ -36,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +46,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import com.cinemacore.app.R
 import com.cinemacore.app.domain.ContinueWatching
 import com.cinemacore.app.domain.LoadState
@@ -64,7 +69,7 @@ import com.cinemacore.app.ui.theme.CinemaShape
 import com.cinemacore.app.ui.theme.CinemaSpacing
 
 /** Compact hero art: a small screen still shows the first rail below it. */
-private val HeroArtHeight = 280.dp
+private val HeroArtHeight = 300.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,10 +123,10 @@ fun HomeScreen(
     )
 
     val demoSources = stringResource(R.string.home_demo_source)
+    val scope = rememberCoroutineScope()
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(CinemaColors.Background),
     ) {
         if (!app.isLive) {
             NoticeBanner(text = app.sourceNote.ifBlank { demoSources })
@@ -148,6 +153,10 @@ fun HomeScreen(
                     showHiddenNotice = partial,
                     onOpenDetail = onOpenDetail,
                     onPlay = onPlay,
+                    isSaved = { subject -> app.isInWatchlist(subject.id) },
+                    onToggleWatchlist = { subject ->
+                        scope.launch { app.toggleWatchlist(subject) }
+                    },
                 )
             }
         }
@@ -178,6 +187,8 @@ private fun HomeContent(
     showHiddenNotice: Boolean,
     onOpenDetail: (Subject) -> Unit,
     onPlay: (PlaybackRequest) -> Unit,
+    isSaved: (Subject) -> Boolean,
+    onToggleWatchlist: (Subject) -> Unit,
 ) {
     val featured = sections.firstOrNull { it.items.isNotEmpty() }?.items?.firstOrNull()
     LazyColumn(
@@ -197,8 +208,10 @@ private fun HomeContent(
             item(key = "hero-${featured.id}") {
                 Hero(
                     subject = featured,
+                    saved = isSaved(featured),
                     onOpenDetail = onOpenDetail,
                     onPlay = onPlay,
+                    onToggleWatchlist = { onToggleWatchlist(featured) },
                 )
             }
         }
@@ -273,16 +286,20 @@ private fun ContinueWatchingRail(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val label = if (point.season != null && point.episode != null) {
-                        "S${point.season}E${point.episode}"
-                    } else {
-                        null
-                    }
-                    if (label != null) {
+                    val remaining = remainingText(point)
+                    val label = buildList {
+                        if (point.season != null && point.episode != null) {
+                            add("S${point.season}E${point.episode}")
+                        }
+                        remaining?.let(::add)
+                    }.joinToString(" · ")
+                    if (label.isNotEmpty()) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.bodySmall,
                             color = CinemaColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -294,8 +311,10 @@ private fun ContinueWatchingRail(
 @Composable
 private fun Hero(
     subject: Subject,
+    saved: Boolean,
     onOpenDetail: (Subject) -> Unit,
     onPlay: (PlaybackRequest) -> Unit,
+    onToggleWatchlist: () -> Unit,
 ) {
     Column(
         Modifier
@@ -324,6 +343,12 @@ private fun Hero(
                     .align(Alignment.BottomStart)
                     .padding(CinemaSpacing.x4),
             ) {
+                Text(
+                    text = stringResource(R.string.home_featured),
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                    color = CinemaColors.Accent,
+                )
+                Spacer(Modifier.height(CinemaSpacing.x1))
                 Text(
                     text = subject.title,
                     style = MaterialTheme.typography.headlineMedium,
@@ -366,10 +391,27 @@ private fun Hero(
                 Text(stringResource(R.string.home_action_play))
             }
             OutlinedButton(
+                onClick = onToggleWatchlist,
+                modifier = Modifier.size(48.dp),
+                contentPadding = PaddingValues(0.dp),
+                shape = RoundedCornerShape(CinemaShape.small),
+                border = BorderStroke(1.dp, CinemaColors.Separator),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = CinemaColors.TextPrimary,
+                ),
+            ) {
+                Icon(
+                    imageVector = if (saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                    contentDescription = stringResource(
+                        if (saved) R.string.home_watchlist_remove else R.string.home_watchlist_add,
+                    ),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            OutlinedButton(
                 onClick = { onOpenDetail(subject) },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp),
+                modifier = Modifier.size(48.dp),
+                contentPadding = PaddingValues(0.dp),
                 shape = RoundedCornerShape(CinemaShape.small),
                 border = BorderStroke(1.dp, CinemaColors.Separator),
                 colors = ButtonDefaults.outlinedButtonColors(
@@ -378,14 +420,19 @@ private fun Hero(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Info,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.home_action_details),
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(CinemaSpacing.x1))
-                Text(stringResource(R.string.home_action_details))
             }
         }
     }
+}
+
+@Composable
+private fun remainingText(point: ResumePoint): String? {
+    val remaining = point.durationMs - point.positionMs
+    if (remaining < 60_000L) return null
+    return stringResource(R.string.home_min_left, (remaining / 60_000L).toInt())
 }
 
 @Composable

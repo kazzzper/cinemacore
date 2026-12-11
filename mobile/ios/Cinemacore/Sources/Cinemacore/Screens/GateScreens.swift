@@ -108,7 +108,7 @@ struct LockoutScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             VStack(spacing: Layout.spacing5) {
                 Image(systemName: "lock.shield")
@@ -146,7 +146,7 @@ struct ForceUpdateScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             VStack(spacing: Layout.spacing5) {
                 Image(systemName: "arrow.down.app")

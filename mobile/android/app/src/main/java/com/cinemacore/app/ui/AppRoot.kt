@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.cinemacore.app.domain.PlaybackRequest
@@ -43,6 +44,7 @@ import com.cinemacore.app.ui.navigation.AppTab
 import com.cinemacore.app.ui.search.SearchScreen
 import com.cinemacore.app.ui.settings.FeatureTrackingScreen
 import com.cinemacore.app.ui.settings.SettingsScreen
+import com.cinemacore.app.ui.theme.CinemaBackground
 import com.cinemacore.app.ui.theme.CinemaColors
 
 @Composable
@@ -82,9 +84,11 @@ fun CinemacoreRoot(
 
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = CinemaColors.Background,
+    Box(modifier = modifier.fillMaxSize()) {
+        CinemaBackground()
+        Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
         bottomBar = {
             if (stack.isEmpty()) {
                 AppNavigationBar(
@@ -182,6 +186,7 @@ fun CinemacoreRoot(
                     )
                 }
             }
+        }
         }
     }
 }

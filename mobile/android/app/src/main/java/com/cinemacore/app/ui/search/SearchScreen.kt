@@ -1,10 +1,13 @@
 package com.cinemacore.app.ui.search
 
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +16,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -28,14 +34,17 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -65,11 +74,14 @@ fun SearchScreen(
         factory = SearchViewModel.factory(app.repository),
     )
     var query by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    var recent by remember { mutableStateOf(SearchHistory.read(context)) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
 
     fun submitQuery(value: String) {
         query = value
+        recent = SearchHistory.remember(context, value)
         keyboard?.hide()
         focus.clearFocus()
         viewModel.submit(value)
@@ -85,7 +97,6 @@ fun SearchScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(CinemaColors.Background),
     ) {
         Text(
             text = stringResource(R.string.search_title),
@@ -121,7 +132,15 @@ fun SearchScreen(
         ) {
             val state = viewModel.state
             if (state == LoadState.Idle) {
-                SearchIdle(Modifier.fillMaxSize())
+                SearchIdle(
+                    recents = recent,
+                    onPick = ::submitQuery,
+                    onClear = {
+                        SearchHistory.clear(context)
+                        recent = emptyList()
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 StateView(
                     state = state,
@@ -190,34 +209,109 @@ private fun SearchField(
     )
 }
 
+/**
+ * The first screen in Search is the place a viewer's last queries come back
+ * to, not a blank page with a magnifying glass.
+ */
 @Composable
-private fun SearchIdle(modifier: Modifier = Modifier) {
+private fun SearchIdle(
+    recents: List<String>,
+    onPick: (String) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = modifier.padding(CinemaSpacing.x6),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(CinemaSpacing.x4),
     ) {
-        Icon(
-            imageVector = Icons.Filled.Search,
-            contentDescription = null,
-            tint = CinemaColors.TextSecondary,
-            modifier = Modifier.size(44.dp),
-        )
-        Spacer(Modifier.height(CinemaSpacing.x4))
         Text(
             text = stringResource(R.string.search_idle_title),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.headlineLarge,
             color = CinemaColors.TextPrimary,
-            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(CinemaSpacing.x2))
         Text(
             text = stringResource(R.string.search_idle_message),
             style = MaterialTheme.typography.bodyMedium,
             color = CinemaColors.TextSecondary,
-            textAlign = TextAlign.Center,
         )
+
+        if (recents.isNotEmpty()) {
+            Spacer(Modifier.height(CinemaSpacing.x6))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.search_recent),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = CinemaColors.TextPrimary,
+                )
+                TextButton(onClick = onClear) {
+                    Text(
+                        text = stringResource(R.string.search_clear_all),
+                        color = CinemaColors.TextSecondary,
+                    )
+                }
+            }
+            Spacer(Modifier.height(CinemaSpacing.x2))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x2)) {
+                items(recents) { term ->
+                    Surface(
+                        onClick = { onPick(term) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = CircleShape,
+                        color = androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = CinemaColors.TextSecondary,
+                        border = BorderStroke(1.dp, CinemaColors.Separator),
+                    ) {
+                        Text(
+                            text = term,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(
+                                horizontal = CinemaSpacing.x3,
+                                vertical = CinemaSpacing.x2,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
     }
+}
+
+/** Recent searches are device-local: the catalogue never needs to see them. */
+private object SearchHistory {
+    private const val PREFS = "cinemacore.search"
+    private const val KEY = "recent"
+    private const val LIMIT = 8
+
+    fun read(context: Context): List<String> =
+        prefs(context).getString(KEY, null)
+            ?.split('\n')
+            ?.map(String::trim)
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
+
+    fun remember(context: Context, term: String): List<String> {
+        val value = term.trim()
+        if (value.isEmpty()) return read(context)
+        val list = (listOf(value) + read(context).filterNot { it.equals(value, ignoreCase = true) })
+            .take(LIMIT)
+        prefs(context).edit().putString(KEY, list.joinToString("\n")).apply()
+        return list
+    }
+
+    fun clear(context: Context) {
+        prefs(context).edit().remove(KEY).apply()
+    }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
 
 @Composable

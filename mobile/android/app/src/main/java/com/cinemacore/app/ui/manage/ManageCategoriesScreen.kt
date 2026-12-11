@@ -119,7 +119,7 @@ fun ManageCategoriesScreen(
         persist(reordered, hidden)
     }
 
-    Column(modifier = modifier.fillMaxSize().background(CinemaColors.Background)) {
+    Column(modifier = modifier.fillMaxSize()) {
         ManageHeader(onBack = onBack)
         Box(
             modifier = Modifier

@@ -55,7 +55,7 @@ struct DetailScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             StateView(
                 state: model.state,
@@ -234,19 +234,26 @@ struct DetailScreen: View {
     // MARK: - Sections
 
     private func hero(_ subject: Subject) -> some View {
-        ZStack(alignment: .bottom) {
+        ZStack(alignment: .bottomLeading) {
             RemoteImage(url: subject.posterURL)
                 .frame(height: 320)
                 .frame(maxWidth: .infinity)
                 .clipped()
                 .overlay(BrandGradient.heroScrim(for: theme))
 
-            Text(subject.title)
-                .font(Typography.screenTitle)
-                .foregroundStyle(theme.textPrimary.color)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, Layout.spacing4)
-                .padding(.bottom, Layout.spacing3)
+            VStack(alignment: .leading, spacing: Layout.spacing2) {
+                Text(subject.isSeries ? "SERIES" : "FILM")
+                    .font(.caption2.weight(.semibold))
+                    .tracking(1.4)
+                    .foregroundStyle(theme.accent.color)
+                Text(subject.title)
+                    .font(Typography.screenTitle)
+                    .foregroundStyle(theme.textPrimary.color)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, Layout.spacing4)
+            .padding(.bottom, Layout.spacing4)
         }
         .frame(height: 320)
     }

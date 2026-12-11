@@ -1,6 +1,8 @@
 package com.cinemacore.app.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,13 +37,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -119,12 +127,52 @@ fun Chip(
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .clip(CircleShape)
-            .background(
-                if (prominent) CinemaColors.TextPrimary.copy(alpha = 0.94f)
-                else CinemaColors.SurfaceElevated,
+            .background(if (prominent) CinemaColors.TextPrimary.copy(alpha = 0.94f) else Color.Transparent)
+            .then(
+                // An outline, not another filled chip: metadata should read as
+                // classification, not as a row of buttons.
+                if (prominent) Modifier else Modifier.border(1.dp, CinemaColors.Separator, CircleShape),
             )
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 11.dp, vertical = 5.dp),
     )
+}
+
+/**
+ * The Cinemacore mark: an aperture ring closed around a play core.
+ *
+ * The same 100-unit geometry as `CinemacoreMark.swift` and
+ * `scripts/brand-assets`, so the splash, the launcher and the app store icon
+ * cannot drift apart.
+ */
+@Composable
+fun CinemacoreMark(
+    modifier: Modifier = Modifier,
+    size: Dp = 96.dp,
+    ringColor: Color = CinemaColors.TextPrimary,
+    playColor: Color = CinemaColors.Brand,
+) {
+    Canvas(modifier.size(size)) {
+        val unit = this.size.minDimension / 100f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        val stroke = 9.6f * unit
+        val radius = 34f * unit - stroke / 2f
+        drawArc(
+            color = ringColor,
+            startAngle = 40f,
+            sweepAngle = 280f,
+            useCenter = false,
+            topLeft = Offset(center.x - radius, center.y - radius),
+            size = Size(radius * 2f, radius * 2f),
+            style = Stroke(width = stroke, cap = StrokeCap.Butt),
+        )
+        val play = Path().apply {
+            moveTo(center.x - 10.5f * unit, center.y - 16f * unit)
+            lineTo(center.x - 10.5f * unit, center.y + 16f * unit)
+            lineTo(center.x + 15f * unit, center.y)
+            close()
+        }
+        drawPath(play, playColor)
+    }
 }
 
 @Composable

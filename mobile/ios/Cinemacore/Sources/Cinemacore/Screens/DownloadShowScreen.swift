@@ -14,6 +14,9 @@ struct DownloadShowScreen: View {
     @State private var selectedSeason: Int?
     @State private var pendingRemoval: DownloadItem?
     @State private var confirmsRemoveShow = false
+    /// Same presentation rule as the library: an episode opens on the picture,
+    /// not on a stacked screen that has to be popped to be seen.
+    @State private var playing: PlaybackRequest?
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -50,7 +53,7 @@ struct DownloadShowScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             if items.isEmpty {
                 ContentUnavailableView(
@@ -78,6 +81,9 @@ struct DownloadShowScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarItems }
+        .fullScreenCover(item: $playing) { request in
+            PlayerScreen(request: request, app: app)
+        }
         .confirmationDialog(
             "Remove this download?",
             isPresented: Binding(
@@ -227,7 +233,9 @@ struct DownloadShowScreen: View {
     @ViewBuilder
     private func playOrStatus(_ item: DownloadItem) -> some View {
         if item.isFinished || app.progressiveReadyIDs.contains(item.id) {
-            NavigationLink(value: Route.player(playbackRequest(item))) {
+            Button {
+                playing = playbackRequest(item)
+            } label: {
                 icon("play.fill")
             }
             .buttonStyle(.plain)

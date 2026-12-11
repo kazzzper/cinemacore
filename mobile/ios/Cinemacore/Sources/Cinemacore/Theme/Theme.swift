@@ -32,15 +32,51 @@ extension EnvironmentValues {
 
 /// Semantic text styles. Built on Dynamic Type styles rather than fixed point
 /// sizes, so the whole interface scales with the user's text size.
+///
+/// Display and section titles are set in the system serif face: an editorial,
+/// film-programme voice that separates Cinemacore from the all-sans streaming
+/// defaults. Running text, controls and metadata stay sans, where serif hurts
+/// scanning.
 enum Typography {
-    static let screenTitle = Font.largeTitle.weight(.bold)
-    static let sectionTitle = Font.title3.weight(.semibold)
+    static let screenTitle = Font.system(.largeTitle, design: .serif, weight: .bold)
+    static let sectionTitle = Font.system(.title3, design: .serif, weight: .semibold)
     static let rowTitle = Font.headline
     static let cardTitle = Font.subheadline.weight(.semibold)
     static let body = Font.body
     static let metadata = Font.caption
     static let badge = Font.caption2.weight(.bold)
     static let button = Font.body.weight(.semibold)
+}
+
+/// The canvas every screen sits on.
+///
+/// One near-black base with a faint projector wash at the top and a cooler
+/// fall-off at the bottom. It is deliberately almost invisible: it stops the
+/// app reading as a flat rectangle without competing with poster art. No screen
+/// paints its own second gradient.
+struct CinemaAtmosphere: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack {
+            theme.background.color
+
+            RadialGradient(
+                colors: [theme.accent.color(opacity: 0.10), .clear],
+                center: UnitPoint(x: 0.5, y: -0.18),
+                startRadius: 0,
+                endRadius: 560
+            )
+
+            RadialGradient(
+                colors: [theme.brand.color(opacity: 0.055), .clear],
+                center: UnitPoint(x: 0.06, y: 0.92),
+                startRadius: 0,
+                endRadius: 460
+            )
+        }
+        .ignoresSafeArea()
+    }
 }
 
 /// Brand gradients reused by posters, the hero, and the splash.
@@ -90,9 +126,9 @@ struct RatingBadge: View {
                 .font(Typography.badge)
         }
         .foregroundStyle(theme.accent.color)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 7)
         .padding(.vertical, 3)
-        .background(theme.background.color(opacity: 0.72), in: Capsule())
+        .background(.black.opacity(0.58), in: Capsule())
         .accessibilityElement()
         .accessibilityLabel("Rated \(text) out of 10")
     }
@@ -109,12 +145,16 @@ struct Chip: View {
         Text(text)
             .font(Typography.metadata.weight(.medium))
             .foregroundStyle(prominent ? theme.background.color : theme.textSecondary.color)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 11)
             .padding(.vertical, 5)
-            .background(
-                prominent ? theme.textPrimary.color(opacity: 0.92) : theme.surfaceElevated.color,
-                in: Capsule()
-            )
+            .background(prominent ? theme.textPrimary.color(opacity: 0.94) : .clear, in: Capsule())
+            .overlay {
+                // An outline, not another filled chip: metadata should read as
+                // classification, not as a row of buttons.
+                if !prominent {
+                    Capsule().strokeBorder(theme.separator.color, lineWidth: 1)
+                }
+            }
     }
 }
 
@@ -131,8 +171,8 @@ struct Wordmark: View {
 
     var body: some View {
         Text("CINEMACORE")
-            .font(.system(size: pointSize, weight: .heavy, design: .default))
-            .kerning(pointSize * 0.16)
+            .font(.system(size: pointSize, weight: .bold, design: .serif))
+            .kerning(pointSize * 0.14)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .foregroundStyle(theme.textPrimary.color)

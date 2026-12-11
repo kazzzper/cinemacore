@@ -30,7 +30,7 @@ struct CinemacoreApp: App {
                 }
 
                 if showsSplash {
-                    SplashView { hideSplash(duration: 0.45) }
+                    SplashView()
                         .transition(.opacity)
                         .zIndex(1)
                 }
@@ -45,10 +45,12 @@ struct CinemacoreApp: App {
                 Task { await app.handleScenePhase(phase) }
             }
             .task {
-                await app.bootstrap()
-                // A splash that outlives its work is just a delay.
-                try? await Task.sleep(for: .milliseconds(1100))
-                hideSplash(duration: 0.4)
+                // A floor, not a duration: the mark is gone as soon as the app
+                // can draw content, but never in a single frame.
+                let boot = Task { await app.bootstrap() }
+                try? await Task.sleep(for: .milliseconds(220))
+                await boot.value
+                hideSplash(duration: 0.2)
             }
         }
     }

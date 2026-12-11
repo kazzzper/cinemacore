@@ -14,7 +14,7 @@ struct LabScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             List {
                 Section("Catalog") {
@@ -161,7 +161,7 @@ struct DocsScreen: View {
 
     var body: some View {
         ZStack {
-            theme.background.color.ignoresSafeArea()
+            CinemaAtmosphere()
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Layout.spacing5) {

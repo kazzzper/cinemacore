@@ -64,6 +64,9 @@ fun FeatureTrackingScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    // Read the label in composition so a configuration change cannot leave a
+    // stale string captured by the copy action.
+    val copyLabel = stringResource(R.string.feature_tracking_title)
     var snapshot by remember { mutableStateOf<FeatureSnapshot?>(null) }
     var report by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
@@ -78,7 +81,7 @@ fun FeatureTrackingScreen(
 
     LaunchedEffect(Unit) { reload() }
 
-    Column(modifier = modifier.fillMaxSize().background(CinemaColors.Background)) {
+    Column(modifier = modifier.fillMaxSize()) {
         FeatureTrackingHeader(onBack = onBack)
         val current = snapshot
         if (current == null) {
@@ -104,10 +107,7 @@ fun FeatureTrackingScreen(
                 onCopy = {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
                     clipboard?.setPrimaryClip(
-                        ClipData.newPlainText(
-                            context.getString(R.string.feature_tracking_title),
-                            report,
-                        ),
+                        ClipData.newPlainText(copyLabel, report),
                     )
                     copied = true
                 },
