@@ -26,7 +26,7 @@
       "harness": "opencode",
       "model": null,
       "startedAt": "2026-10-17T21:31:24.602Z",
-      "lastSeen": "2026-12-06T13:41:18.995Z"
+      "lastSeen": "2026-12-11T14:07:23.065Z"
     },
     {
       "id": "dsh-player",
@@ -47,7 +47,7 @@
       "harness": "freebuff",
       "model": null,
       "startedAt": "2026-10-23T08:02:59.263Z",
-      "lastSeen": "2026-11-25T19:17:00.166Z"
+      "lastSeen": "2026-12-11T14:04:53.402Z"
     },
     {
       "id": "dsh-bugfix",
@@ -561,6 +561,61 @@
       "deps": [],
       "acceptance": "DirectMovieBoxRepository pages the UGC download-list instead of reading page 1 only, and asks the resource listing for perPage=20; parity tests mirror T-043",
       "updatedAt": "2026-12-06T13:50:19.608Z",
+      "links": []
+    },
+    {
+      "id": "T-045",
+      "title": "iOS: downloaded playback opens the player immediately, and the Downloads library reads like a streaming service",
+      "status": "doing",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Tapping a finished download presents the player at once with no extra back step; Downloads shows ready/in-progress state, size and storage summary; xtool build green",
+      "updatedAt": "2026-12-11T14:05:16.819Z",
+      "links": []
+    },
+    {
+      "id": "T-046",
+      "title": "Android: block StreamHype ad navigations and tighten the player chrome",
+      "status": "doing",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "A tap on the embed cannot navigate the main frame to an ad page; popups are denied; known ad hosts and ad paths are blocked; player chrome loses duplicate download and animates; unit tests + assembleDebug green",
+      "updatedAt": "2026-12-11T14:05:17.327Z",
+      "links": []
+    },
+    {
+      "id": "T-047",
+      "title": "Brand: a real Cinemacore mark and an honest launch/splash on iOS and Android",
+      "status": "doing",
+      "module": "brand",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "New flat geometric mark replaces the glass orb in app icon, Android adaptive/round icons and both splash surfaces; splash follows HIG/Android 12 guidance (no tagline, no logo animation loop, short handoff); assets regenerate from one script",
+      "updatedAt": "2026-12-11T14:05:17.987Z",
+      "links": []
+    },
+    {
+      "id": "T-048",
+      "title": "Design review and research agents for UI work",
+      "status": "doing",
+      "module": "docs",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Two repo skills exist with concrete rubrics and source rules; both used for this UI pass and recorded in tasks/progress",
+      "updatedAt": "2026-12-11T14:08:09.144Z",
+      "links": []
+    },
+    {
+      "id": "T-049",
+      "title": "MovieBox gateway 406: IMEI-shaped device_id breaks search/detail/play (iOS, Android, Go)",
+      "status": "done",
+      "module": "core/session",
+      "owner": "opencode",
+      "deps": [],
+      "acceptance": "Go server /v1 search, suggestions, detail, seasons and play answer 200 live; iOS and Android identity carries a 32-hex device_id; guard tests in Go, Swift and Kotlin; go build/test green",
+      "updatedAt": "2026-12-11T14:11:14.189Z",
       "links": []
     }
   ]

@@ -321,3 +321,33 @@ download-list pager (`MovieBoxWire.ugcCollectionPage` exposes the pager flag) an
 recommends classifying a real 403/451/region envelope as `.locked` (never the decoy), resolving one
 configurable identity region into both the `region` header and `X-Client-Info`, and landing iOS +
 Android together. Relays/proxies are explicitly rejected.
+- 2026-12-11T14:07:23.076Z — registered (opencode)
+- 2026-12-11T14:07:28.514Z — claimed T-049 — MovieBox gateway 406: IMEI-shaped device_id breaks search/detail/play (iOS, Android, Go)
+- 2026-12-11T14:07:28.754Z — updated T-049: root cause: gateway answers 406 on content endpoints for 15-digit IMEI-shaped device_id; 32-hex id verified live
+
+## T-049 — MovieBox gateway 406 (2026-12-11)
+
+**Symptom:** both apps in direct MovieBox mode, and the Go `/v1` proxy, failed on search, detail and
+play with `406 Not Acceptable / "find no content"`. `tab-operating`, `season-info`, `search-rank` and
+`visitor-login` still answered 200, so signing and the guest token were fine.
+
+**Root cause:** the gateway now rejects the IMEI-shaped 15-digit `device_id`
+(`868203051234567`) carried in `X-Client-Info`. Content endpoints answer 406 for it; the same
+request with any 32-hex Android id answers 200. Reproduced with otherwise identical signatures,
+hosts, UA and region, and across the host pool (`apig`, `api3/4/5/6`, `api4sg`, `api6sg`), so it is
+identity-shaped, not host- or endpoint-specific. Empty searches on the fixed identity answer 200
+with an empty result set, so 406 is never a legitimate "no results" signal.
+
+**Fix (one value, three identity definitions):**
+- `cmd/cinemacore/main.go` `clientInfo()`: `device_id` -> 32-hex Android id.
+- `MovieBoxSession.swift` / `MovieBoxSession.kt`: same value in `X-Client-Info`.
+- Guard tests: `cmd/cinemacore/main_test.go` (JSON shape), Swift `MovieBox identity` suite, Kotlin
+  header-contract case in `MovieBoxSessionTest`.
+
+**Verified live** through the local server on the new identity: `/v1/home`,
+`/v1/search` (incl. a no-match query), `/v1/search/suggestions`, `/v1/detail/{id}`,
+`/v1/detail/{id}/seasons` and `/v1/play` all 200. `go build ./...`, `go test ./... -race`,
+`swift test` (453), and `:app:testDebugUnitTest` green.
+
+**Not done:** no device run. Android/iOS only change a constant in the identity they already send.
+- 2026-12-11T14:11:14.191Z — done T-049: 32-hex device_id fixed in Go/Swift/Kotlin; live /v1 search, suggestions, detail, seasons, play 200; go+swift+android tests green

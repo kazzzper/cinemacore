@@ -36,8 +36,10 @@ public actor MovieBoxSession {
         var appVersion = "4.0.02"
         var signVer = "2.0"
         /// JSON for the `X-Client-Info` header. `device_id` is required for the
-        /// guest bootstrap (verified live: 400 PARAMS_ERROR without it).
-        var clientInfo = #"{"device_id":"868203051234567","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}"#
+        /// guest bootstrap (verified live: 400 PARAMS_ERROR without it), and it
+        /// must be a 32-hex Android id: an IMEI-shaped 15-digit id is answered
+        /// 406 "find no content" by content endpoints (verified live).
+        var clientInfo = #"{"device_id":"aabbccddeeff00112233445566778899","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}"#
     }
 
     private let hosts: [String]

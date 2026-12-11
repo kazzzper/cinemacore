@@ -78,6 +78,11 @@ class MovieBoxSessionTest {
         assertEquals("0", request.header("X-Client-Status"))
         assertEquals(gateway.baseUrl + "/", request.header("Referer"))
         assertTrue(request.path.contains("host=127.0.0.1:"))
+        // The gateway answers 406 "find no content" on content endpoints for
+        // IMEI-shaped 15-digit device ids; it wants the 32-hex Android id shape.
+        val clientInfo = request.header("X-Client-Info")
+        val deviceId = Regex("\"device_id\":\"([0-9a-f]{32})\"").find(clientInfo!!)
+        assertTrue("X-Client-Info = $clientInfo", deviceId != null)
         val ts = request.header("X-Timestamp")
         assertTrue(request.header("X-Client-Token")!!.startsWith("$ts,"))
         assertTrue(request.header("x-tr-signature")!!.startsWith("$ts|2|"))

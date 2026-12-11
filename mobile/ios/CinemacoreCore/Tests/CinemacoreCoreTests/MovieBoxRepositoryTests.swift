@@ -112,6 +112,23 @@ final class MovieBoxStubURLProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
+/// The gateway filters on the device identity: an IMEI-shaped 15-digit
+/// `device_id` is answered 406 "find no content" by every content endpoint, so
+/// the header must carry the 32-hex Android id shape.
+@Suite("MovieBox identity")
+struct MovieBoxIdentityTests {
+    @Test("client info carries a 32-hex device id")
+    func deviceIDShape() {
+        let info = MovieBoxSession.Identity().clientInfo
+        #expect(
+            info.range(
+                of: "\"device_id\":\"[0-9a-f]{32}\"",
+                options: .regularExpression
+            ) != nil
+        )
+    }
+}
+
 /// Episode selection through the real repository and wire decoding.
 ///
 /// The gateway's resource listing is deliberately unfiltered by `se`/`ep` on the

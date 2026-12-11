@@ -122,7 +122,9 @@ func hostList() []string {
 }
 
 // clientInfo mirrors the official app's device metadata envelope. The gateway
-// filters on it, so the fields (and the region/MCC pair) matter.
+// filters on it, so the fields (and the region/MCC pair) matter. `device_id`
+// must be a 32-hex Android id: content endpoints (search, detail, play-info)
+// answer 406 "find no content" for the IMEI-shaped 15-digit id used before.
 func clientInfo() string {
 	info := map[string]any{
 		"package_name":    "com.community.oneroom",
@@ -131,7 +133,7 @@ func clientInfo() string {
 		"os":              "android",
 		"os_version":      "14",
 		"install_ch":      "ps",
-		"device_id":       "868203051234567",
+		"device_id":       "aabbccddeeff00112233445566778899",
 		"install_store":   "ps",
 		"gaid":            "",
 		"brand":           "Google",

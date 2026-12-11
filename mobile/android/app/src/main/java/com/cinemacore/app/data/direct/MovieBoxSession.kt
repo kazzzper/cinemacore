@@ -76,8 +76,10 @@ class MovieBoxSession(
         val os: String = "android",
         val appVersion: String = "4.0.02",
         val signVersion: String = "2.0",
+        // `device_id` must be a 32-hex Android id: the gateway answers 406
+        // "find no content" on content endpoints for IMEI-shaped 15-digit ids.
         val clientInfo: String =
-            """{"device_id":"868203051234567","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}""",
+            """{"device_id":"aabbccddeeff00112233445566778899","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}""",
     )
 
     private data class Outcome(val status: Int, val data: ByteArray) {
