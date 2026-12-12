@@ -12,11 +12,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -30,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cinemacore.app.R
@@ -39,10 +43,12 @@ import com.cinemacore.app.domain.PlaybackPolicy
 import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.SubtitleAvailability
 import com.cinemacore.app.domain.SubtitleProvider
+import com.cinemacore.app.domain.SubtitleTiming
 import com.cinemacore.app.domain.SubtitleTrack
 import com.cinemacore.app.ui.theme.CinemaColors
 import com.cinemacore.app.ui.theme.CinemaShape
 import com.cinemacore.app.ui.theme.CinemaSpacing
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,6 +59,11 @@ internal fun PlayerOptionsSheet(
     onQuality: (StreamRendition) -> Unit,
     onSubtitle: (SubtitleTrack?) -> Unit,
     onRetryCommunitySubtitles: () -> Unit,
+    onLoadMoreSubtitles: () -> Unit,
+    onNudgeSubtitle: (Double) -> Unit,
+    onApplySubtitleSync: () -> Unit,
+    onResetSubtitleSync: () -> Unit,
+    subtitleLanguageName: String?,
     onAudio: (Dub) -> Unit,
     onEpisode: (Episode) -> Unit,
     onAutoPlayNext: (Boolean) -> Unit,
@@ -177,6 +188,16 @@ internal fun PlayerOptionsSheet(
                     }
                 }
 
+                if (state.selectedSubtitle != null) {
+                    SubtitleSyncSection(
+                        timing = state.subtitleTiming,
+                        suggestion = state.subtitleSyncSuggestion,
+                        onNudge = onNudgeSubtitle,
+                        onApply = onApplySubtitleSync,
+                        onReset = onResetSubtitleSync,
+                    )
+                }
+
                 // The lookup reports its own outcome: an empty section is
                 // indistinguishable from a source that does not exist, which is
                 // what made "community subtitles are missing" look like a
@@ -223,6 +244,19 @@ internal fun PlayerOptionsSheet(
                                 onSubtitle = onSubtitle,
                                 onDismiss = onDismiss,
                             )
+                        }
+                        // The addon answers with one listing; the picker shows
+                        // ten. Asking for more is a wider read of the same
+                        // response, filtered to the locked language when one is
+                        // set.
+                        if (communityTracks.size >= 10) {
+                            TextButton(onClick = onLoadMoreSubtitles) {
+                                Text(
+                                    text = subtitleLanguageName?.let {
+                                        stringResource(R.string.player_subtitles_more_in, it)
+                                    } ?: stringResource(R.string.player_subtitles_more),
+                                )
+                            }
                         }
                     }
 
@@ -500,5 +534,74 @@ private fun SubtitleRow(
             onSubtitle(track)
             onDismiss()
         },
+    )
+}
+
+/**
+ * Nudge and drift controls for the caption that is playing.
+ *
+ * A single nudge is an offset; two nudges far enough apart also give the drift.
+ * The suggestion is offered rather than applied because two taps can be
+ * rounding, and a wrong rate is worse than a late caption.
+ */
+@Composable
+private fun SubtitleSyncSection(
+    timing: SubtitleTiming,
+    suggestion: SubtitleTiming?,
+    onNudge: (Double) -> Unit,
+    onApply: () -> Unit,
+    onReset: () -> Unit,
+) {
+    SheetSectionTitle(stringResource(R.string.player_subtitles_sync))
+
+    val offset = timing.offset
+    val delay = if (kotlin.math.abs(offset) < 0.05) {
+        stringResource(R.string.player_subtitles_on_time)
+    } else {
+        stringResource(R.string.player_subtitles_delay, String.format(Locale.US, "%+.1f", offset))
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = { onNudge(-SubtitleTiming.STEP) }) {
+            Icon(
+                imageVector = Icons.Filled.Remove,
+                contentDescription = stringResource(R.string.player_subtitles_earlier),
+            )
+        }
+        Text(
+            text = delay,
+            style = MaterialTheme.typography.titleSmall,
+            color = CinemaColors.TextPrimary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = { onNudge(SubtitleTiming.STEP) }) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = stringResource(R.string.player_subtitles_later),
+            )
+        }
+    }
+
+    if (suggestion != null) {
+        val drift = String.format(Locale.US, "%+.1f%%", (suggestion.rate - 1) * 100)
+        TextButton(onClick = onApply) {
+            Text(stringResource(R.string.player_subtitles_fix_drift, drift))
+        }
+    }
+
+    if (!timing.isIdentity) {
+        TextButton(onClick = onReset) {
+            Text(stringResource(R.string.player_subtitles_reset_sync))
+        }
+    }
+
+    Text(
+        text = stringResource(R.string.player_subtitles_sync_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = CinemaColors.TextSecondary,
     )
 }

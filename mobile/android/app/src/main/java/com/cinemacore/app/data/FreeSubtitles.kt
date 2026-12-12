@@ -43,8 +43,13 @@ class FreeSubtitles(
     /** Injectable listing fetch, so the decoding tests need no network. */
     private val fetch: (suspend (HttpUrl) -> String?)? = null,
 ) {
-    /** Caption tracks for the request, the viewer's language first. */
-    suspend fun tracks(request: FreeSubtitleRequest): List<SubtitleTrack> {
+    /**
+     * Caption tracks for the request, the viewer's language first.
+     *
+     * [limit] overrides the picker's default so "more in this language" can ask
+     * for the rest of the listing without rebuilding the lookup.
+     */
+    suspend fun tracks(request: FreeSubtitleRequest, limit: Int = this.limit): List<SubtitleTrack> {
         val imdb = imdbId(request) ?: return emptyList()
         val url = addonUrl(imdb, request) ?: return emptyList()
         val body = (fetch ?: ::get)(url) ?: return emptyList()

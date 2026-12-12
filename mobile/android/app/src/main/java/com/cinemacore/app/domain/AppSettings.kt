@@ -96,6 +96,13 @@ data class AppSettings(
     val gatewayUrl: String = "",
     val tmdbKey: String = "",
     val preferredLanguage: String = "",
+    /**
+     * Whether a fresh playback must start on [preferredLanguage], falling back
+     * to no captions rather than to a language the viewer does not read.
+     */
+    val lockSubtitleLanguage: Boolean = false,
+    /** Corrections keyed by title, language and source. */
+    val subtitleTiming: Map<String, SubtitleTiming> = emptyMap(),
     val hiddenRails: List<String> = emptyList(),
     val railOrder: List<String> = emptyList(),
     val playbackSpeed: Float = 1f,

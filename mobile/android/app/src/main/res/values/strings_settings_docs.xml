@@ -54,6 +54,11 @@
     <string name="settings_quality_1080">1080p</string>
     <string name="settings_quality_720">720p</string>
     <string name="settings_quality_480">480p</string>
+    <string name="settings_subtitle_language">Subtitle language</string>
+    <string name="settings_subtitle_language_detail">Ranks community subtitles in the language you read, and is the language a locked picker starts on.</string>
+    <string name="settings_subtitle_language_any">Any</string>
+    <string name="settings_subtitle_lock">Always start on this language</string>
+    <string name="settings_subtitle_lock_detail">A title with no track in that language starts with subtitles off instead of another language.</string>
 
     <string name="settings_section_library">Library</string>
     <string name="settings_library_history">History</string>

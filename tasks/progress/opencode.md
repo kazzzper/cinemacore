@@ -425,3 +425,4 @@ Built the plan in `docs/PLAN-subtitle-timing.md`, both surfaces in one pass.
   was Media3's `SubtitleView`.
 - Not touched: `MovieBoxSession.kt`, which a concurrent agent (T-055) is editing.
 - 2026-12-12T11:18:03.819Z — updated T-060: Implemented on both platforms; Go/Swift/JVM suites green; on-device pass pending
+- 2026-12-12T11:26:35.209Z — updated T-060 -> review: Both platforms implemented; Go/Swift/JVM suites, Android lint and xtool build green; on-device caption/PiP pass still to do

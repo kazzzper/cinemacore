@@ -322,6 +322,34 @@ struct SubtitleTracksTests {
             prefersCommunity: true
         ) == chosen)
     }
+
+    @Test("a locked picker starts on the preferred language")
+    func lockedStartsOnPreferredLanguage() {
+        let english = SubtitleTrack(language: "English", url: "https://cdn.test/en.srt", format: "srt")
+        let hindi = SubtitleTrack(language: "Hindi", url: "https://cdn.test/hi.srt", format: "srt")
+
+        #expect(SubtitleTracks.defaultTrack(
+            in: [english, hindi], isOriginalAudio: true, chosen: nil,
+            language: "hi", locked: true
+        ) == hindi)
+    }
+
+    /// A viewer who asked for Hindi would rather read the picture than a
+    /// language they do not read.
+    @Test("a locked picker starts with captions off when the language is absent")
+    func lockedFallsBackToOff() {
+        let english = SubtitleTrack(language: "English", url: "https://cdn.test/en.srt", format: "srt")
+
+        #expect(SubtitleTracks.defaultTrack(
+            in: [english], isOriginalAudio: true, chosen: nil,
+            language: "hi", locked: true
+        ) == nil)
+        // Without the lock the same preference only ranks the listing.
+        #expect(SubtitleTracks.defaultTrack(
+            in: [english], isOriginalAudio: true, chosen: nil,
+            language: "hi", locked: false
+        ) == english)
+    }
 }
 
 @Suite("SubtitleCache")

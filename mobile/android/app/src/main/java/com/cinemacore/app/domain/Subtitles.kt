@@ -35,13 +35,23 @@ object SubtitleTracks {
         isOriginalAudio: Boolean,
         chosen: SubtitleTrack?,
         prefersCommunity: Boolean = false,
+        language: String? = null,
+        locked: Boolean = false,
     ): SubtitleTrack? {
         if (chosen != null || !isOriginalAudio) return chosen
+        // A locked picker answers with the chosen language or with nothing: a
+        // viewer who asked for Hindi would rather read the picture than a
+        // language they do not read.
+        if (locked && !language.isNullOrBlank()) return preferred(tracks, language)
         if (prefersCommunity) {
             english(tracks.filter { it.provider == SubtitleProvider.COMMUNITY })?.let { return it }
         }
         return english(tracks) ?: tracks.firstOrNull()
     }
+
+    /** The first track whose label names [language]. */
+    fun preferred(tracks: List<SubtitleTrack>, language: String): SubtitleTrack? =
+        tracks.firstOrNull { SubtitleLanguages.matches(it.language, language) }
 
     /** The first English track, or `null` when the list carries none. */
     fun english(tracks: List<SubtitleTrack>): SubtitleTrack? =

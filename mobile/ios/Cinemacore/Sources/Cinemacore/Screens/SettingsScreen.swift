@@ -172,6 +172,44 @@ struct SettingsScreen: View {
                     Text("The quality a title starts on. A source that does not offer it falls back to the next best rendition. Takes effect on the next playback.")
                 }
 
+                Section {
+                    Picker(
+                        "Language",
+                        selection: Binding(
+                            get: { app.settings.preferredLanguage ?? "" },
+                            set: { value in
+                                Task {
+                                    await app.updateSettings {
+                                        $0.preferredLanguage = value.isEmpty ? nil : value
+                                    }
+                                }
+                            }
+                        )
+                    ) {
+                        Text("Any").tag("")
+                        ForEach(SubtitleLanguages.all) { language in
+                            Text(language.name).tag(language.code)
+                        }
+                    }
+                    .tint(theme.brand.color)
+
+                    Toggle(
+                        "Always start on this language",
+                        isOn: Binding(
+                            get: { app.settings.lockSubtitleLanguage },
+                            set: { value in
+                                Task { await app.updateSettings { $0.lockSubtitleLanguage = value } }
+                            }
+                        )
+                    )
+                    .tint(theme.brand.color)
+                    .disabled((app.settings.preferredLanguage ?? "").isEmpty)
+                } header: {
+                    Text("Subtitles")
+                } footer: {
+                    Text("Ranks community subtitles in the language you read. With the lock on, a title with no track in that language starts with subtitles off instead of another language.")
+                }
+
                 Section("About") {
                     NavigationLink(value: Route.docs) {
                         Label("Docs", systemImage: "book")

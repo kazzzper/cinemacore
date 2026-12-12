@@ -1,0 +1,18 @@
+{
+  "$comment": "Golden vectors for caption timing. Shared by the iOS core suite (SubtitleTimingVectorsTests) and the Android suite (SubtitleTimingVectorsTest); both must agree with this file, because the two players must show the same frame for the same correction.",
+  "mappings": [
+    { "name": "identity", "position": 12.5, "offset": 0, "rate": 1, "subtitleTime": 12.5, "delay": 0 },
+    { "name": "offset later", "position": 10, "offset": 1.5, "rate": 1, "subtitleTime": 8.5, "delay": 1.5 },
+    { "name": "offset earlier", "position": 10, "offset": -0.4, "rate": 1, "subtitleTime": 10.4, "delay": -0.4 },
+    { "name": "rate slows a fast track", "position": 600, "offset": 0, "rate": 1.04, "subtitleTime": 576.9230769230769, "delay": 23.07692307692308 },
+    { "name": "rate and offset together", "position": 100, "offset": 2, "rate": 1.02, "subtitleTime": 96.07843137254902, "delay": 3.9215686274509804 },
+    { "name": "earlier than the first cue is still arithmetic", "position": 0.5, "offset": 2, "rate": 1, "subtitleTime": -1.5, "delay": 2 }
+  ],
+  "calibrations": [
+    { "name": "constant delay", "positionA": 60, "delayA": 1.2, "positionB": 600, "delayB": 1.2, "offset": 1.2, "rate": 1 },
+    { "name": "growing delay", "positionA": 60, "delayA": 0, "positionB": 160, "delayB": 4, "offset": -2.5, "rate": 1.0416666666666667 },
+    { "name": "clamped to the ceiling", "positionA": 0, "delayA": 0, "positionB": 60, "delayB": 12, "offset": 0, "rate": 1.1 },
+    { "name": "too close together", "positionA": 60, "delayA": 0, "positionB": 90, "delayB": 1, "offset": null, "rate": null },
+    { "name": "contradictory samples", "positionA": 0, "delayA": 0, "positionB": 60, "delayB": 90, "offset": null, "rate": null }
+  ]
+}

@@ -31,6 +31,16 @@
     <string name="player_subtitles_community_hint">Community subtitles come from OpenSubtitles and are timed to a specific release. If the dialogue drifts, pick another one.</string>
     <string name="player_subtitles_retry">Try again</string>
     <string name="player_subtitle_failed">That subtitle could not be loaded.</string>
+    <string name="player_subtitles_sync">Sync</string>
+    <string name="player_subtitles_sync_hint">Shifts these subtitles against the picture. Correct once near the start and again later to fix a track that drifts.</string>
+    <string name="player_subtitles_on_time">On time</string>
+    <string name="player_subtitles_delay">%1$s s</string>
+    <string name="player_subtitles_earlier">Show subtitles earlier</string>
+    <string name="player_subtitles_later">Show subtitles later</string>
+    <string name="player_subtitles_fix_drift">Correct drift (%1$s)</string>
+    <string name="player_subtitles_reset_sync">Reset sync</string>
+    <string name="player_subtitles_more">Load more</string>
+    <string name="player_subtitles_more_in">More in %1$s</string>
     <string name="player_audio">Audio and language</string>
     <string name="player_audio_original">Original</string>
     <string name="player_audio_original_only">Original audio only.</string>

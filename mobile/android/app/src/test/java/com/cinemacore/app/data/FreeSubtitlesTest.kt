@@ -320,6 +320,49 @@ class SubtitleTracksTest {
     }
 
     @Test
+    fun `a locked picker starts on the preferred language`() {
+        val english = track("English")
+        val hindi = track("Hindi")
+        assertEquals(
+            hindi,
+            SubtitleTracks.defaultTrack(
+                tracks = listOf(english, hindi),
+                isOriginalAudio = true,
+                chosen = null,
+                language = "hi",
+                locked = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `a locked picker starts with captions off when the language is absent`() {
+        val english = track("English")
+        // A viewer who asked for Hindi would rather read the picture than a
+        // language they do not read.
+        assertNull(
+            SubtitleTracks.defaultTrack(
+                tracks = listOf(english),
+                isOriginalAudio = true,
+                chosen = null,
+                language = "hi",
+                locked = true,
+            ),
+        )
+        // Without the lock the same preference only ranks the listing.
+        assertEquals(
+            english,
+            SubtitleTracks.defaultTrack(
+                tracks = listOf(english),
+                isOriginalAudio = true,
+                chosen = null,
+                language = "hi",
+                locked = false,
+            ),
+        )
+    }
+
+    @Test
     fun `English labels tolerate the spellings the sources emit`() {
         assertTrue(SubtitleTracks.isEnglish("English"))
         assertTrue(SubtitleTracks.isEnglish("en"))

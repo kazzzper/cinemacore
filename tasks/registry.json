@@ -731,12 +731,12 @@
     {
       "id": "T-060",
       "title": "iOS + Android: subtitle delay, drift correction, language lock and more-in-language",
-      "status": "doing",
+      "status": "review",
       "module": "subtitles",
       "owner": "opencode",
       "deps": [],
       "acceptance": "A viewer can nudge a caption track ±0.1s and the correction survives relaunch, keyed per title/language/source; two nudges at least 60s apart offer a drift rate within 0.90–1.10; a preferred caption language ranks the community listing, and a lock starts with captions off rather than another language; the community picker can ask for more tracks in that language; Android draws cues itself so timing is real; shared timing vectors pass on both platforms",
-      "updatedAt": "2026-12-12T11:18:03.818Z",
+      "updatedAt": "2026-12-12T11:26:35.207Z",
       "links": []
     }
   ]

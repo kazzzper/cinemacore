@@ -64,6 +64,7 @@ import com.cinemacore.app.BuildConfig
 import com.cinemacore.app.R
 import com.cinemacore.app.data.Feature
 import com.cinemacore.app.domain.SourceMode
+import com.cinemacore.app.domain.SubtitleLanguages
 import com.cinemacore.app.domain.VideoQualityPreference
 import com.cinemacore.app.ui.CinemacoreViewModel
 import com.cinemacore.app.ui.components.CinemacoreMark
@@ -475,6 +476,78 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+                CardDivider()
+                Column(Modifier.padding(CinemaSpacing.x4)) {
+                    Text(
+                        text = stringResource(R.string.settings_subtitle_language),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = CinemaColors.TextPrimary,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_subtitle_language_detail),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CinemaColors.TextSecondary,
+                    )
+                    Spacer(Modifier.height(CinemaSpacing.x3))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x2),
+                    ) {
+                        SpeedPill(
+                            label = stringResource(R.string.settings_subtitle_language_any),
+                            selected = app.settings.preferredLanguage.isBlank(),
+                            onClick = { launchAction { app.setPreferredLanguage("") } },
+                        )
+                        SubtitleLanguages.all.forEach { language ->
+                            SpeedPill(
+                                label = language.name,
+                                selected = app.settings.preferredLanguage == language.code,
+                                onClick = {
+                                    launchAction { app.setPreferredLanguage(language.code) }
+                                },
+                            )
+                        }
+                    }
+                }
+                CardDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = app.settings.lockSubtitleLanguage,
+                            enabled = app.settings.preferredLanguage.isNotBlank(),
+                            role = Role.Switch,
+                            onValueChange = { enabled ->
+                                launchAction { app.setLockSubtitleLanguage(enabled) }
+                            },
+                        )
+                        .padding(CinemaSpacing.x4),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_subtitle_lock),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = CinemaColors.TextPrimary,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.settings_subtitle_lock_detail),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CinemaColors.TextSecondary,
+                        )
+                    }
+                    Spacer(Modifier.width(CinemaSpacing.x4))
+                    Switch(
+                        checked = app.settings.lockSubtitleLanguage,
+                        onCheckedChange = null,
+                        enabled = app.settings.preferredLanguage.isNotBlank(),
+                    )
                 }
             }
         }

@@ -74,12 +74,18 @@ public struct FreeSubtitles: Sendable {
 
     /// Caption tracks for the request, the viewer's language first. Empty when
     /// the title cannot be identified or has no community tracks.
-    public func tracks(for request: FreeSubtitleRequest) async -> [SubtitleTrack] {
+    ///
+    /// `limit` overrides the picker's default so "more in this language" can
+    /// ask for the rest of the listing without rebuilding the lookup.
+    public func tracks(
+        for request: FreeSubtitleRequest,
+        limit requested: Int? = nil
+    ) async -> [SubtitleTrack] {
         guard let imdb = await imdbID(for: request) else { return [] }
         guard let url = Self.addonURL(imdbID: imdb, request: request) else { return [] }
         let fetch = addon ?? { await Self.fetch(session, $0) }
         guard let data = await fetch(url) else { return [] }
-        return Self.tracks(fromAddon: data, request: request, limit: limit)
+        return Self.tracks(fromAddon: data, request: request, limit: requested ?? limit)
     }
 
     /// The IMDb id Cinemeta resolves the title to.
@@ -284,10 +290,11 @@ public struct FreeSubtitles: Sendable {
         return matches(code, "en") ? 1 : 2
     }
 
-    /// The addon speaks ISO-639-2 (`"eng"`) while a stored preference is usually
-    /// ISO-639-1 (`"en"`), so either spelling being a prefix of the other is the
-    /// match they share.
+    /// The addon speaks ISO-639-2 (`"eng"`), a stored preference is usually
+    /// ISO-639-1 (`"en"`) and a label may say `English`, so the curated table
+    /// is asked first and the prefix rule covers anything it does not list.
     static func matches(_ code: String, _ wanted: String) -> Bool {
+        if SubtitleLanguages.matches(code, wanted) { return true }
         let lhs = code.lowercased()
         let rhs = wanted.lowercased()
         guard lhs.count >= 2, rhs.count >= 2 else { return false }

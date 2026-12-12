@@ -172,14 +172,27 @@ public enum SubtitleTracks {
         in tracks: [SubtitleTrack],
         isOriginalAudio: Bool,
         chosen: SubtitleTrack?,
-        prefersCommunity: Bool = false
+        prefersCommunity: Bool = false,
+        language: String? = nil,
+        locked: Bool = false
     ) -> SubtitleTrack? {
         guard chosen == nil, isOriginalAudio else { return chosen }
+        // A locked picker answers with the chosen language or with nothing: a
+        // viewer who asked for Hindi would rather read the picture than a
+        // language they do not read.
+        if locked, let language, !language.isEmpty {
+            return preferred(in: tracks, language: language)
+        }
         if prefersCommunity,
            let community = english(in: tracks.filter { $0.provider == .community }) {
             return community
         }
         return english(in: tracks) ?? tracks.first
+    }
+
+    /// The first track whose label names `language`.
+    public static func preferred(in tracks: [SubtitleTrack], language: String) -> SubtitleTrack? {
+        tracks.first { SubtitleLanguages.matches($0.language, language) }
     }
 
     /// The first English track, or `nil` when the list carries none.

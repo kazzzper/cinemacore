@@ -93,6 +93,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -335,6 +336,18 @@ fun PlayerScreen(
                         }
                     }
                 }
+
+                // The cue is ours, not Media3's: an offset and a rate cannot be
+                // expressed to the mounted renderer. Drawn for the native player
+                // only, above the chrome but low enough to clear the controls,
+                // and kept out of PiP-suppressed chrome because captions are
+                // picture content, not a control.
+                if (webUrl == null && !state.loadState.isError) {
+                    CaptionOverlay(
+                        text = state.activeCue,
+                        controlsVisible = state.controlsVisible && !state.inPip,
+                    )
+                }
             }
 
             if (!immersive) {
@@ -366,6 +379,11 @@ fun PlayerScreen(
             onQuality = viewModel::selectRendition,
             onSubtitle = viewModel::selectSubtitle,
             onRetryCommunitySubtitles = viewModel::retryCommunitySubtitles,
+            onLoadMoreSubtitles = viewModel::loadMoreCommunitySubtitles,
+            onNudgeSubtitle = viewModel::adjustSubtitleDelay,
+            onApplySubtitleSync = viewModel::applySubtitleSyncSuggestion,
+            onResetSubtitleSync = viewModel::resetSubtitleTiming,
+            subtitleLanguageName = viewModel.subtitleLanguageName,
             onAudio = viewModel::selectDub,
             onEpisode = viewModel::selectEpisode,
             onAutoPlayNext = viewModel::setAutoPlayNext,
@@ -413,8 +431,46 @@ private fun PlayerSurface(
     )
 }
 
-private enum class LevelKind { Brightness, Volume }
+/**
+ * The active cue, pinned to the bottom of the picture.
+ *
+ * It is an overlay rather than part of the player layout so the cue can never
+ * resize the video, and it is capped at six lines: a malformed track with a
+ * paragraph-long cue must not paint over the whole frame.
+ */
+@Composable
+private fun CaptionOverlay(
+    text: String?,
+    controlsVisible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (text.isNullOrBlank()) return
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = CinemaSpacing.x4)
+            .padding(bottom = if (controlsVisible) 96.dp else CinemaSpacing.x4),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = CinemaColors.TextPrimary,
+            textAlign = TextAlign.Center,
+            maxLines = 6,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .background(
+                    color = CinemaColors.Black.copy(alpha = 0.62f),
+                    shape = RoundedCornerShape(CinemaShape.small),
+                )
+                .padding(horizontal = CinemaSpacing.x3, vertical = 6.dp),
+        )
+    }
+}
 
+private enum class LevelKind { Brightness, Volume }
 private data class LevelHud(val kind: LevelKind, val value: Float)
 
 /**

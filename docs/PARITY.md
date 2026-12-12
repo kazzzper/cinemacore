@@ -60,6 +60,11 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 | Series subtitles keyed by the playing episode's resource id | ✅ | ✅ | |
 | Episode-scoped subtitle cache | ✅ | ✅ | `SubtitleCache` scope `season:episode` |
 | Default subtitle on start (English; community first on an episode) | ✅ | ✅ | |
+| Subtitle delay (nudge ±0.1 s, ±30 s, persisted per title/language/source) | ✅ | ✅ | Applied at render time as `s = (m − offset) / rate`; the cue parser stays untimed and archived files keep their original timings. Android now draws cues itself because Media3 exposes no cue time-shift hook |
+| Subtitle drift correction (two-point calibration, 0.90–1.10) | ✅ | ✅ | Nudges are recorded with the playhead; the farthest-apart pair gives `rate = span / (span − drift)`, offered as "Correct drift (±x%)" and never applied unasked. Samples under 60 s apart do not calibrate |
+| Locked subtitle language + language-aware startup | ✅ | ✅ | `preferredLanguage` is now editable in Settings (it was stored but unwritable). With the lock on, a title with no track in that language starts with captions off rather than another language; without it, the preferred language still ranks the community listing |
+| "More in <language>" community subtitles | ✅ | ✅ | Raises the addon read from the picker's ten to `max(existing + 15, 20)` and filters to the locked language |
+| Caption overlay drawn by the app | n/a | ✅ | iOS already rendered its own cues; Android previously let Media3's `PlayerView` draw the mounted track. The Compose overlay matches the iOS spec (semibold, six lines, 62% black plate, clears the chrome) and keeps captions visible in PiP |
 
 ## Open parity work
 

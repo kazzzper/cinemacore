@@ -226,6 +226,19 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun setVideoQuality(preference: VideoQualityPreference) =
         updateSettings { it.copy(videoQuality = preference) }
 
+    suspend fun setPreferredLanguage(language: String) =
+        updateSettings {
+            it.copy(
+                preferredLanguage = language,
+                // Clearing the language must not leave a lock with nothing to
+                // lock to.
+                lockSubtitleLanguage = it.lockSubtitleLanguage && language.isNotBlank(),
+            )
+        }
+
+    suspend fun setLockSubtitleLanguage(locked: Boolean) =
+        updateSettings { it.copy(lockSubtitleLanguage = locked) }
+
     suspend fun setDownloadSort(key: DownloadSortKey, ascending: Boolean, grouping: DownloadGrouping) {
         updateSettings {
             it.copy(

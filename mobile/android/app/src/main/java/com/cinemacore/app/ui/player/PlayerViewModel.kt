@@ -43,13 +43,18 @@ import com.cinemacore.app.domain.Season
 import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.domain.SubtitleAvailability
+import com.cinemacore.app.domain.SubtitleDocument
 import com.cinemacore.app.domain.SubtitleProvider
+import com.cinemacore.app.domain.SubtitleTiming
 import com.cinemacore.app.domain.SubtitleTrack
 import com.cinemacore.app.domain.SubtitleTracks
+import com.cinemacore.app.domain.SubtitleLanguages
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -78,6 +83,12 @@ data class PlayerUiState(
     /** User intent, unlike [isPlaying] which waits for the first frame. */
     val playWhenReady: Boolean = false,
     val selectedSubtitle: SubtitleTrack? = null,
+    /** The cue on screen right now, drawn by the player's own overlay. */
+    val activeCue: String? = null,
+    /** The viewer's correction for the selected caption file. */
+    val subtitleTiming: SubtitleTiming = SubtitleTiming.IDENTITY,
+    /** A drift correction the two recorded nudges imply, offered but not taken. */
+    val subtitleSyncSuggestion: SubtitleTiming? = null,
     /** What the community caption lookup has to offer, for the picker. */
     val subtitleAvailability: SubtitleAvailability = SubtitleAvailability.IDLE,
     val speed: Float = 1f,
@@ -135,7 +146,6 @@ class PlayerViewModel(
     val player: ExoPlayer
         get() = container.player
 
-    private var selectedSubtitleFile: File? = null
     private var activeUri: Uri? = null
     private var activeRendition: StreamRendition? = null
     /** Kept so a reprepare (fill-screen, notch) uses the same source factory. */
@@ -148,6 +158,7 @@ class PlayerViewModel(
     private var ignoresProgressive = false
     private var loadJob: Job? = null
     private var progressJob: Job? = null
+    private var cueJob: Job? = null
     private var settingsJob: Job? = null
     private var skipJob: Job? = null
     /// The web embed reports on its own cadence; five seconds matches the
@@ -157,6 +168,12 @@ class PlayerViewModel(
     private var subtitleRequestToken = 0
     /** A viewer's pick is never replaced by a late default or merge. */
     private var subtitleChosen = false
+    /** The parsed cue list for the selected track, asked once per cue tick. */
+    private var subtitleDocument: SubtitleDocument? = null
+    /** Where the viewer nudged, and how far the caption sat from the picture there. */
+    private var subtitleSyncSamples = mutableListOf<Pair<Double, Double>>()
+    /** One in-flight "ask for more", so a second tap is not a second round trip. */
+    private var loadingMoreSubtitles = false
     private var lastAudibleVolume = container.player.volume.takeIf { it > 0f } ?: 1f
 
     private val freeSubtitles: FreeSubtitles
@@ -251,7 +268,11 @@ class PlayerViewModel(
         unlockJob?.cancel()
         subtitleRequestToken++
         subtitleChosen = false
-        selectedSubtitleFile = null
+        cueJob?.cancel()
+        cueJob = null
+        loadingMoreSubtitles = false
+        subtitleDocument = null
+        subtitleSyncSamples.clear()
         activeUri = null
         activeRendition = null
         val previous = state
@@ -471,13 +492,70 @@ class PlayerViewModel(
         hydrateCommunitySubtitles(state.request)
     }
 
+    /**
+     * Asks the addon for more than the picker's default handful.
+     *
+     * The addon answers with every release it matched in one response and the
+     * picker only shows the first ten, so "keep getting more" is a wider read
+     * of the same listing — filtered to the locked language when one is set,
+     * because a viewer who asked for Hindi is not helped by more English.
+     */
+    fun loadMoreCommunitySubtitles() {
+        if (state.webUrl != null || loadingMoreSubtitles) return
+        loadingMoreSubtitles = true
+        val request = state.request
+        viewModelScope.launch {
+            try {
+                val subject = state.subject
+                val existing = state.subtitles.count { it.provider == SubtitleProvider.COMMUNITY }
+                val lookup = FreeSubtitleRequest(
+                    title = subject?.title ?: request.title,
+                    year = subject?.year,
+                    isSeries = request.isSeries || request.season != null,
+                    season = request.season,
+                    episode = request.episode,
+                    language = preferredSubtitleLanguage,
+                )
+                val tracks = try {
+                    freeSubtitles.tracks(lookup, limit = maxOf(existing + 15, 20))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    emptyList()
+                }
+                if (state.request != request || state.webUrl != null) return@launch
+                val wanted = SubtitleTracks.merging(state.subtitles, tracks)
+                    .filter { it.provider == SubtitleProvider.COMMUNITY }
+                val additions = preferredSubtitleLanguage
+                    ?.let { language -> wanted.filter { SubtitleLanguages.matches(it.language, language) } }
+                    ?: wanted
+                val merged = SubtitleTracks.merging(state.subtitles, additions)
+                // The existing rows stay on screen while this runs: unlike the
+                // first lookup there is something to read either way.
+                state = state.copy(
+                    subtitles = merged,
+                    subtitleAvailability = SubtitleAvailability.AVAILABLE,
+                )
+            } finally {
+                loadingMoreSubtitles = false
+            }
+        }
+    }
+
     private fun applySubtitle(track: SubtitleTrack?) {
         if (state.webUrl != null) return
         subtitleRequestToken++
         if (track == null) {
-            selectedSubtitleFile = null
-            state = state.copy(selectedSubtitle = null)
-            reprepare()
+            cueJob?.cancel()
+            cueJob = null
+            subtitleDocument = null
+            subtitleSyncSamples.clear()
+            state = state.copy(
+                selectedSubtitle = null,
+                activeCue = null,
+                subtitleTiming = SubtitleTiming.IDENTITY,
+                subtitleSyncSuggestion = null,
+            )
             return
         }
         val token = subtitleRequestToken
@@ -503,8 +581,24 @@ class PlayerViewModel(
                 )
                 return@launch
             }
-            selectedSubtitleFile = file
-            state = state.copy(selectedSubtitle = track, notice = null)
+            // Parsing happens off the main thread: a feature film is a few
+            // thousand cues, and the player stack occupies the main thread.
+            val document = withContext(Dispatchers.IO) {
+                runCatching { SubtitleDocument(file.readText()) }.getOrNull()
+            }
+            if (token != subtitleRequestToken) return@launch
+            subtitleDocument = document
+            subtitleSyncSamples.clear()
+            val key = SubtitleTiming.key(state.request.subjectId, track.language, track.provider)
+            state = state.copy(
+                selectedSubtitle = track,
+                activeCue = null,
+                subtitleTiming = container.settings.value.subtitleTiming[key] ?: SubtitleTiming.IDENTITY,
+                subtitleSyncSuggestion = null,
+                notice = null,
+            )
+            refreshCue()
+            startCueTicker()
             record(
                 feature = if (track.provider == SubtitleProvider.COMMUNITY) {
                     Feature.SUBTITLES_COMMUNITY
@@ -514,7 +608,132 @@ class PlayerViewModel(
                 kind = FeatureEvent.Kind.USED,
                 detail = track.language,
             )
-            reprepare()
+        }
+    }
+
+    /**
+     * Nudges the caption and remembers where it was needed.
+     *
+     * Two points are what separate a constant offset from drift, so every tap
+     * records the playhead and the delay that is now correct there.
+     */
+    fun adjustSubtitleDelay(delta: Double) {
+        if (state.selectedSubtitle == null || state.webUrl != null) return
+        state = state.copy(
+            subtitleTiming = state.subtitleTiming.copy(
+                offset = state.subtitleTiming.offset + delta,
+            ).clamped(),
+        )
+        refreshCue()
+        recordSubtitleSyncSample()
+        persistSubtitleTiming()
+    }
+
+    fun resetSubtitleTiming() {
+        if (state.selectedSubtitle == null || state.webUrl != null) return
+        state = state.copy(
+            subtitleTiming = SubtitleTiming.IDENTITY,
+            subtitleSyncSuggestion = null,
+        )
+        subtitleSyncSamples.clear()
+        refreshCue()
+        persistSubtitleTiming(remove = true)
+    }
+
+    fun applySubtitleSyncSuggestion() {
+        val suggestion = state.subtitleSyncSuggestion ?: return
+        state = state.copy(
+            subtitleTiming = suggestion,
+            subtitleSyncSuggestion = null,
+        )
+        subtitleSyncSamples.clear()
+        subtitleChosen = true
+        refreshCue()
+        persistSubtitleTiming()
+    }
+
+    /** The cue that belongs at [positionMs], or null in a gap. */
+    private fun refreshCue(positionMs: Long = livePositionMs()) {
+        val cue = subtitleDocument
+            ?.activeCue(state.subtitleTiming.subtitleTime(positionMs / 1000.0))
+            ?.text
+        if (cue != state.activeCue) state = state.copy(activeCue = cue)
+    }
+
+    /**
+     * Four ticks a second while a track is loaded, and none otherwise: a cue
+     * shorter than the tick would never be drawn, and there is no reason to
+     * wake the main looper for a title with captions off.
+     */
+    private fun startCueTicker() {
+        cueJob?.cancel()
+        cueJob = viewModelScope.launch {
+            while (isActive) {
+                refreshCue()
+                delay(CUE_TICK_MS)
+            }
+        }
+    }
+
+    /**
+     * The playhead itself, not the half-second polled copy.
+     *
+     * A cue read from `state.positionMs` would trail the picture by up to the
+     * poll interval — half of a caption's life — and a nudge sampled there
+     * would record the delay for the wrong frame.
+     */
+    private fun livePositionMs(): Long =
+        if (state.webUrl == null && player.mediaItemCount > 0) {
+            player.currentPosition.coerceAtLeast(0)
+        } else {
+            state.positionMs
+        }
+
+    private fun recordSubtitleSyncSample() {
+        val position = livePositionMs() / 1000.0
+        val delay = state.subtitleTiming.delay(position)
+        val index = subtitleSyncSamples.indexOfLast { kotlin.math.abs(it.first - position) < 1 }
+        if (index >= 0) {
+            subtitleSyncSamples[index] = position to delay
+        } else {
+            subtitleSyncSamples += position to delay
+        }
+        if (subtitleSyncSamples.size > 8) subtitleSyncSamples.removeAt(0)
+        state = state.copy(subtitleSyncSuggestion = calibration())
+    }
+
+    /**
+     * The suggestion implied by the two farthest-apart nudges.
+     *
+     * Farthest apart, not the last two: the widest baseline is the one that
+     * separates drift from rounding.
+     */
+    private fun calibration(): SubtitleTiming? {
+        if (subtitleSyncSamples.size < 2) return null
+        val first = subtitleSyncSamples.minByOrNull { it.first } ?: return null
+        val last = subtitleSyncSamples.maxByOrNull { it.first } ?: return null
+        return SubtitleTiming.calibrated(
+            positionA = first.first,
+            delayA = first.second,
+            positionB = last.first,
+            delayB = last.second,
+        )
+    }
+
+    private fun persistSubtitleTiming(remove: Boolean = false) {
+        val track = state.selectedSubtitle ?: return
+        val key = SubtitleTiming.key(state.request.subjectId, track.language, track.provider)
+        val timing = state.subtitleTiming
+        viewModelScope.launch {
+            container.settings.update { settings ->
+                settings.copy(
+                    subtitleTiming = if (remove) {
+                        settings.subtitleTiming - key
+                    } else {
+                        settings.subtitleTiming + (key to timing)
+                    },
+                )
+            }
         }
     }
 
@@ -770,7 +989,7 @@ class PlayerViewModel(
             return
         }
 
-        val rendition = PlaybackPolicy.defaultRendition(
+        val rendition = PlaybackPolicy.openingRendition(
             info.streams,
             container.settings.value.videoQuality,
         )
@@ -858,10 +1077,20 @@ class PlayerViewModel(
             isOriginalAudio = isOriginalAudio(),
             chosen = null,
             prefersCommunity = request.episode != null,
+            language = preferredSubtitleLanguage,
+            locked = container.settings.value.lockSubtitleLanguage,
         ) ?: return
         if (state.selectedSubtitle?.url == track.url) return
         applySubtitle(track)
     }
+
+    /// The viewer's caption language, when one is set and not blank.
+    private val preferredSubtitleLanguage: String?
+        get() = container.settings.value.preferredLanguage.takeIf { it.isNotBlank() }
+
+    /// The display name of the preferred caption language, for the picker.
+    val subtitleLanguageName: String?
+        get() = preferredSubtitleLanguage?.let { SubtitleLanguages.named(it)?.name ?: it }
 
     /** The current subject speaks the viewer's own language, so captions are optional. */
     private fun isOriginalAudio(): Boolean {
@@ -1036,19 +1265,9 @@ class PlayerViewModel(
             MediaContainer.DASH -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
             else -> Unit
         }
-        selectedSubtitleFile?.let { file ->
-            val track = state.selectedSubtitle
-            builder.setSubtitleConfigurations(
-                listOf(
-                    MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file))
-                        .setMimeType(MimeTypes.TEXT_VTT)
-                        .setLanguage(track?.language)
-                        .setLabel(track?.language)
-                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                        .build(),
-                ),
-            )
-        }
+        // The track is deliberately not mounted on the item: Media3 decides when
+        // a cue is on screen and cannot be told to shift it, so the overlay in
+        // PlayerScreen draws the cues from `subtitleDocument` instead.
 
         val baseDataSource = OkHttpDataSource.Factory(container.okHttp).apply {
             rendition?.cookie
@@ -1163,6 +1382,9 @@ class PlayerViewModel(
         val SPEED_OPTIONS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
         private const val PROGRESS_POLL_MS = 500L
+        // Four times a second, matching the iOS player's cue observer: a cue
+        // shorter than this would be skipped by a slower tick.
+        private const val CUE_TICK_MS = 250L
         private const val RECORD_INTERVAL_MS = 10_000L
         private const val RESUME_MIN_POSITION_MS = 5_000L
         private const val WEB_RECORD_INTERVAL_MS = 5_000L

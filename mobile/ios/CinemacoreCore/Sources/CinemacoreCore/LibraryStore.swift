@@ -37,8 +37,17 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
     public var catalogSourceMode: String
     /// Base URL of the Cinemacore gateway, used only in gateway mode.
     public var gatewayURL: String?
-    /// Preferred dub language label, when the title offers it.
+    /// Preferred caption language, as a label or an ISO-639-1 code.
+    ///
+    /// Ranked first by the community lookup, and the language a locked picker
+    /// starts on.
     public var preferredLanguage: String?
+    /// Whether a fresh playback must start on ``preferredLanguage``, falling
+    /// back to no captions rather than to a language the viewer does not read.
+    public var lockSubtitleLanguage: Bool
+    /// Corrections keyed by title, language and source — see
+    /// ``SubtitleTiming/key(subjectID:language:provider:)``.
+    public var subtitleTiming: [String: SubtitleTiming]
     /// Rail titles the user hid on Home.
     public var hiddenRails: Set<String>
     /// Order of the user's own categories, mirroring Manage Categories.
@@ -63,6 +72,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         catalogSourceMode: String = "builtIn",
         gatewayURL: String? = nil,
         preferredLanguage: String? = nil,
+        lockSubtitleLanguage: Bool = false,
+        subtitleTiming: [String: SubtitleTiming] = [:],
         hiddenRails: Set<String> = [],
         categoryOrder: [String] = [],
         playbackSpeed: Double = 1.0,
@@ -76,6 +87,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         self.catalogSourceMode = catalogSourceMode
         self.gatewayURL = gatewayURL
         self.preferredLanguage = preferredLanguage
+        self.lockSubtitleLanguage = lockSubtitleLanguage
+        self.subtitleTiming = subtitleTiming
         self.hiddenRails = hiddenRails
         self.categoryOrder = categoryOrder
         self.playbackSpeed = playbackSpeed
@@ -88,7 +101,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case catalogSourceMode, gatewayURL, preferredLanguage, hiddenRails, categoryOrder, playbackSpeed, autoPlayNext
+        case catalogSourceMode, gatewayURL, preferredLanguage, lockSubtitleLanguage, subtitleTiming
+        case hiddenRails, categoryOrder, playbackSpeed, autoPlayNext
         case videoQuality
         case downloadSortKey, downloadSortAscending, downloadGrouping, downloadGroupingMigrated
     }
@@ -101,6 +115,12 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
             ?? "builtIn"
         gatewayURL = try container.decodeIfPresent(String.self, forKey: .gatewayURL)
         preferredLanguage = try container.decodeIfPresent(String.self, forKey: .preferredLanguage)
+        lockSubtitleLanguage = try container.decodeIfPresent(Bool.self, forKey: .lockSubtitleLanguage)
+            ?? false
+        subtitleTiming = try container.decodeIfPresent(
+            [String: SubtitleTiming].self,
+            forKey: .subtitleTiming
+        ) ?? [:]
         hiddenRails = try container.decodeIfPresent(Set<String>.self, forKey: .hiddenRails) ?? []
         categoryOrder = try container.decodeIfPresent([String].self, forKey: .categoryOrder) ?? []
         playbackSpeed = try container.decodeIfPresent(Double.self, forKey: .playbackSpeed) ?? 1.0

@@ -262,6 +262,10 @@ struct PlayerOptionsSheet: View {
                 }
             }
 
+            if model.selectedSubtitle != nil {
+                syncSection
+            }
+
             ForEach(model.subtitleSources, id: \.self) { source in
                 SwiftUI.Section {
                     ForEach(model.subtitleTracks(from: source)) { track in
@@ -280,6 +284,24 @@ struct PlayerOptionsSheet: View {
                     if source == .community {
                         Text("Community subtitles come from OpenSubtitles and are timed to a specific release. If the dialogue drifts, pick another one.")
                     }
+                }
+            }
+
+            if model.subtitleTracks(from: .community).count >= 10 {
+                SwiftUI.Section {
+                    Button {
+                        Task { await model.loadMoreCommunitySubtitles() }
+                    } label: {
+                        Label(
+                            model.subtitleLanguageName.map { "More in \($0)" } ?? "Load more",
+                            systemImage: "arrow.down.circle"
+                        )
+                        .font(Typography.button)
+                    }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: Layout.minimumTarget)
+                    .listRowBackground(theme.surface.color)
+                    .accessibilityHint("Asks for the rest of the community listing")
                 }
             }
 
@@ -352,6 +374,67 @@ struct PlayerOptionsSheet: View {
         let format = track.needsConversion ? "SRT" : "VTT"
         guard let source = track.source, !source.isEmpty else { return format }
         return "\(source) · \(format)"
+    }
+
+    /// Nudge and drift controls for the track that is playing.
+    private var syncSection: some View {
+        SwiftUI.Section {
+            HStack(spacing: Layout.spacing2) {
+                Button {
+                    model.adjustSubtitleDelay(by: -SubtitleTiming.step)
+                } label: {
+                    Image(systemName: "minus")
+                        .frame(width: Layout.minimumTarget, height: Layout.minimumTarget)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Show subtitles earlier")
+
+                Text(model.subtitleDelayText)
+                    .font(Typography.button)
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Subtitle delay \(model.subtitleDelayText)")
+
+                Button {
+                    model.adjustSubtitleDelay(by: SubtitleTiming.step)
+                } label: {
+                    Image(systemName: "plus")
+                        .frame(width: Layout.minimumTarget, height: Layout.minimumTarget)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Show subtitles later")
+            }
+            .listRowBackground(theme.surface.color)
+
+            if let drift = model.subtitleDriftText {
+                Button {
+                    model.applySubtitleSyncSuggestion()
+                } label: {
+                    Label("Correct drift (\(drift))", systemImage: "waveform.path")
+                        .font(Typography.button)
+                }
+                .buttonStyle(.borderless)
+                .frame(minHeight: Layout.minimumTarget)
+                .accessibilityHint("Applies the rate implied by the two points you corrected.")
+                .listRowBackground(theme.surface.color)
+            }
+
+            if model.hasSubtitleCorrection {
+                Button {
+                    model.resetSubtitleTiming()
+                } label: {
+                    Label("Reset sync", systemImage: "arrow.uturn.backward")
+                        .font(Typography.button)
+                }
+                .buttonStyle(.borderless)
+                .frame(minHeight: Layout.minimumTarget)
+                .listRowBackground(theme.surface.color)
+            }
+        } header: {
+            Text("Sync")
+        } footer: {
+            Text("Shifts these subtitles against the picture. Correct once near the start and again later to fix a track that drifts.")
+        }
     }
 
     // MARK: - Audio & quality
