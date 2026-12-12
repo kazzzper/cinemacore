@@ -27,7 +27,7 @@ import kotlinx.serialization.Contextual
  */
 @Serializable
 
-data class SearchSuggestions200Response (
+data class TrendingSearches200Response (
 
     @SerialName(value = "items")
     val items: kotlin.collections.List<kotlin.String>

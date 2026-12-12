@@ -96,6 +96,60 @@ func (c *Catalog) Related(ctx context.Context, id string) ([]models.Subject, err
 	return nil, nil
 }
 
+// Rankinger is implemented by providers that publish a ranked list.
+type Rankinger interface {
+	Rankings(ctx context.Context, category string, page int) (models.Ranking, error)
+}
+
+// Trendinger is implemented by providers that publish trending search words.
+type Trendinger interface {
+	HotSearches(ctx context.Context) ([]string, error)
+}
+
+// Rankings returns the first provider that publishes a ranked list.
+func (c *Catalog) Rankings(ctx context.Context, category string, page int) (models.Ranking, error) {
+	var lastErr error
+	for _, p := range c.providers {
+		r, ok := p.(Rankinger)
+		if !ok {
+			continue
+		}
+		out, err := r.Rankings(ctx, category, page)
+		if err == nil && len(out.Items) > 0 {
+			return out, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+	}
+	if lastErr != nil {
+		return models.Ranking{}, lastErr
+	}
+	return models.Ranking{Category: category}, nil
+}
+
+// HotSearches returns the first provider that publishes trending words.
+func (c *Catalog) HotSearches(ctx context.Context) ([]string, error) {
+	var lastErr error
+	for _, p := range c.providers {
+		t, ok := p.(Trendinger)
+		if !ok {
+			continue
+		}
+		words, err := t.HotSearches(ctx)
+		if err == nil && len(words) > 0 {
+			return words, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, nil
+}
+
 // Seasons groups a series' episodes by season number, in ascending order.
 func (c *Catalog) Seasons(ctx context.Context, id string) ([]models.Season, error) {
 	episodes, err := c.Episodes(ctx, id)

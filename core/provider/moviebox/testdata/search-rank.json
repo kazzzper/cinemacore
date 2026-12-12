@@ -1,0 +1,12 @@
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "items": [
+      { "word": "Dune" },
+      { "word": "The Quiet Orbit" },
+      { "word": "  " },
+      { "word": "Oppenheimer" }
+    ]
+  }
+}

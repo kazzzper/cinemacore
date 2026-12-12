@@ -30,6 +30,8 @@ type gatewayStub struct {
 	tab     string
 	getList string
 	related string
+	ranking string
+	hot     string
 
 	tabCalls     atomic.Int32
 	getListCalls atomic.Int32
@@ -65,6 +67,18 @@ func stubGateway(stub *gatewayStub) *httptest.Server {
 			_, _ = w.Write([]byte(`{"code":0,"data":{"streams":[{"url":"https://cdn.example/x.m3u8","resolutions":"1080,720","signCookie":"c=1"}]}}`))
 		case strings.HasSuffix(r.URL.Path, "/get-ext-captions"):
 			_, _ = w.Write([]byte(`{"code":0,"data":{"extCaptions":[{"lan":"en","lanName":"English","url":"https://cdn.example/en.srt"}]}}`))
+		case strings.HasSuffix(r.URL.Path, "/ranking-list"):
+			if stub.ranking == "" {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write([]byte(stub.ranking))
+		case strings.HasSuffix(r.URL.Path, "/search-rank"):
+			if stub.hot == "" {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write([]byte(stub.hot))
 		case strings.HasSuffix(r.URL.Path, "/play-related-rec"):
 			if stub.related == "" {
 				http.NotFound(w, r)
@@ -146,6 +160,44 @@ func TestHomeMapsUpstreamRails(t *testing.T) {
 	}
 	if len(gems.Genres) != 3 || gems.Genres[0] != "Anime" {
 		t.Errorf("gems genres = %v", gems.Genres)
+	}
+}
+
+// TestRankingsMapsCategoriesAndDeduplicates pins the three things the screen
+// depends on: chips come from the route, a title listed twice appears once, and
+// an entry without an id is dropped.
+func TestRankingsMapsCategoriesAndDeduplicates(t *testing.T) {
+	srv := stubGateway(&gatewayStub{ranking: homeFixture(t, "ranking-list-all.json")})
+	defer srv.Close()
+
+	out, err := newProvider(t, srv).Rankings(context.Background(), "", 1)
+	if err != nil {
+		t.Fatalf("Rankings: %v", err)
+	}
+	if out.Category != "all" {
+		t.Errorf("category = %q, want the default all", out.Category)
+	}
+	if len(out.Categories) != 2 || out.Categories[1].Title != "TOP 100" {
+		t.Errorf("categories = %+v", out.Categories)
+	}
+	if len(out.Items) != 3 {
+		t.Fatalf("items = %d, want 3 after dedupe and the id-less drop", len(out.Items))
+	}
+	if out.Items[0].Title != "Aperture" || out.Items[2].Title != "Salt Road" {
+		t.Errorf("order = %v", []string{out.Items[0].Title, out.Items[2].Title})
+	}
+}
+
+func TestHotSearchesDropsBlankWords(t *testing.T) {
+	srv := stubGateway(&gatewayStub{hot: homeFixture(t, "search-rank.json")})
+	defer srv.Close()
+
+	words, err := newProvider(t, srv).HotSearches(context.Background())
+	if err != nil {
+		t.Fatalf("HotSearches: %v", err)
+	}
+	if len(words) != 3 || words[0] != "Dune" || words[2] != "Oppenheimer" {
+		t.Fatalf("words = %v", words)
 	}
 }
 

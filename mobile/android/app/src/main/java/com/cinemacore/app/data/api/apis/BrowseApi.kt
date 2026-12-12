@@ -9,8 +9,9 @@ import kotlinx.serialization.Serializable
 
 import com.cinemacore.app.data.api.models.Error
 import com.cinemacore.app.data.api.models.Page
+import com.cinemacore.app.data.api.models.Rankings200Response
 import com.cinemacore.app.data.api.models.Search200Response
-import com.cinemacore.app.data.api.models.SearchSuggestions200Response
+import com.cinemacore.app.data.api.models.TrendingSearches200Response
 
 interface BrowseApi {
     /**
@@ -25,6 +26,21 @@ interface BrowseApi {
      */
     @GET("v1/home")
     suspend fun home(): Response<Page>
+
+    /**
+     * GET v1/rankings
+     * One page of the provider&#39;s ranked list
+     * 
+     * Responses:
+     *  - 200: Ranked titles with the category chips the provider names
+     *  - 502: Provider call failed
+     *
+     * @param category  (optional, default to "all")
+     * @param page  (optional, default to 1)
+     * @return [Rankings200Response]
+     */
+    @GET("v1/rankings")
+    suspend fun rankings(@Query("category") category: kotlin.String? = "all", @Query("page") page: kotlin.Int? = 1): Response<Rankings200Response>
 
     /**
      * GET v1/search
@@ -51,9 +67,22 @@ interface BrowseApi {
      *  - 502: Provider call failed
      *
      * @param q 
-     * @return [SearchSuggestions200Response]
+     * @return [TrendingSearches200Response]
      */
     @GET("v1/search/suggestions")
-    suspend fun searchSuggestions(@Query("q") q: kotlin.String): Response<SearchSuggestions200Response>
+    suspend fun searchSuggestions(@Query("q") q: kotlin.String): Response<TrendingSearches200Response>
+
+    /**
+     * GET v1/search/trending
+     * Words the provider is currently trending
+     * 
+     * Responses:
+     *  - 200: Hot search words; an empty list hides the block
+     *  - 502: Provider call failed
+     *
+     * @return [TrendingSearches200Response]
+     */
+    @GET("v1/search/trending")
+    suspend fun trendingSearches(): Response<TrendingSearches200Response>
 
 }

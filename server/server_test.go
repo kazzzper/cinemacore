@@ -100,6 +100,8 @@ func TestContractRoutes_EveryPathServed(t *testing.T) {
 		{"detail", "/v1/detail/1"},
 		{"detail_seasons", "/v1/detail/1/seasons"},
 		{"detail_related", "/v1/detail/1/related"},
+		{"rankings", "/v1/rankings?category=all&page=1"},
+		{"trending", "/v1/search/trending"},
 		{"play", "/v1/play?subjectId=1&season=1&episode=2"},
 	}
 	for _, tc := range targets {

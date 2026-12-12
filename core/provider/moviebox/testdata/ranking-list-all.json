@@ -1,0 +1,63 @@
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "categories": [
+      { "categoryType": "all", "title": "Trending" },
+      { "categoryType": "1513079728666723416", "title": "TOP 100" }
+    ],
+    "items": [
+      {
+        "subject": {
+          "subjectId": "7000000000000000001",
+          "subjectType": 1,
+          "title": "Aperture",
+          "releaseDate": "2025-01-10",
+          "durationSeconds": 7800,
+          "genre": "Sci-Fi",
+          "cover": { "url": "https://cdn.invalid/aperture.jpg" },
+          "imdbRatingValue": "8.6"
+        }
+      },
+      {
+        "subject": {
+          "subjectId": "7000000000000000002",
+          "subjectType": 2,
+          "title": "The Long Night Shift",
+          "releaseDate": "2024-05-02",
+          "seNum": 2,
+          "genre": "Drama",
+          "cover": { "url": "https://cdn.invalid/long-night.jpg" },
+          "imdbRatingValue": "8.2"
+        }
+      },
+      {
+        "subject": {
+          "subjectId": "7000000000000000001",
+          "subjectType": 1,
+          "title": "Aperture",
+          "releaseDate": "2025-01-10",
+          "durationSeconds": 7800,
+          "genre": "Sci-Fi",
+          "cover": { "url": "https://cdn.invalid/aperture.jpg" },
+          "imdbRatingValue": "8.6"
+        }
+      },
+      {
+        "subjectId": "7000000000000000003",
+        "subjectType": 1,
+        "title": "Salt Road",
+        "releaseDate": "2023-09-19",
+        "durationSeconds": 6600,
+        "genre": "Thriller",
+        "cover": { "url": "https://cdn.invalid/salt-road.jpg" },
+        "imdbRatingValue": "7.4"
+      },
+      {
+        "subjectType": 1,
+        "title": "Entry Without An Id",
+        "cover": { "url": "https://cdn.invalid/no-id.jpg" }
+      }
+    ]
+  }
+}

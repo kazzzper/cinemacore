@@ -109,6 +109,62 @@ paths:
               schema: { $ref: "#/components/schemas/Subject" }
         "502":
           $ref: "#/components/responses/Upstream"
+  /v1/rankings:
+    get:
+      tags: [browse]
+      summary: One page of the provider's ranked list
+      operationId: rankings
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema: { type: string, default: all }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, default: 1 }
+      responses:
+        "200":
+          description: Ranked titles with the category chips the provider names
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category, categories, items]
+                properties:
+                  category: { type: string }
+                  categories:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title]
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Subject" }
+        "502":
+          $ref: "#/components/responses/Upstream"
+  /v1/search/trending:
+    get:
+      tags: [browse]
+      summary: Words the provider is currently trending
+      operationId: trendingSearches
+      responses:
+        "200":
+          description: Hot search words; an empty list hides the block
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { type: string }
+        "502":
+          $ref: "#/components/responses/Upstream"
   /v1/detail/{id}/related:
     get:
       tags: [title]

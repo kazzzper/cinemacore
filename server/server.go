@@ -49,6 +49,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/home", s.home)
 	mux.HandleFunc("GET /v1/search", s.search)
 	mux.HandleFunc("GET /v1/search/suggestions", s.suggestions)
+	mux.HandleFunc("GET /v1/rankings", s.rankings)
+	mux.HandleFunc("GET /v1/search/trending", s.trending)
 	mux.HandleFunc("GET /v1/detail/{id}", s.detail)
 	mux.HandleFunc("GET /v1/detail/{id}/seasons", s.seasons)
 	mux.HandleFunc("GET /v1/detail/{id}/related", s.related)
@@ -105,6 +107,32 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sub)
+}
+
+// rankings answers with an empty list when the provider has no ranked list;
+// the screen renders an empty state rather than an error for that.
+func (s *Server) rankings(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page, err := intParam(q.Get("page"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_page", err.Error())
+		return
+	}
+	out, err := s.cat.Rankings(r.Context(), q.Get("category"), page)
+	if err != nil {
+		s.fail(w, "rankings", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) trending(w http.ResponseWriter, r *http.Request) {
+	words, err := s.cat.HotSearches(r.Context())
+	if err != nil {
+		s.fail(w, "trending", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": words})
 }
 
 // related answers with an empty list when the provider models no relations;

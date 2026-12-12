@@ -128,3 +128,17 @@ type Section struct {
 type Page struct {
 	Sections []Section `json:"sections"`
 }
+
+// RankingCategory is one chip on the ranked list.
+type RankingCategory struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// Ranking is one page of a ranked list. `Category` echoes the requested chip so
+// a client can tell a late answer from a stale one.
+type Ranking struct {
+	Category   string            `json:"category"`
+	Categories []RankingCategory `json:"categories"`
+	Items      []Subject         `json:"items"`
+}

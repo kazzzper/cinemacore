@@ -90,6 +90,44 @@ func (p *Provider) Detail(ctx context.Context, id string) (models.Subject, error
 	return out.toSubject(), nil
 }
 
+// Rankings returns one page of the ranked list plus the categories the route
+// names. `category` is the provider's own id ("all" is the default).
+func (p *Provider) Rankings(ctx context.Context, category string, page int) (models.Ranking, error) {
+	if category == "" {
+		category = "all"
+	}
+	if page < 1 {
+		page = 1
+	}
+	path := "/wefeed-mobile-bff/tab/ranking-list?" + query(
+		"tabId", "1", "categoryType", category, "page", strconv.Itoa(page), "perPage", "20",
+	)
+	var out rankingPage
+	if err := p.call(ctx, http.MethodGet, path, "", &out); err != nil {
+		return models.Ranking{}, err
+	}
+	return models.Ranking{
+		Category:   category,
+		Categories: out.categories(),
+		Items:      out.subjects(),
+	}, nil
+}
+
+// HotSearches returns the words the gateway is currently trending.
+func (p *Provider) HotSearches(ctx context.Context) ([]string, error) {
+	var out wireSuggest
+	if err := p.call(ctx, http.MethodGet, "/wefeed-mobile-bff/subject-api/search-rank", "", &out); err != nil {
+		return nil, err
+	}
+	words := make([]string, 0, len(out.Items))
+	for _, item := range out.Items {
+		if word := strings.TrimSpace(item.Word); word != "" {
+			words = append(words, word)
+		}
+	}
+	return words, nil
+}
+
 // Related returns the titles the gateway groups with id.
 //
 // The route answers with a mixed list: most entries wrap the subject
@@ -214,6 +252,65 @@ func (p *Provider) call(ctx context.Context, method, path, body string, out any)
 
 type itemsPage struct {
 	Items []wireSubject `json:"items"`
+}
+
+// rankingPage keeps its entries raw for the same reason as the layout rows:
+// the list mixes wrapped and flat subjects, and an unknown row type must be
+// skipped rather than failing the page.
+type rankingPage struct {
+	Items      []json.RawMessage `json:"items"`
+	List       []json.RawMessage `json:"list"`
+	Rankings   []json.RawMessage `json:"rankings"`
+	Categories []struct {
+		CategoryType string `json:"categoryType"`
+		Title        string `json:"title"`
+		Name         string `json:"name"`
+	} `json:"categories"`
+}
+
+func (p rankingPage) subjects() []models.Subject {
+	var out []models.Subject
+	seen := map[string]bool{}
+	appendRaw := func(raws []json.RawMessage) {
+		for _, raw := range raws {
+			var entry models.Subject
+			var ok bool
+			if s, found := tabSubject(raw, false); found {
+				entry, ok = s.toSubject(), true
+			} else if nested := rankSubjects(raw); len(nested) > 0 {
+				if s, found := tabSubject(nested[0], false); found {
+					entry, ok = s.toSubject(), true
+				}
+			}
+			// One title can appear in two containers; the rail must not repeat it.
+			if ok && entry.ID != "" && !seen[entry.ID] {
+				seen[entry.ID] = true
+				out = append(out, entry)
+			}
+		}
+	}
+	appendRaw(p.Items)
+	appendRaw(p.List)
+	appendRaw(p.Rankings)
+	return out
+}
+
+func (p rankingPage) categories() []models.RankingCategory {
+	var out []models.RankingCategory
+	seen := map[string]bool{}
+	for _, c := range p.Categories {
+		id := strings.TrimSpace(c.CategoryType)
+		title := strings.TrimSpace(firstNonEmpty(c.Title, c.Name))
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if title == "" {
+			title = id
+		}
+		out = append(out, models.RankingCategory{ID: id, Title: title})
+	}
+	return out
 }
 
 // relatedPage keeps its entries raw because the list mixes wrapped and flat
