@@ -18,6 +18,24 @@ class MovieBoxWireTest {
         return requireNotNull(parsed) { "expected a subject from $raw" }
     }
 
+    // MARK: - Related
+
+    @Test
+    fun `related list accepts wrapped and flat entries and drops an id-less one`() {
+        val items = MovieBoxWire.searchItems(
+            """
+            {"code":0,"data":{"items":[
+              {"subject":{"subjectId":"1","subjectType":2,"title":"Wrapped"}},
+              {"subjectId":"2","subjectType":1,"title":"Flat"},
+              {"title":"No id"}
+            ]}}
+            """,
+        )
+
+        assertEquals(listOf("1", "2"), items.map { it.id })
+        assertEquals(listOf("Wrapped", "Flat"), items.map { it.title })
+    }
+
     // MARK: - Subject
 
     @Test

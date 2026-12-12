@@ -18,6 +18,12 @@ struct ItemsPage: Decodable {
     let items: [WireSubject]?
 }
 
+/// The related route mixes wrapped and flat subjects, like the layout rows, so
+/// it reuses `HomeSubject` rather than a second tolerant decoder.
+struct RelatedPage: Decodable {
+    let items: [HomeSubject]?
+}
+
 // MARK: - Subject
 
 struct WireSubject: Decodable {

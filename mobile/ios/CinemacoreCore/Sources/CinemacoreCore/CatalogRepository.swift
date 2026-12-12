@@ -19,11 +19,20 @@ public protocol CatalogRepository: Sendable {
     func playInfo(subjectID: String, season: Int?, episode: Int?) async throws(CinemacoreError) -> PlayInfo
     /// Type-ahead terms.
     func suggestions(for query: String) async throws(CinemacoreError) -> [String]
+    /// Titles the source groups with one. An empty list is a real answer and
+    /// hides the rail; it is never an error the page has to render.
+    func related(subjectID: String) async throws(CinemacoreError) -> [Subject]
 
     /// Where the data came from, shown in Settings and on the demo banner.
     var sourceName: String { get }
     /// `true` when backed by the live gateway, `false` for the bundled catalog.
     var isLive: Bool { get }
+}
+
+extension CatalogRepository {
+    /// Sources that do not model relations answer with nothing, so no screen
+    /// has to special-case a feature the source lacks.
+    public func related(subjectID: String) async throws(CinemacoreError) -> [Subject] { [] }
 }
 
 /// Reads the Cinemacore contract over HTTP.
@@ -65,6 +74,13 @@ public struct RemoteCatalogRepository: CatalogRepository {
         return response.seasons
     }
 
+    public func related(subjectID: String) async throws(CinemacoreError) -> [Subject] {
+        let response: RelatedResponse = try await client.send(
+            APIRequest(path: "/v1/detail/\(subjectID)/related")
+        )
+        return response.items
+    }
+
     public func playInfo(
         subjectID: String,
         season: Int?,
@@ -90,6 +106,7 @@ public struct RemoteCatalogRepository: CatalogRepository {
     struct SearchResponse: Decodable, Sendable { let items: [Subject] }
     struct SeasonsResponse: Decodable, Sendable { let seasons: [Season] }
     struct SuggestionsResponse: Decodable, Sendable { let items: [String] }
+    struct RelatedResponse: Decodable, Sendable { let items: [Subject] }
 }
 
 /// Picks the catalog source at launch.

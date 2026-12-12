@@ -72,6 +72,9 @@ class GatewayCatalogRepository(
     override suspend fun seasons(subjectId: String): List<Season> =
         call { title.seasons(subjectId) }.seasons.let(ApiMappers::seasons)
 
+    override suspend fun related(subjectId: String): List<Subject> =
+        call { title.related(subjectId) }.items.map(ApiMappers::subject)
+
     override suspend fun play(
         subjectId: String,
         season: Int?,

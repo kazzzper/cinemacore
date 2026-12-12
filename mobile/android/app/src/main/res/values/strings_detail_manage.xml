@@ -23,6 +23,7 @@
     <string name="detail_download_title">Download %1$s</string>
     <string name="detail_download_whole_season">Download whole season %1$d</string>
     <string name="detail_download_notice_title">Download</string>
+    <string name="detail_related">More like this</string>
     <string name="detail_continue_title">Continue watching</string>
     <string name="detail_continue_resume">Resume</string>
     <string name="detail_continue_not_now">Not now</string>

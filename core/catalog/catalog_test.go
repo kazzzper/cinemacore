@@ -30,6 +30,38 @@ func (streamStub) Subtitles(context.Context, string, int, int) ([]models.Subtitl
 }
 func (streamStub) Suggest(context.Context, string) ([]string, error) { return nil, nil }
 
+// TestRelated_ProviderWithoutRelations pins the optional capability: a provider
+// that does not model "more like this" answers with an empty list, so neither
+// surface has to special-case a missing feature.
+func TestRelated_ProviderWithoutRelations(t *testing.T) {
+	items, err := New(streamStub{}).Related(context.Background(), "1")
+	if err != nil {
+		t.Fatalf("Related: %v", err)
+	}
+	if len(items) != 0 {
+		t.Fatalf("items = %+v, want none", items)
+	}
+}
+
+// relatedStub implements the optional Relateder capability.
+type relatedStub struct{ streamStub }
+
+func (relatedStub) Related(context.Context, string) ([]models.Subject, error) {
+	return []models.Subject{{ID: "9", Title: "Like This"}}, nil
+}
+
+// TestRelated_UsesCapableProvider pins that a provider which models relations
+// is answered through the optional interface, not skipped.
+func TestRelated_UsesCapableProvider(t *testing.T) {
+	items, err := New(streamStub{}, relatedStub{}).Related(context.Background(), "1")
+	if err != nil {
+		t.Fatalf("Related: %v", err)
+	}
+	if len(items) != 1 || items[0].ID != "9" {
+		t.Fatalf("items = %+v, want the capable provider's answer", items)
+	}
+}
+
 // TestPlay_PropagatesRenditionCosts pins that the media cookie and size survive
 // the stream -> PlayInfo flattening; the cookie is the CDN's only credential.
 func TestPlay_PropagatesRenditionCosts(t *testing.T) {

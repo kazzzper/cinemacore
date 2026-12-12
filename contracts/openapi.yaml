@@ -109,6 +109,30 @@ paths:
               schema: { $ref: "#/components/schemas/Subject" }
         "502":
           $ref: "#/components/responses/Upstream"
+  /v1/detail/{id}/related:
+    get:
+      tags: [title]
+      summary: Titles the provider groups with this one
+      operationId: related
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Related titles; an empty list when the provider has none
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Subject" }
+        "502":
+          $ref: "#/components/responses/Upstream"
   /v1/detail/{id}/seasons:
     get:
       tags: [title]

@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 
 import com.cinemacore.app.data.api.models.Error
 import com.cinemacore.app.data.api.models.PlayInfo
+import com.cinemacore.app.data.api.models.Search200Response
 import com.cinemacore.app.data.api.models.Seasons200Response
 import com.cinemacore.app.data.api.models.Subject
 
@@ -43,6 +44,20 @@ interface TitleApi {
      */
     @GET("v1/play")
     suspend fun play(@Query("subjectId") subjectId: kotlin.String, @Query("season") season: kotlin.Int? = null, @Query("episode") episode: kotlin.Int? = null): Response<PlayInfo>
+
+    /**
+     * GET v1/detail/{id}/related
+     * Titles the provider groups with this one
+     * 
+     * Responses:
+     *  - 200: Related titles; an empty list when the provider has none
+     *  - 502: Provider call failed
+     *
+     * @param id 
+     * @return [Search200Response]
+     */
+    @GET("v1/detail/{id}/related")
+    suspend fun related(@Path("id") id: kotlin.String): Response<Search200Response>
 
     /**
      * GET v1/detail/{id}/seasons

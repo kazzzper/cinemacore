@@ -65,6 +65,37 @@ func (c *Catalog) Episodes(ctx context.Context, id string) ([]models.Episode, er
 	return c.first(func(p provider.Provider) ([]models.Episode, error) { return p.Episodes(ctx, id) })
 }
 
+// Relateder is implemented by providers that model "more like this". It is an
+// optional capability: a provider without relations is not a broken provider,
+// and no surface should have to special-case it.
+type Relateder interface {
+	Related(ctx context.Context, id string) ([]models.Subject, error)
+}
+
+// Related returns the titles a provider groups with id.
+//
+// A provider that does not model relations answers with an empty list, which
+// both apps render as "no rail". A failing provider falls through to the next
+// one, so a source that is down does not take the rail with it.
+func (c *Catalog) Related(ctx context.Context, id string) ([]models.Subject, error) {
+	var lastErr error
+	for _, p := range c.providers {
+		r, ok := p.(Relateder)
+		if !ok {
+			continue
+		}
+		items, err := r.Related(ctx, id)
+		if err == nil {
+			return items, nil
+		}
+		lastErr = err
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, nil
+}
+
 // Seasons groups a series' episodes by season number, in ascending order.
 func (c *Catalog) Seasons(ctx context.Context, id string) ([]models.Season, error) {
 	episodes, err := c.Episodes(ctx, id)

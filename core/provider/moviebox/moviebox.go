@@ -90,6 +90,20 @@ func (p *Provider) Detail(ctx context.Context, id string) (models.Subject, error
 	return out.toSubject(), nil
 }
 
+// Related returns the titles the gateway groups with id.
+//
+// The route answers with a mixed list: most entries wrap the subject
+// (`{"subject":{…}}`), a few types are flat. `tabSubject` already accepts both,
+// so the decoder is shared rather than duplicated here.
+func (p *Provider) Related(ctx context.Context, id string) ([]models.Subject, error) {
+	body, _ := json.Marshal(map[string]string{"subjectId": id})
+	var out relatedPage
+	if err := p.call(ctx, http.MethodPost, "/wefeed-mobile-bff/subject-api/play-related-rec", string(body), &out); err != nil {
+		return nil, err
+	}
+	return out.subjects(), nil
+}
+
 // Episodes expands the season/episode tree for a series, enriched with the
 // per-episode durations that only the resource listing carries.
 func (p *Provider) Episodes(ctx context.Context, id string) ([]models.Episode, error) {
@@ -200,6 +214,22 @@ func (p *Provider) call(ctx context.Context, method, path, body string, out any)
 
 type itemsPage struct {
 	Items []wireSubject `json:"items"`
+}
+
+// relatedPage keeps its entries raw because the list mixes wrapped and flat
+// subjects; `items` is the container the live route observed.
+type relatedPage struct {
+	Items []json.RawMessage `json:"items"`
+}
+
+func (p relatedPage) subjects() []models.Subject {
+	var out []models.Subject
+	for _, raw := range p.Items {
+		if s, ok := tabSubject(raw, false); ok {
+			out = append(out, s.toSubject())
+		}
+	}
+	return out
 }
 
 // homeRails is the layout envelope the home routes return: titled rows whose

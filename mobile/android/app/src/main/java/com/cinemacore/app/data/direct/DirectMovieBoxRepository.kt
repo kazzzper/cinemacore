@@ -95,6 +95,15 @@ class DirectMovieBoxRepository(
         return MovieBoxWire.detailSubject(raw) ?: throw CinemacoreError.Upstream("Unknown title.")
     }
 
+    override suspend fun related(subjectId: String): List<Subject> {
+        val body = """{"subjectId":"${escapeJson(subjectId)}"}"""
+        // The list mixes wrapped and flat subjects; searchItems already reads
+        // both, so the rail shares the decoder rather than adding a third.
+        return MovieBoxWire.searchItems(
+            fetch("POST", "/wefeed-mobile-bff/subject-api/play-related-rec", body),
+        )
+    }
+
     override suspend fun seasons(subjectId: String): List<Season> {
         val raw = fetch(
             "GET",

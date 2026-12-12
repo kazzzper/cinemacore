@@ -21,6 +21,7 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 | Home pull-to-refresh | ✅ | ✅ | iOS `.refreshable`; Android `PullToRefreshBox` — the reload icon is gone |
 | Search + suggestions | ✅ | ✅ | |
 | Detail: seasons, episodes, dub switch, download | ✅ | ✅ | Per-episode download button on both |
+| Detail: "More like this" | ✅ | ✅ | `GET /v1/detail/{id}/related`; one shared decode per surface, rail hidden on an empty list, an entry without an id is dropped |
 | Downloads: queue, pause/resume, local playback | ✅ | ✅ | Android `DownloadService` (foreground dataSync) |
 | Downloads: library, seasons, and episodes | ✅ | ✅ | A series is one row that opens its seasons and episodes, Netflix-style; iOS shows a flat title library with an inline season picker, Android keeps its grouping menu. An old stored "ungrouped" default is migrated once. |
 | Progressive playback of an in-progress download | ✅ | ✅ | iOS: loopback range server over `.part`; Android: a moov-aware readiness check plus a growing file source that parks at the committed end, falling back to the network copy if the prefix stalls. Readiness never depends on a known total size |

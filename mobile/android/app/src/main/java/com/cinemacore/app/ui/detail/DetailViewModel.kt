@@ -43,6 +43,10 @@ class DetailViewModel(
     var selectedEpisode: Episode? by mutableStateOf(null)
         private set
 
+    /** Titles the source groups with this one. Empty hides the rail. */
+    var related: List<Subject> by mutableStateOf(emptyList())
+        private set
+
     /** A series whose detail loaded but whose episode tree did not. */
     var episodesFailed: Boolean by mutableStateOf(false)
         private set
@@ -85,11 +89,26 @@ class DetailViewModel(
             }
             state = LoadState.Loaded(SubjectDetail(loadedSubject, seasons))
             syncSelection()
+            loadRelated()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             val typed = error as? CinemacoreError ?: CinemacoreError.Unknown(error.message)
             state = if (typed.requiresGate) LoadState.Locked(typed) else LoadState.Failed(typed)
+        }
+    }
+
+    /**
+     * Fetched after the page is usable. A failing related call costs a rail,
+     * never the title the viewer asked for; cancellation still propagates.
+     */
+    private suspend fun loadRelated() {
+        related = try {
+            repository.related(subject.id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (ignored: Exception) {
+            emptyList()
         }
     }
 

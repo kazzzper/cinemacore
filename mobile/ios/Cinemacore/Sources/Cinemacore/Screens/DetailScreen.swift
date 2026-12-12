@@ -89,6 +89,13 @@ struct DetailScreen: View {
                         if model.isSeries, !detail.seasons.isEmpty {
                             episodeSection
                         }
+
+                        if !model.related.isEmpty {
+                            RailView(
+                                section: CatalogSection(title: "More like this", items: model.related),
+                                posterWidth: 112
+                            )
+                        }
                     }
                     .padding(.bottom, Layout.spacing8)
                 }

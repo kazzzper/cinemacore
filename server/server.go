@@ -51,6 +51,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/search/suggestions", s.suggestions)
 	mux.HandleFunc("GET /v1/detail/{id}", s.detail)
 	mux.HandleFunc("GET /v1/detail/{id}/seasons", s.seasons)
+	mux.HandleFunc("GET /v1/detail/{id}/related", s.related)
 	mux.HandleFunc("GET /v1/play", s.play)
 	return mux
 }
@@ -104,6 +105,17 @@ func (s *Server) detail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sub)
+}
+
+// related answers with an empty list when the provider models no relations;
+// "nothing similar" is a real answer, not a 404 or an error.
+func (s *Server) related(w http.ResponseWriter, r *http.Request) {
+	items, err := s.cat.Related(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, "related", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *Server) seasons(w http.ResponseWriter, r *http.Request) {

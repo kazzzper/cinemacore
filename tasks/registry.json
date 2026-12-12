@@ -672,6 +672,50 @@
       "acceptance": "Both apps render the Netflix palette (pure black canvas, #141414 surfaces, red CTA, white/#B3B3B3 type) with bold sans typography and no gradient wash; the iOS search field is visible without pulling; opening a season of a started series offers a Continue card that resumes the exact episode; Settings exposes clear-history and clear-caption-cache actions; both targets build and the Swift/JVM suites stay green",
       "updatedAt": "2026-12-12T10:08:38.911Z",
       "links": []
+    },
+    {
+      "id": "T-055",
+      "title": "Phase 0 — persist device_id, widen host pool, retry 406, X-Client-Build",
+      "status": "todo",
+      "module": "core",
+      "owner": null,
+      "deps": [],
+      "acceptance": "Per-install 32-hex device_id reused across runs; host-pool failover test; 406 retried like 403; X-Client-Build golden test on all three identities",
+      "updatedAt": "2026-12-12T10:38:11.870Z",
+      "links": []
+    },
+    {
+      "id": "T-056",
+      "title": "Phase 2 — Home verticals (tab chips)",
+      "status": "todo",
+      "module": "mobile",
+      "owner": null,
+      "deps": [],
+      "acceptance": "Six default tabs render at least one row on both platforms; tab 40 renders its RANKING rails; switching tabs keeps the previous tab's scroll",
+      "updatedAt": "2026-12-12T10:38:11.946Z",
+      "links": []
+    },
+    {
+      "id": "T-057",
+      "title": "Phase 3 — rankings + hot searches",
+      "status": "todo",
+      "module": "mobile",
+      "owner": null,
+      "deps": [],
+      "acceptance": "Ranking screen shows a chip and 20 entries; Search empty state shows hot words; a hot word runs the existing search path",
+      "updatedAt": "2026-12-12T10:38:12.005Z",
+      "links": []
+    },
+    {
+      "id": "T-058",
+      "title": "Phase 1 — More like this rail",
+      "status": "done",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Fixture with wrapped, flat and id-less entries renders 8 cards in Go, Swift and Kotlin; an empty array renders no rail; a title with no relation does not error",
+      "updatedAt": "2026-12-12T10:38:38.728Z",
+      "links": []
     }
   ]
 }

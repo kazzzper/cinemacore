@@ -63,6 +63,17 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         return subject.subject
     }
 
+    public func related(subjectID: String) async throws(CinemacoreError) -> [Subject] {
+        let out: Envelope<RelatedPage> = try await envelope(
+            "POST",
+            "/wefeed-mobile-bff/subject-api/play-related-rec",
+            body: #"{"subjectId":"\#(escaped(subjectID))"}"#
+        )
+        // `cards` drops entries with no subject id, which the live list does
+        // contain; Go's `tabSubject` applies the same guard.
+        return HomeSubject.cards(out.data?.items)
+    }
+
     public func seasons(subjectID: String) async throws(CinemacoreError) -> [Season] {
         let info: Envelope<SeasonInfo> = try await envelope(
             "GET", "/wefeed-mobile-bff/subject-api/season-info?subjectId=\(subjectID)"

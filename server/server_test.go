@@ -99,6 +99,7 @@ func TestContractRoutes_EveryPathServed(t *testing.T) {
 		{"search_suggestions", "/v1/search/suggestions?q=dune"},
 		{"detail", "/v1/detail/1"},
 		{"detail_seasons", "/v1/detail/1/seasons"},
+		{"detail_related", "/v1/detail/1/related"},
 		{"play", "/v1/play?subjectId=1&season=1&episode=2"},
 	}
 	for _, tc := range targets {

@@ -16,4 +16,10 @@ interface CatalogRepository {
     suspend fun seasons(subjectId: String): List<Season>
     suspend fun play(subjectId: String, season: Int?, episode: Int?): PlayInfo
     suspend fun suggestions(query: String): List<String>
+
+    /**
+     * Titles the source groups with one. Empty is a real answer that hides the
+     * rail, so a source without relations needs no special case.
+     */
+    suspend fun related(subjectId: String): List<Subject> = emptyList()
 }

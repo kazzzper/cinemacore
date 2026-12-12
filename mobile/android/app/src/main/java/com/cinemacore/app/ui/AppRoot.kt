@@ -153,6 +153,7 @@ fun CinemacoreRoot(
                         initialSeason = route.season,
                         onBack = ::pop,
                         onPlay = onPlay,
+                        onOpenRelated = { subject -> push(AppRoute.Detail(subject)) },
                     )
                     is AppRoute.Player -> LaunchedEffect(route.request) {
                         // PlayerActivity is the owner of playback; this route is

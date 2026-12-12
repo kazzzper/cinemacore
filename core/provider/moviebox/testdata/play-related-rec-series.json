@@ -1,0 +1,104 @@
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "items": [
+      {
+        "subject": {
+          "subjectId": "6345440000000000001",
+          "subjectType": 2,
+          "title": "The Quiet Orbit",
+          "releaseDate": "2025-03-14",
+          "seNum": 2,
+          "genre": "Sci-Fi, Drama",
+          "cover": { "url": "https://cdn.invalid/the-quiet-orbit.jpg" },
+          "imdbRatingValue": "8.4",
+          "resourceDetectors": [{ "resourceId": "r-1", "source": "example" }]
+        }
+      },
+      {
+        "subject": {
+          "subjectId": "6345440000000000002",
+          "subjectType": 2,
+          "title": "Glass Harbor",
+          "releaseDate": "2024-11-02",
+          "seNum": 1,
+          "genre": "Drama",
+          "cover": { "url": "https://cdn.invalid/glass-harbor.jpg" },
+          "imdbRatingValue": "7.9"
+        }
+      },
+      {
+        "subjectId": "6345440000000000003",
+        "subjectType": 1,
+        "title": "Last Train North",
+        "releaseDate": "2023-08-19",
+        "durationSeconds": 7200,
+        "genre": "Thriller",
+        "cover": { "url": "https://cdn.invalid/last-train-north.jpg" },
+        "imdbRatingValue": "7.2"
+      },
+      {
+        "subjectId": "6345440000000000004",
+        "subjectType": 1,
+        "title": "Paper Lanterns",
+        "releaseDate": "2022-01-30",
+        "durationSeconds": 6600,
+        "genre": "Romance",
+        "cover": { "url": "https://cdn.invalid/paper-lanterns.jpg" },
+        "imdbRatingValue": "6.8"
+      },
+      {
+        "subject": {
+          "subjectId": "6345440000000000005",
+          "subjectType": 2,
+          "title": "Signal Fires",
+          "releaseDate": "2025-06-06",
+          "seNum": 3,
+          "genre": "Mystery",
+          "cover": { "url": "https://cdn.invalid/signal-fires.jpg" },
+          "imdbRatingValue": "8.1"
+        }
+      },
+      {
+        "subject": {
+          "subjectId": "6345440000000000006",
+          "subjectType": 1,
+          "title": "The Long Season",
+          "releaseDate": "2021-09-12",
+          "durationSeconds": 8400,
+          "genre": "Drama, Sport",
+          "cover": { "url": "https://cdn.invalid/the-long-season.jpg" },
+          "imdbRatingValue": "7.5"
+        }
+      },
+      {
+        "subject": {
+          "subjectId": "6345440000000000007",
+          "subjectType": 2,
+          "title": "Meridian",
+          "releaseDate": "2024-04-21",
+          "seNum": 1,
+          "genre": "Sci-Fi",
+          "cover": { "url": "https://cdn.invalid/meridian.jpg" },
+          "imdbRatingValue": "8.0"
+        }
+      },
+      {
+        "subjectId": "6345440000000000008",
+        "subjectType": 1,
+        "title": "Night Bus",
+        "releaseDate": "2020-12-03",
+        "durationSeconds": 6900,
+        "genre": "Comedy",
+        "cover": { "url": "https://cdn.invalid/night-bus.jpg" },
+        "imdbRatingValue": "6.4"
+      },
+      {
+        "subjectType": 1,
+        "title": "Entry Without An Id",
+        "cover": { "url": "https://cdn.invalid/no-id.jpg" }
+      }
+    ]
+  }
+}

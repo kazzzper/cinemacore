@@ -29,6 +29,7 @@ const subjectJSON = `{
 type gatewayStub struct {
 	tab     string
 	getList string
+	related string
 
 	tabCalls     atomic.Int32
 	getListCalls atomic.Int32
@@ -64,6 +65,12 @@ func stubGateway(stub *gatewayStub) *httptest.Server {
 			_, _ = w.Write([]byte(`{"code":0,"data":{"streams":[{"url":"https://cdn.example/x.m3u8","resolutions":"1080,720","signCookie":"c=1"}]}}`))
 		case strings.HasSuffix(r.URL.Path, "/get-ext-captions"):
 			_, _ = w.Write([]byte(`{"code":0,"data":{"extCaptions":[{"lan":"en","lanName":"English","url":"https://cdn.example/en.srt"}]}}`))
+		case strings.HasSuffix(r.URL.Path, "/play-related-rec"):
+			if stub.related == "" {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write([]byte(stub.related))
 		case strings.HasSuffix(r.URL.Path, "/search-suggest"):
 			_, _ = w.Write([]byte(`{"code":0,"data":{"items":[{"word":"Dune"},{"word":"Dune: Part Two"}]}}`))
 		default:
@@ -139,6 +146,51 @@ func TestHomeMapsUpstreamRails(t *testing.T) {
 	}
 	if len(gems.Genres) != 3 || gems.Genres[0] != "Anime" {
 		t.Errorf("gems genres = %v", gems.Genres)
+	}
+}
+
+// TestRelatedMapsWrappedAndFlatItems pins the mixed shape the live route
+// answers with: most entries wrap the subject, a few are flat, and one entry
+// carries no id and must be dropped rather than rendered as a blank card.
+func TestRelatedMapsWrappedAndFlatItems(t *testing.T) {
+	srv := stubGateway(&gatewayStub{related: homeFixture(t, "play-related-rec-series.json")})
+	defer srv.Close()
+
+	items, err := newProvider(t, srv).Related(context.Background(), "6345440000000000000")
+	if err != nil {
+		t.Fatalf("Related: %v", err)
+	}
+	if len(items) != 8 {
+		t.Fatalf("items = %d, want 8", len(items))
+	}
+
+	first := items[0]
+	if first.ID != "6345440000000000001" || first.Title != "The Quiet Orbit" || first.Kind != "series" {
+		t.Errorf("wrapped entry = %+v", first)
+	}
+	if first.Rating != 8.4 || first.Year != 2025 {
+		t.Errorf("wrapped scalars = rating %v year %d", first.Rating, first.Year)
+	}
+
+	// A flat entry has no "subject" wrapper; its id must still survive.
+	flat := items[2]
+	if flat.ID != "6345440000000000003" || flat.Title != "Last Train North" || flat.Kind != "movie" {
+		t.Errorf("flat entry = %+v", flat)
+	}
+	// A movie's runtime comes from durationSeconds, not the series season count.
+	if flat.DurationMinutes != 120 {
+		t.Errorf("flat duration = %d, want 120", flat.DurationMinutes)
+	}
+}
+
+// TestRelatedWithoutTheRouteFailsLoudly keeps an upstream gap visible: the
+// catalog decides what a provider without relations means, not the decoder.
+func TestRelatedWithoutTheRouteFailsLoudly(t *testing.T) {
+	srv := stubGateway(&gatewayStub{})
+	defer srv.Close()
+
+	if _, err := newProvider(t, srv).Related(context.Background(), "1"); err == nil {
+		t.Fatal("Related without the route returned nil error")
 	}
 }
 

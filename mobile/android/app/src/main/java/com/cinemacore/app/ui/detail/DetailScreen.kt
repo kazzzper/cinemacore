@@ -73,6 +73,7 @@ import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.ui.CinemacoreViewModel
 import com.cinemacore.app.ui.components.Chip
 import com.cinemacore.app.ui.components.HeroScrim
+import com.cinemacore.app.ui.components.PosterCard
 import com.cinemacore.app.ui.components.NoticeBanner
 import com.cinemacore.app.ui.components.RemoteImage
 import com.cinemacore.app.ui.components.SectionTitle
@@ -98,6 +99,7 @@ fun DetailScreen(
     initialSeason: Int?,
     onBack: () -> Unit,
     onPlay: (PlaybackRequest) -> Unit,
+    onOpenRelated: (Subject) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val model = remember(subject, initialSeason, app.repositoryGeneration) {
@@ -221,6 +223,8 @@ fun DetailScreen(
                 episodesFailed = model.episodesFailed,
                 actionsEnabled = !queueing,
                 downloadsEnabled = app.isEnabled(Feature.DOWNLOADS),
+                related = model.related,
+                onOpenRelated = onOpenRelated,
                 onPlaySelected = {
                     playbackFor(detail, model.selectedEpisode)?.let(onPlay)
                 },
@@ -431,6 +435,8 @@ private fun DetailContent(
     episodesFailed: Boolean,
     actionsEnabled: Boolean,
     downloadsEnabled: Boolean,
+    related: List<Subject>,
+    onOpenRelated: (Subject) -> Unit,
     onPlaySelected: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onDownload: () -> Unit,
@@ -639,6 +645,35 @@ private fun DetailContent(
                     onPlay = { onPlayEpisode(episode) },
                     onDownload = { onDownloadEpisode(episode) },
                 )
+            }
+        }
+
+        // An empty list hides the rail: "nothing similar" is a real answer.
+        if (related.isNotEmpty()) {
+            item(key = "related-header") {
+                SectionTitle(
+                    text = stringResource(R.string.detail_related),
+                    modifier = Modifier.padding(
+                        start = CinemaSpacing.screenHorizontal,
+                        end = CinemaSpacing.screenHorizontal,
+                        top = CinemaSpacing.x6,
+                        bottom = CinemaSpacing.x3,
+                    ),
+                )
+            }
+            item(key = "related") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = CinemaSpacing.screenHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x3),
+                ) {
+                    items(related, key = { it.id }) { suggestion ->
+                        PosterCard(
+                            subject = suggestion,
+                            onClick = { onOpenRelated(suggestion) },
+                            modifier = Modifier.width(112.dp),
+                        )
+                    }
+                }
             }
         }
     }

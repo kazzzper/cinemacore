@@ -168,6 +168,8 @@ public final class DetailViewModel {
     /// Provider dub/resource choices; the first is the default.
     public private(set) var languages: [ResourceDetector] = []
     public private(set) var selectedLanguage: ResourceDetector?
+    /// Titles the source groups with this one. Empty hides the rail.
+    public private(set) var related: [Subject] = []
 
     private let repository: any CatalogRepository
 
@@ -212,9 +214,16 @@ public final class DetailViewModel {
             loadedOnce = true
             state = .loaded(SubjectDetail(subject: subject, seasons: tree))
             selectDefaultEpisode()
+            await loadRelated()
         } catch {
             state = error.requiresGate ? .locked(error) : .failed(error)
         }
+    }
+
+    /// Fetched after the page is usable, so a slow or failing related call
+    /// costs a rail, never the title the viewer asked for.
+    private func loadRelated() async {
+        related = (try? await repository.related(subjectID: subject.id)) ?? []
     }
 
     public func selectSeason(_ number: Int) {
