@@ -670,7 +670,7 @@
       "owner": null,
       "deps": [],
       "acceptance": "Both apps render the Netflix palette (pure black canvas, #141414 surfaces, red CTA, white/#B3B3B3 type) with bold sans typography and no gradient wash; the iOS search field is visible without pulling; opening a season of a started series offers a Continue card that resumes the exact episode; Settings exposes clear-history and clear-caption-cache actions; both targets build and the Swift/JVM suites stay green",
-      "updatedAt": "2026-12-12T09:20:41.499Z",
+      "updatedAt": "2026-12-12T10:03:46.899Z",
       "links": []
     }
   ]
