@@ -698,12 +698,12 @@
     {
       "id": "T-057",
       "title": "Phase 3 — rankings + hot searches",
-      "status": "todo",
+      "status": "doing",
       "module": "mobile",
-      "owner": null,
+      "owner": "buffy",
       "deps": [],
       "acceptance": "Ranking screen shows a chip and 20 entries; Search empty state shows hot words; a hot word runs the existing search path",
-      "updatedAt": "2026-12-12T10:38:12.005Z",
+      "updatedAt": "2026-12-12T12:16:55.633Z",
       "links": []
     },
     {

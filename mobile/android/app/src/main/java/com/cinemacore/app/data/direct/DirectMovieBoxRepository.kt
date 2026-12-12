@@ -5,6 +5,7 @@ import com.cinemacore.app.domain.CinemacoreError
 import com.cinemacore.app.domain.Episode
 import com.cinemacore.app.domain.Page
 import com.cinemacore.app.domain.PlayInfo
+import com.cinemacore.app.domain.Ranking
 import com.cinemacore.app.domain.Season
 import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.Subject
@@ -103,6 +104,25 @@ class DirectMovieBoxRepository(
             fetch("POST", "/wefeed-mobile-bff/subject-api/play-related-rec", body),
         )
     }
+
+    override suspend fun rankings(category: String, page: Int): Ranking {
+        val chip = category.ifEmpty { "all" }
+        val encoded = java.net.URLEncoder.encode(chip, "UTF-8")
+        val json = fetch(
+            "GET",
+            "/wefeed-mobile-bff/tab/ranking-list?tabId=1&categoryType=$encoded" +
+                "&page=${maxOf(1, page)}&perPage=20",
+            null,
+        )
+        val parsed = MovieBoxWire.rankings(json)
+        // The wire may not echo the chip; the caller asked for one, so that is
+        // what the page is labelled with.
+        return parsed.copy(category = parsed.category.ifEmpty { chip })
+    }
+
+    override suspend fun hotSearches(): List<String> = MovieBoxWire.suggestions(
+        fetch("GET", "/wefeed-mobile-bff/subject-api/search-rank", null),
+    )
 
     override suspend fun seasons(subjectId: String): List<Season> {
         val raw = fetch(

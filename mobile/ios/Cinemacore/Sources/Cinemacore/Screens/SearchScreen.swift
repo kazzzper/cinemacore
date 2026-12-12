@@ -24,33 +24,29 @@ struct SearchScreen: View {
         ZStack {
             CinemaAtmosphere()
 
-            if case .idle = model.state {
-                idleState
-            } else {
-                StateView(
-                    state: model.state,
-                    loading: .spinner,
-                    emptyTitle: "No matches",
-                    emptyMessage: "Try a different title, genre, or year.",
-                    emptyIcon: "magnifyingglass",
-                    retry: { await model.submit(query) }
-                ) { subjects in
-                    ScrollView {
-                        suggestRow
-                        PosterGrid(subjects: subjects)
-                            .padding(.top, Layout.spacing3)
+            VStack(spacing: 0) {
+                searchBar
+
+                if case .idle = model.state {
+                    idleState
+                } else {
+                    StateView(
+                        state: model.state,
+                        loading: .spinner,
+                        emptyTitle: "No matches",
+                        emptyMessage: "Try a different title, genre, or year.",
+                        emptyIcon: "magnifyingglass",
+                        retry: { await model.submit(query) }
+                    ) { subjects in
+                        ScrollView {
+                            suggestRow
+                            PosterGrid(subjects: subjects)
+                                .padding(.top, Layout.spacing3)
+                        }
                     }
                 }
             }
         }
-        // Always drawn under the bar: the old automatic placement collapsed
-        // the field into a pull-to-reveal drawer, so the screen opened with no
-        // visible way to type.
-        .searchable(
-            text: $query,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: Text("Movies, series, genres")
-        )
         // The field's own clear control empties the text; resetting the model
         // here keeps the results and suggestions from outliving the query.
         .onChange(of: query) { _, value in
@@ -60,7 +56,7 @@ struct SearchScreen: View {
                 model.queryChanged(value)
             }
         }
-        .onSubmit { run(query) }
+        .task { await model.loadTrending() }
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
         // A source switch changes which catalogue a query runs against. The
@@ -70,9 +66,50 @@ struct SearchScreen: View {
             guard generation != builtGeneration else { return }
             builtGeneration = generation
             model = SearchViewModel(repository: app.repository)
-            guard !query.isEmpty else { return }
-            Task { await model.submit(query) }
+            Task {
+                await model.loadTrending()
+                if !query.isEmpty { await model.submit(query) }
+            }
         }
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.textSecondary.color)
+
+            TextField("Movies, series, genres", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .foregroundStyle(theme.textPrimary.color)
+                .onSubmit { run(query) }
+
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(theme.textSecondary.color)
+                        .frame(width: 32, height: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: Layout.minimumTarget)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(theme.surfaceElevated.color)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.75)
+        )
+        .padding(.horizontal, Layout.spacing4)
+        .padding(.vertical, Layout.spacing2)
     }
 
     // MARK: - Idle
@@ -91,6 +128,32 @@ struct SearchScreen: View {
                         .font(Typography.body)
                         .foregroundStyle(theme.textSecondary.color)
                 }
+
+                // The words the source is trending are a better first tap than
+                // an empty field: they are what most viewers would have typed.
+                if !model.hotWords.isEmpty {
+                    VStack(alignment: .leading, spacing: Layout.spacing3) {
+                        Text("Trending searches")
+                            .font(Typography.sectionTitle)
+                            .foregroundStyle(theme.textPrimary.color)
+                        ScrollView(.horizontal) {
+                            HStack(spacing: Layout.spacing2) {
+                                ForEach(model.hotWords, id: \.self) { word in
+                                    Button {
+                                        run(word)
+                                    } label: {
+                                        Chip(text: word)
+                                            .frame(minHeight: Layout.minimumTarget)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .scrollIndicators(.hidden)
+                    }
+                }
+
+                rankingEntry
 
                 if !recents.isEmpty {
                     VStack(alignment: .leading, spacing: Layout.spacing3) {
@@ -125,6 +188,37 @@ struct SearchScreen: View {
             .padding(Layout.spacing4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// The ranked list had no door anywhere in the app; the idle search screen
+    /// is where a viewer with nothing in mind is already standing.
+    private var rankingEntry: some View {
+        NavigationLink(value: Route.rankings) {
+            HStack(spacing: Layout.spacing3) {
+                Image(systemName: "chart.bar.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(theme.brand.color)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Top today")
+                        .font(Typography.body.weight(.semibold))
+                        .foregroundStyle(theme.textPrimary.color)
+                    Text("The source's own ranking")
+                        .font(Typography.metadata)
+                        .foregroundStyle(theme.textSecondary.color)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(Typography.metadata.weight(.semibold))
+                    .foregroundStyle(theme.textSecondary.color)
+            }
+            .padding(Layout.spacing4)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(theme.surfaceElevated.color)
+            )
+            .frame(minHeight: Layout.minimumTarget)
+        }
+        .buttonStyle(.plain)
     }
 
     private var recents: [String] {

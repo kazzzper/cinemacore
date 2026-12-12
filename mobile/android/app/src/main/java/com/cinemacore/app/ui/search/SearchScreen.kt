@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +69,7 @@ import com.cinemacore.app.ui.theme.CinemaSpacing
 fun SearchScreen(
     app: CinemacoreViewModel,
     onOpenDetail: (Subject) -> Unit,
+    onOpenRankings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: SearchViewModel = viewModel(
@@ -76,6 +79,7 @@ fun SearchScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
     var recent by remember { mutableStateOf(SearchHistory.read(context)) }
+    LaunchedEffect(viewModel) { viewModel.loadTrending() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
 
@@ -134,7 +138,9 @@ fun SearchScreen(
             if (state == LoadState.Idle) {
                 SearchIdle(
                     recents = recent,
+                    trending = viewModel.hotWords,
                     onPick = ::submitQuery,
+                    onOpenRankings = onOpenRankings,
                     onClear = {
                         SearchHistory.clear(context)
                         recent = emptyList()
@@ -216,7 +222,9 @@ private fun SearchField(
 @Composable
 private fun SearchIdle(
     recents: List<String>,
+    trending: List<String>,
     onPick: (String) -> Unit,
+    onOpenRankings: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -236,6 +244,60 @@ private fun SearchIdle(
             style = MaterialTheme.typography.bodyMedium,
             color = CinemaColors.TextSecondary,
         )
+
+        // The words the source is trending are a better first tap than an empty
+        // field: they are what most viewers would have typed.
+        if (trending.isNotEmpty()) {
+            Spacer(Modifier.height(CinemaSpacing.x6))
+            Text(
+                text = stringResource(R.string.search_trending),
+                style = MaterialTheme.typography.titleLarge,
+                color = CinemaColors.TextPrimary,
+            )
+            Spacer(Modifier.height(CinemaSpacing.x2))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x2)) {
+                items(trending) { term -> TermChip(text = term, onClick = { onPick(term) }) }
+            }
+        }
+
+        Spacer(Modifier.height(CinemaSpacing.x6))
+        Surface(
+            onClick = onOpenRankings,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp),
+            shape = RoundedCornerShape(CinemaShape.medium),
+            color = CinemaColors.SurfaceElevated,
+        ) {
+            Row(
+                modifier = Modifier.padding(CinemaSpacing.x4),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x3),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Leaderboard,
+                    contentDescription = null,
+                    tint = CinemaColors.Brand,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.ranking_entry_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = CinemaColors.TextPrimary,
+                    )
+                    Text(
+                        text = stringResource(R.string.ranking_entry_message),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CinemaColors.TextSecondary,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = CinemaColors.TextSecondary,
+                )
+            }
+        }
 
         if (recents.isNotEmpty()) {
             Spacer(Modifier.height(CinemaSpacing.x6))
@@ -258,33 +320,37 @@ private fun SearchIdle(
             }
             Spacer(Modifier.height(CinemaSpacing.x2))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x2)) {
-                items(recents) { term ->
-                    Surface(
-                        onClick = { onPick(term) },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        shape = CircleShape,
-                        color = androidx.compose.ui.graphics.Color.Transparent,
-                        contentColor = CinemaColors.TextSecondary,
-                        border = BorderStroke(1.dp, CinemaColors.Separator),
-                    ) {
-                        Text(
-                            text = term,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(
-                                horizontal = CinemaSpacing.x3,
-                                vertical = CinemaSpacing.x2,
-                            ),
-                        )
-                    }
-                }
+                items(recents) { term -> TermChip(text = term, onClick = { onPick(term) }) }
             }
         }
     }
 }
 
 /** Recent searches are device-local: the catalogue never needs to see them. */
+/** One tappable search term; recents and trending share the shape. */
+@Composable
+private fun TermChip(text: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp),
+        shape = CircleShape,
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = CinemaColors.TextSecondary,
+        border = BorderStroke(1.dp, CinemaColors.Separator),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(
+                horizontal = CinemaSpacing.x3,
+                vertical = CinemaSpacing.x2,
+            ),
+        )
+    }
+}
+
 internal object SearchHistory {
     private const val PREFS = "cinemacore.search"
     private const val KEY = "recent"

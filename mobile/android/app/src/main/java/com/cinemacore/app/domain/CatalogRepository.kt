@@ -22,4 +22,16 @@ interface CatalogRepository {
      * rail, so a source without relations needs no special case.
      */
     suspend fun related(subjectId: String): List<Subject> = emptyList()
+
+    /**
+     * One page of the source's ranked list. An empty category asks for the
+     * source's default one.
+     *
+     * Sources that publish no ranked list answer with an empty page, so no
+     * screen has to special-case a feature the source lacks.
+     */
+    suspend fun rankings(category: String, page: Int = 1): Ranking = Ranking(category)
+
+    /** Words the source is trending now. An empty list hides the block. */
+    suspend fun hotSearches(): List<String> = emptyList()
 }

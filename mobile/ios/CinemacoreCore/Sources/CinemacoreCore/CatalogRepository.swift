@@ -22,6 +22,11 @@ public protocol CatalogRepository: Sendable {
     /// Titles the source groups with one. An empty list is a real answer and
     /// hides the rail; it is never an error the page has to render.
     func related(subjectID: String) async throws(CinemacoreError) -> [Subject]
+    /// One page of the source's ranked list. An empty category asks for the
+    /// source's default one.
+    func rankings(category: String, page: Int) async throws(CinemacoreError) -> Ranking
+    /// Words the source is currently trending. An empty list hides the block.
+    func hotSearches() async throws(CinemacoreError) -> [String]
 
     /// Where the data came from, shown in Settings and on the demo banner.
     var sourceName: String { get }
@@ -33,6 +38,12 @@ extension CatalogRepository {
     /// Sources that do not model relations answer with nothing, so no screen
     /// has to special-case a feature the source lacks.
     public func related(subjectID: String) async throws(CinemacoreError) -> [Subject] { [] }
+
+    public func rankings(category: String, page: Int) async throws(CinemacoreError) -> Ranking {
+        Ranking(category: category)
+    }
+
+    public func hotSearches() async throws(CinemacoreError) -> [String] { [] }
 }
 
 /// Reads the Cinemacore contract over HTTP.
@@ -77,6 +88,19 @@ public struct RemoteCatalogRepository: CatalogRepository {
     public func related(subjectID: String) async throws(CinemacoreError) -> [Subject] {
         let response: RelatedResponse = try await client.send(
             APIRequest(path: "/v1/detail/\(subjectID)/related")
+        )
+        return response.items
+    }
+
+    public func rankings(category: String, page: Int) async throws(CinemacoreError) -> Ranking {
+        var query = ["page": String(page)]
+        if !category.isEmpty { query["category"] = category }
+        return try await client.send(APIRequest(path: "/v1/rankings", query: query))
+    }
+
+    public func hotSearches() async throws(CinemacoreError) -> [String] {
+        let response: SuggestionsResponse = try await client.send(
+            APIRequest(path: "/v1/search/trending")
         )
         return response.items
     }

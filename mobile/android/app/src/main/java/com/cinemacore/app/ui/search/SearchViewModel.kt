@@ -28,6 +28,12 @@ class SearchViewModel(private val repository: CatalogRepository) : ViewModel() {
     var suggestions: List<String> by mutableStateOf(emptyList())
         private set
 
+    /** Words the source is trending now, shown before the first keystroke. */
+    var hotWords: List<String> by mutableStateOf(emptyList())
+        private set
+
+    private var loadedTrending = false
+
     private var searchJob: Job? = null
 
     fun queryChanged(value: String) {
@@ -60,6 +66,26 @@ class SearchViewModel(private val repository: CatalogRepository) : ViewModel() {
         searchJob?.cancel()
         state = LoadState.Idle
         suggestions = emptyList()
+    }
+
+    /**
+     * Loaded once per screen.
+     *
+     * Trending words are a suggestion, so a failure leaves the block hidden
+     * rather than turning the idle state into an error.
+     */
+    fun loadTrending() {
+        if (loadedTrending) return
+        loadedTrending = true
+        viewModelScope.launch {
+            hotWords = try {
+                repository.hotSearches()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
     }
 
     private suspend fun runSearch(query: String) {

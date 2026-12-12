@@ -4,6 +4,8 @@ import com.cinemacore.app.domain.CastMember
 import com.cinemacore.app.domain.Dub
 import com.cinemacore.app.domain.Episode
 import com.cinemacore.app.domain.Page
+import com.cinemacore.app.domain.Ranking
+import com.cinemacore.app.domain.RankingCategory
 import com.cinemacore.app.domain.ResourceDetector
 import com.cinemacore.app.domain.Season
 import com.cinemacore.app.domain.Section
@@ -254,6 +256,37 @@ object MovieBoxWire {
             return listOfNotNull((payload(root) as? JsonObject)?.let { subjectEntry(it) })
         }
         return entries.mapNotNull { subjectEntry(it) }
+    }
+
+    /**
+     * The ranked list and its chips.
+     *
+     * The rows have appeared under three container names across builds, so all
+     * three are read; an id-less or repeated entry is dropped so the numeral
+     * beside a poster always matches its position.
+     */
+    fun rankings(json: String): Ranking {
+        val root = parseObject(json) ?: return Ranking(category = "")
+        val data = payload(root) as? JsonObject
+        val entries = (data?.array("items").orEmpty())
+            .ifEmpty { data?.array("list").orEmpty() }
+            .ifEmpty { data?.array("rankings").orEmpty() }
+        val seen = mutableSetOf<String>()
+        val items = entries.mapNotNull { subjectEntry(it) }.filter { seen.add(it.id) }
+        val categories = (data?.array("categories").orEmpty()).mapNotNull { entry ->
+            val obj = entry as? JsonObject ?: return@mapNotNull null
+            val id = obj.string("categoryType")?.trim().orEmpty()
+            if (id.isEmpty()) return@mapNotNull null
+            val label = obj.string("title")?.trim().orEmpty()
+                .ifEmpty { obj.string("name")?.trim().orEmpty() }
+                .ifEmpty { id }
+            RankingCategory(id = id, title = label)
+        }
+        return Ranking(
+            category = data?.string("categoryType")?.trim().orEmpty(),
+            categories = categories,
+            items = items,
+        )
     }
 
     fun detailSubject(json: String): Subject? {

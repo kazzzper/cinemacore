@@ -473,6 +473,33 @@ struct HomeSubject: Decodable {
     }
 }
 
+/// One row of the ranked list, plus the chips the route names.
+///
+/// The three container names are the ones seen across builds; a page carries
+/// one of them, so all three are optional rather than a guess at which.
+struct RankingPage: Decodable {
+    let items: [HomeSubject]?
+    let list: [HomeSubject]?
+    let rankings: [HomeSubject]?
+    let categories: [WireRankingCategory]?
+}
+
+struct WireRankingCategory: Decodable {
+    let categoryType: String?
+    let title: String?
+    let name: String?
+
+    /// `nil` for an entry with no id: a chip that cannot be requested is not a
+    /// chip, and it must not push a real one off the row.
+    var category: RankingCategory? {
+        guard let id = categoryType?.trimmingCharacters(in: .whitespaces), !id.isEmpty else {
+            return nil
+        }
+        let label = (title ?? name)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return RankingCategory(id: id, title: label.isEmpty ? id : label)
+    }
+}
+
 extension HomeSubject {
     /// The mixed containers (customData, banner) reuse the card shape for
     /// category teasers, cast tiles and UGC posts; those all lack a subjectType

@@ -225,6 +225,31 @@ public struct Page: Hashable, Sendable, Codable {
 // MARK: - Episodes
 
 /// One season of a series.
+/// One chip on the ranked list.
+public struct RankingCategory: Hashable, Sendable, Codable, Identifiable {
+    public let id: String
+    public let title: String
+
+    public init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+}
+
+/// One page of a ranked list. `category` echoes the requested chip, so a late
+/// answer for another chip cannot be shown under the current one.
+public struct Ranking: Hashable, Sendable, Codable {
+    public let category: String
+    public let categories: [RankingCategory]
+    public let items: [Subject]
+
+    public init(category: String, categories: [RankingCategory] = [], items: [Subject] = []) {
+        self.category = category
+        self.categories = categories
+        self.items = items
+    }
+}
+
 public struct Season: Identifiable, Hashable, Sendable, Codable {
     public let number: Int
     public let episodes: [Episode]

@@ -93,10 +93,14 @@ enum Route: Hashable {
     case catalog(Subject, season: Int?)
     case player(PlaybackRequest)
     case history
+    /// The source's ranked list, with its category chips.
+    case rankings
     case manageCategories
     case docs
     case lab
     case featureTracking
+    case serverHub
+    case playbackPreferences
 }
 
 /// Maps a ``Route`` to its screen.
@@ -117,6 +121,8 @@ struct RouteDestination: View {
             PlayerScreen(request: request, app: app)
         case .history:
             HistoryScreen(app: app)
+        case .rankings:
+            RankingScreen(app: app)
         case .manageCategories:
             ManageCategoriesScreen(app: app)
         case .docs:
@@ -125,6 +131,10 @@ struct RouteDestination: View {
             LabScreen(app: app)
         case .featureTracking:
             FeatureTrackingScreen(app: app)
+        case .serverHub:
+            ServerHubScreen(app: app)
+        case .playbackPreferences:
+            PlaybackPreferencesScreen(app: app)
         }
     }
 }

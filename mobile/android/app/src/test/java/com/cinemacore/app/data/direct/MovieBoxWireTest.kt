@@ -18,6 +18,39 @@ class MovieBoxWireTest {
         return requireNotNull(parsed) { "expected a subject from $raw" }
     }
 
+    // MARK: - Ranked list
+
+    @Test
+    fun `ranked list reads chips and drops repeats and id-less entries`() {
+        val page = MovieBoxWire.rankings(
+            """
+            {"code":0,"data":{
+              "categories":[
+                {"categoryType":"all","title":"Trending"},
+                {"categoryType":"","title":"No id"}
+              ],
+              "items":[
+                {"subject":{"subjectId":"1","subjectType":1,"title":"Alpha"}},
+                {"subject":{"subjectId":"1","subjectType":1,"title":"Alpha"}},
+                {"subjectId":"2","subjectType":2,"title":"Beta"},
+                {"title":"No id"}
+              ]
+            }}
+            """,
+        )
+
+        assertEquals(listOf("Trending"), page.categories.map { it.title })
+        assertEquals(listOf("Alpha", "Beta"), page.items.map { it.title })
+    }
+
+    @Test
+    fun `a ranking with no chips is still a page`() {
+        val page = MovieBoxWire.rankings("""{"code":0,"data":{"list":[]}}""")
+
+        assertTrue(page.categories.isEmpty())
+        assertTrue(page.items.isEmpty())
+    }
+
     // MARK: - Related
 
     @Test

@@ -21,6 +21,8 @@ final class MockCatalogRepository: CatalogRepository, @unchecked Sendable {
         var seasonsResult: Result<[Season], CinemacoreError> = .success([])
         var playInfoResult: Result<PlayInfo, CinemacoreError> = .success(PlayInfo())
         var suggestionsResult: Result<[String], CinemacoreError> = .success([])
+        var rankingsResult: Result<Ranking, CinemacoreError> = .success(Ranking(category: ""))
+        var hotResult: Result<[String], CinemacoreError> = .success([])
 
         var homeCallCount = 0
         var searchCallCount = 0
@@ -29,6 +31,8 @@ final class MockCatalogRepository: CatalogRepository, @unchecked Sendable {
         var playInfoCallCount = 0
         var suggestionsCallCount = 0
 
+        var rankingsCalls: [(category: String, page: Int)] = []
+        var hotCallCount = 0
         var searchQueries: [String] = []
         var suggestionsQueries: [String] = []
         var seasonsQueries: [String] = []
@@ -65,6 +69,14 @@ final class MockCatalogRepository: CatalogRepository, @unchecked Sendable {
     }
 
     // MARK: - Scripting
+
+    func setRankings(_ result: Result<Ranking, CinemacoreError>) {
+        mutate { $0.rankingsResult = result }
+    }
+
+    func setHotSearches(_ result: Result<[String], CinemacoreError>) {
+        mutate { $0.hotResult = result }
+    }
 
     var sourceName: String { read { $0.sourceName } }
     var isLive: Bool { read { $0.isLive } }
@@ -111,6 +123,23 @@ final class MockCatalogRepository: CatalogRepository, @unchecked Sendable {
         await stall()
         return try unwrap(result)
     }
+
+    func rankings(category: String, page: Int) async throws(CinemacoreError) -> Ranking {
+        mutate { $0.rankingsCalls.append((category, page)) }
+        let result = read { $0.rankingsResult }
+        await stall()
+        return try unwrap(result)
+    }
+
+    func hotSearches() async throws(CinemacoreError) -> [String] {
+        mutate { $0.hotCallCount += 1 }
+        let result = read { $0.hotResult }
+        await stall()
+        return try unwrap(result)
+    }
+
+    var rankingsCalls: [(category: String, page: Int)] { read { $0.rankingsCalls } }
+    var hotCallCount: Int { read { $0.hotCallCount } }
 
     func detail(id: String) async throws(CinemacoreError) -> Subject {
         mutate { $0.detailCallCount += 1 }

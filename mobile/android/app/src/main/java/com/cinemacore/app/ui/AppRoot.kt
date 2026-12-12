@@ -41,8 +41,11 @@ import com.cinemacore.app.ui.library.WatchlistScreen
 import com.cinemacore.app.ui.manage.ManageCategoriesScreen
 import com.cinemacore.app.ui.navigation.AppRoute
 import com.cinemacore.app.ui.navigation.AppTab
+import com.cinemacore.app.ui.ranking.RankingScreen
 import com.cinemacore.app.ui.search.SearchScreen
 import com.cinemacore.app.ui.settings.FeatureTrackingScreen
+import com.cinemacore.app.ui.settings.PlaybackPreferencesScreen
+import com.cinemacore.app.ui.settings.ServerHubScreen
 import com.cinemacore.app.ui.settings.SettingsScreen
 import com.cinemacore.app.ui.theme.CinemaBackground
 import com.cinemacore.app.ui.theme.CinemaColors
@@ -121,6 +124,7 @@ fun CinemacoreRoot(
                     AppTab.SEARCH -> SearchScreen(
                         app = app,
                         onOpenDetail = { subject -> push(AppRoute.Detail(subject)) },
+                        onOpenRankings = { push(AppRoute.Rankings) },
                     )
                     AppTab.WATCHLIST -> WatchlistScreen(
                         app = app,
@@ -142,6 +146,8 @@ fun CinemacoreRoot(
                         onOpenDocs = { push(AppRoute.Docs) },
                         onOpenLab = { push(AppRoute.Lab) },
                         onOpenFeatureTracking = { push(AppRoute.FeatureTracking) },
+                        onOpenServerHub = { push(AppRoute.ServerHub) },
+                        onOpenPlaybackPreferences = { push(AppRoute.PlaybackPreferences) },
                     )
                 }
             } else {
@@ -170,12 +176,25 @@ fun CinemacoreRoot(
                         app = app,
                         onBack = ::pop,
                     )
+                    AppRoute.Rankings -> RankingScreen(
+                        app = app,
+                        onBack = ::pop,
+                        onOpenDetail = { subject -> push(AppRoute.Detail(subject)) },
+                    )
                     AppRoute.Docs -> DocsScreen(onBack = ::pop)
                     AppRoute.Lab -> LabScreen(
                         app = app,
                         onBack = ::pop,
                     )
                     AppRoute.FeatureTracking -> FeatureTrackingScreen(
+                        app = app,
+                        onBack = ::pop,
+                    )
+                    AppRoute.ServerHub -> ServerHubScreen(
+                        app = app,
+                        onBack = ::pop,
+                    )
+                    AppRoute.PlaybackPreferences -> PlaybackPreferencesScreen(
                         app = app,
                         onBack = ::pop,
                     )

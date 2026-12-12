@@ -74,6 +74,32 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         return HomeSubject.cards(out.data?.items)
     }
 
+    public func rankings(category: String, page: Int) async throws(CinemacoreError) -> Ranking {
+        let chip = category.isEmpty ? "all" : category
+        let out: Envelope<RankingPage> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/tab/ranking-list?tabId=1&categoryType=\(escaped(chip))&page=\(max(1, page))&perPage=20"
+        )
+        // Three containers appear across builds; whichever is present wins, and
+        // the id-less entries the live list contains are dropped by `cards`.
+        let raws = out.data?.items ?? out.data?.list ?? out.data?.rankings
+        return Ranking(
+            category: chip,
+            categories: (out.data?.categories ?? []).compactMap(\.category),
+            items: HomeSubject.cards(raws)
+        )
+    }
+
+    public func hotSearches() async throws(CinemacoreError) -> [String] {
+        let out: Envelope<Suggest> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/subject-api/search-rank"
+        )
+        return (out.data?.items ?? [])
+            .compactMap { $0.word?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
     public func seasons(subjectID: String) async throws(CinemacoreError) -> [Season] {
         let info: Envelope<SeasonInfo> = try await envelope(
             "GET", "/wefeed-mobile-bff/subject-api/season-info?subjectId=\(subjectID)"

@@ -99,12 +99,23 @@ public enum ContinueWatching {
 public final class SearchViewModel {
     public private(set) var state: LoadState<[Subject]> = .idle
     public private(set) var suggestions: [String] = []
+    /// Words the source is trending now, shown before the first keystroke.
+    public private(set) var hotWords: [String] = []
 
     private let repository: any CatalogRepository
     private var pending: Task<Void, Never>?
+    private var loadedTrending = false
 
     public init(repository: any CatalogRepository) {
         self.repository = repository
+    }
+
+    /// Loaded once per screen. Trending words are a suggestion, so a failure
+    /// leaves the block hidden rather than turning the idle state into an error.
+    public func loadTrending() async {
+        guard !loadedTrending else { return }
+        loadedTrending = true
+        hotWords = (try? await repository.hotSearches()) ?? []
     }
 
     /// Debounced: a new keystroke cancels the in-flight request, so only the
@@ -153,6 +164,50 @@ public final class SearchViewModel {
             suggestions = (try? await repository.suggestions(for: query)) ?? []
         } catch {
             guard !Task.isCancelled else { return }
+            state = error.requiresGate ? .locked(error) : .failed(error)
+        }
+    }
+}
+
+@MainActor
+@Observable
+public final class RankingViewModel {
+    public private(set) var state: LoadState<Ranking> = .idle
+    public private(set) var categories: [RankingCategory] = []
+    public private(set) var selected = ""
+
+    private let repository: any CatalogRepository
+    private var request = 0
+
+    public init(repository: any CatalogRepository) {
+        self.repository = repository
+    }
+
+    public func load() async {
+        await load(category: selected)
+    }
+
+    /// Chips are answered out of order under a slow network, so a page for a
+    /// chip the viewer already left is dropped instead of shown under the new
+    /// selection.
+    public func select(_ category: String) async {
+        guard category != selected else { return }
+        selected = category
+        await load(category: category)
+    }
+
+    private func load(category: String) async {
+        request += 1
+        let ticket = request
+        state = .loading
+        do {
+            let page = try await repository.rankings(category: category, page: 1)
+            guard ticket == request else { return }
+            if !page.categories.isEmpty { categories = page.categories }
+            if selected.isEmpty { selected = page.category }
+            state = page.items.isEmpty ? .empty : .loaded(page)
+        } catch {
+            guard ticket == request else { return }
             state = error.requiresGate ? .locked(error) : .failed(error)
         }
     }

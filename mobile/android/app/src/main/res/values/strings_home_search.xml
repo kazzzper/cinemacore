@@ -25,4 +25,11 @@
     <string name="search_idle_title">Search Cinemacore</string>
     <string name="search_idle_message">Find movies and series by title, genre, or year.</string>
     <string name="search_clear">Clear search</string>
+
+    <string name="search_trending">Trending searches</string>
+    <string name="ranking_title">Top today</string>
+    <string name="ranking_entry_title">Top today</string>
+    <string name="ranking_entry_message">Ranked by the source</string>
+    <string name="ranking_empty_title">No ranking yet</string>
+    <string name="ranking_empty_message">The source has not published a list for this category.</string>
 </resources>

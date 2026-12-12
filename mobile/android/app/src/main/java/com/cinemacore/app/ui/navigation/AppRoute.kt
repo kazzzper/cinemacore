@@ -19,11 +19,18 @@ sealed interface AppRoute {
 
     data object ManageCategories : AppRoute
 
+    /** The source's ranked list, with its category chips. */
+    data object Rankings : AppRoute
+
     data object Docs : AppRoute
 
     data object Lab : AppRoute
 
     data object FeatureTracking : AppRoute
+
+    data object ServerHub : AppRoute
+
+    data object PlaybackPreferences : AppRoute
 
     /** One show's downloaded seasons and episodes, inside the Downloads tab. */
     data class DownloadShow(val subjectId: String) : AppRoute

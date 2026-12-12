@@ -11,6 +11,8 @@ import com.cinemacore.app.domain.CatalogRepository
 import com.cinemacore.app.domain.CinemacoreError
 import com.cinemacore.app.domain.Page
 import com.cinemacore.app.domain.PlayInfo
+import com.cinemacore.app.domain.Ranking
+import com.cinemacore.app.domain.RankingCategory
 import com.cinemacore.app.domain.Season
 import com.cinemacore.app.domain.Subject
 import java.io.IOException
@@ -74,6 +76,20 @@ class GatewayCatalogRepository(
 
     override suspend fun related(subjectId: String): List<Subject> =
         call { title.related(subjectId) }.items.map(ApiMappers::subject)
+
+    override suspend fun rankings(category: String, page: Int): Ranking {
+        val response = call {
+            browse.rankings(category = category.ifEmpty { null }, page = page)
+        }
+        return Ranking(
+            category = response.category,
+            categories = response.categories.map { RankingCategory(it.id, it.title) },
+            items = response.items.map(ApiMappers::subject),
+        )
+    }
+
+    override suspend fun hotSearches(): List<String> =
+        call { browse.trendingSearches() }.items
 
     override suspend fun play(
         subjectId: String,
