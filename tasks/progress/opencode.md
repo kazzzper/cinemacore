@@ -378,3 +378,50 @@ Dropped after probing: `related`, `detail-rec`, `operating-module/item-list`, `l
 renderer, P1 delay, P2 drift calibration, P3 language lock + "more in this language". Found that
 `preferredLanguage` is read by the community lookup on both platforms but has no settings UI.
 Proposal only; not started.
+- 2026-12-12T11:11:36.781Z — claimed T-060 — iOS + Android: subtitle delay, drift correction, language lock and more-in-language
+
+## 2026-12-12 — subtitle sync implemented (T-060)
+
+Built the plan in `docs/PLAN-subtitle-timing.md`, both surfaces in one pass.
+
+**Core (`CinemacoreCore` / Kotlin `domain`)**
+- `SubtitleTiming` (`s = (m − offset) / rate`, ±30 s, rate 0.90–1.10, two-point
+  `rate = span / (span − drift)` with a 60 s minimum span, clamped, identity-aware) on both.
+- `SubtitleLanguages` — curated codes + ISO-639-2 aliases, tokenised matching.
+- `SubtitleDocument` ported to Kotlin (`domain/SubtitleDocument.kt`) so Android can draw cues
+  itself; the WebVTT edge cases mirror the Swift parser and are covered by a JVM test.
+- `contracts/subtitle-timing-vectors.json` read by `SubtitleTimingVectorsTests` (Swift) and
+  `SubtitleTimingVectorsTest` (JVM), so the two implementations cannot drift.
+- Persistence: `LibrarySettings.subtitleTiming` / `lockSubtitleLanguage` and
+  `AppSettings.subtitleTiming` / `lockSubtitleLanguage`, defaults on decode.
+- `defaultTrack(...)` takes `language` + `locked`; a locked picker answers with the language or
+  nothing, an unlocked preference only ranks.
+
+**iOS**
+- `PlayerModel`: `subtitleTiming`, `subtitleSyncSuggestion`, nudge/reset/apply-suggestion,
+  samples keyed to the playhead, persisted per title/language/source; the cue lookup applies the
+  mapping; community request factored out; `loadMoreCommunitySubtitles()` asks for
+  `max(existing + 15, 20)` and filters to the preference.
+- Options sheet: Sync section (−0.1 / +0.1, "Correct drift (±x%)", "Reset sync") and a
+  "More in <language>" row when the community list is at the ten-track page.
+- Settings: subtitle language picker + "Always start on this language" (previously
+  `preferredLanguage` had no UI at all).
+
+**Android**
+- `PlayerViewModel`: stopped mounting the caption on the `MediaItem` (Media3 cannot shift a cue),
+  parses the cached VTT, draws `state.activeCue` on a 250 ms ticker that runs only while a track
+  is loaded, and reads the live playhead (not the 500 ms polled copy) for both the cue and the
+  nudge sample.
+- `PlayerScreen`: `CaptionOverlay` matching the iOS spec (semibold, six lines, 62% black plate,
+  clears the chrome, stays in PiP because it is picture content).
+- Options sheet: same Sync rows and "More in <language>"; Settings: language pills + lock switch.
+
+**Verification**
+- `go test ./... -race` green; `swift test` 484 tests green; `:app:testDebugUnitTest`
+  `:app:assembleDebug` `:app:lintDebug` green; `scripts/xtool dev build` green (binary carries
+  the new strings).
+- On-device pass **not** run in this session (no handset attached). Android PiP captions should now
+  come from the Compose overlay; that is the first thing to check on a device, since the old path
+  was Media3's `SubtitleView`.
+- Not touched: `MovieBoxSession.kt`, which a concurrent agent (T-055) is editing.
+- 2026-12-12T11:18:03.819Z — updated T-060: Implemented on both platforms; Go/Swift/JVM suites green; on-device pass pending

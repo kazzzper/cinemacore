@@ -4,12 +4,16 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,8 +27,19 @@ import (
 
 const version = "0.1.0"
 
-// defaultHosts is the gateway host pool (verified in-repo: api6 + api).
-var defaultHosts = []string{"api6.aoneroom.com", "api.inmoviebox.com"}
+// defaultHosts is the gateway pool in failover order. One deployment filters an
+// identity that its siblings accept, so a single host is a single point of
+// failure rather than a default.
+var defaultHosts = []string{
+	"api6.aoneroom.com",
+	"api6sg.aoneroom.com",
+	"api5.aoneroom.com",
+	"api4.aoneroom.com",
+	"api4sg.aoneroom.com",
+	"api.aoneroom.com",
+	"api.inmoviebox.com",
+	"apig.inmoviebox.com",
+}
 
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -97,6 +112,12 @@ func newMovieboxClient(log *slog.Logger) *session.Client {
 	client := session.New(session.Config{
 		Hosts:      hostList(),
 		ClientInfo: clientInfo(),
+		// Only sent once the reference stamp and certificate are configured;
+		// a guessed header is worse than no header.
+		ClientBuild: session.ClientBuild(
+			envOr("CINEMACORE_CLIENT_BUILD_STAMP", "50020126"),
+			os.Getenv("CINEMACORE_CLIENT_BUILD_CERT"),
+		),
 	})
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -133,7 +154,7 @@ func clientInfo() string {
 		"os":              "android",
 		"os_version":      "14",
 		"install_ch":      "ps",
-		"device_id":       "aabbccddeeff00112233445566778899",
+		"device_id":       deviceID(),
 		"install_store":   "ps",
 		"gaid":            "",
 		"brand":           "Google",
@@ -146,6 +167,62 @@ func clientInfo() string {
 	}
 	b, _ := json.Marshal(info)
 	return string(b)
+}
+
+// deviceID is one 32-hex Android id per install, written once and reused.
+//
+// A shared constant made every gateway client look like the same device, and
+// the provider answers 406 for an identity it has filtered. The value is not a
+// secret, so a plain file next to the user's config is enough; a failure to
+// write it still yields a valid id for this process.
+func deviceID() string {
+	path := filepath.Join(stateDir(), "device_id")
+	if b, err := os.ReadFile(path); err == nil {
+		if id := strings.TrimSpace(string(b)); isDeviceID(id) {
+			return id
+		}
+	}
+	id := newDeviceID()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+		_ = os.WriteFile(path, []byte(id+"\n"), 0o644)
+	}
+	return id
+}
+
+func stateDir() string {
+	if dir := os.Getenv("CINEMACORE_STATE_DIR"); dir != "" {
+		return dir
+	}
+	if dir, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(dir, "cinemacore")
+	}
+	return "cinemacore"
+}
+
+func isDeviceID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	for _, r := range id {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// newDeviceID draws 16 random bytes and hex-encodes them: 32 lowercase hex, the
+// shape the gateway accepts.
+func newDeviceID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		// A device id must exist even when the entropy source fails; collisions
+		// here are a worse outcome than a predictable one.
+		for i := range b {
+			b[i] = byte(time.Now().UnixNano() >> (i % 8 * 8))
+		}
+	}
+	return hex.EncodeToString(b)
 }
 
 func envOr(key, fallback string) string {

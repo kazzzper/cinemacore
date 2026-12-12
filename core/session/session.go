@@ -43,8 +43,9 @@ type Config struct {
 	Lang       string
 	OS         string
 	AppVersion string
-	SignVer    string
-	Timeout    time.Duration
+	SignVer     string
+	ClientBuild string
+	Timeout     time.Duration
 	CacheTTL   time.Duration
 	Now        func() time.Time
 }
@@ -207,6 +208,9 @@ func (c *Client) setHeaders(req *http.Request, base string, ts int64, h sign.Sig
 	if c.cfg.ClientInfo != "" {
 		req.Header.Set("X-Client-Info", c.cfg.ClientInfo)
 	}
+	if c.cfg.ClientBuild != "" {
+		req.Header.Set("X-Client-Build", c.cfg.ClientBuild)
+	}
 	if tok := c.Token(); tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
@@ -307,6 +311,16 @@ func (c *Client) rotate() {
 	}
 }
 
+// retryable reports whether another host may answer where this one refused.
+//
+// 406/407 belong here: the gateway answers 406 "find no content" when an
+// identity is filtered on one cluster, and the same request succeeds on another
+// (T-049). Leaving them out of the pool turned a routing quirk into a failure.
 func retryable(code int) bool {
-	return code == http.StatusForbidden || code == http.StatusTooManyRequests || code >= 500
+	switch code {
+	case http.StatusForbidden, http.StatusNotAcceptable, http.StatusProxyAuthRequired,
+		http.StatusTooManyRequests:
+		return true
+	}
+	return code >= 500
 }

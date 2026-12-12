@@ -16,6 +16,7 @@ import com.cinemacore.app.data.LibraryStore
 import com.cinemacore.app.data.SettingsStore
 import com.cinemacore.app.data.SourceResolution
 import com.cinemacore.app.data.SubtitleCache
+import com.cinemacore.app.data.direct.DeviceId
 import com.cinemacore.app.domain.CatalogRepository
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -57,6 +58,7 @@ class AppContainer(context: Context) {
 
     private val resolver = CatalogResolver(
         http = okHttp,
+        deviceId = DeviceId.of(appContext),
         fallbackGateway = BuildConfig.DEFAULT_GATEWAY,
         tmdbEnvironmentKey = BuildConfig.TMDB_ENV_KEY,
         tmdbPublicKey = BuildConfig.STREAMHYPE_PUBLIC_TMDB_KEY,

@@ -676,12 +676,12 @@
     {
       "id": "T-055",
       "title": "Phase 0 — persist device_id, widen host pool, retry 406, X-Client-Build",
-      "status": "todo",
+      "status": "done",
       "module": "core",
-      "owner": null,
+      "owner": "buffy",
       "deps": [],
       "acceptance": "Per-install 32-hex device_id reused across runs; host-pool failover test; 406 retried like 403; X-Client-Build golden test on all three identities",
-      "updatedAt": "2026-12-12T10:38:11.870Z",
+      "updatedAt": "2026-12-12T11:26:32.354Z",
       "links": []
     },
     {
@@ -726,6 +726,17 @@
       "deps": [],
       "acceptance": "Auto opens at or below 1080 while fallback still walks up; 2160p-only still plays; artwork served from memory+disk until a 7-day TTL, then re-fetched; cache bounded and oldest-evicted; tests pin both",
       "updatedAt": "2026-12-12T11:04:28.737Z",
+      "links": []
+    },
+    {
+      "id": "T-060",
+      "title": "iOS + Android: subtitle delay, drift correction, language lock and more-in-language",
+      "status": "doing",
+      "module": "subtitles",
+      "owner": "opencode",
+      "deps": [],
+      "acceptance": "A viewer can nudge a caption track ±0.1s and the correction survives relaunch, keyed per title/language/source; two nudges at least 60s apart offer a drift rate within 0.90–1.10; a preferred caption language ranks the community listing, and a lock starts with captions off rather than another language; the community picker can ask for more tracks in that language; Android draws cues itself so timing is real; shared timing vectors pass on both platforms",
+      "updatedAt": "2026-12-12T11:18:03.818Z",
       "links": []
     }
   ]

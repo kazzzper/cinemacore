@@ -65,6 +65,7 @@ class MovieBoxSession(
     http: OkHttpClient,
     timeoutMillis: Long = 20_000,
     private val cacheTtlMillis: Long = 300_000,
+    private val deviceId: String = DeviceId.generate(),
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
 
@@ -78,9 +79,13 @@ class MovieBoxSession(
         val signVersion: String = "2.0",
         // `device_id` must be a 32-hex Android id: the gateway answers 406
         // "find no content" on content endpoints for IMEI-shaped 15-digit ids.
-        val clientInfo: String =
-            """{"device_id":"aabbccddeeff00112233445566778899","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}""",
-    )
+        val clientInfo: String = "",
+    ) {
+        companion object {
+            fun clientInfo(deviceId: String): String =
+                """{"device_id":"$deviceId","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}"""
+        }
+    }
 
     private data class Outcome(val status: Int, val data: ByteArray) {
         val bodyText: String?
@@ -95,7 +100,7 @@ class MovieBoxSession(
 
     private data class CacheEntry(val expiresAt: Long, val data: ByteArray)
 
-    private val identity = Identity()
+    private val identity = Identity(clientInfo = Identity.clientInfo(deviceId))
     private val client = http.newBuilder()
         .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .build()
@@ -361,9 +366,13 @@ class MovieBoxSession(
     companion object {
         val defaultHosts: List<String> = listOf(
             "api6.aoneroom.com",
+            "api6sg.aoneroom.com",
             "api5.aoneroom.com",
+            "api4.aoneroom.com",
+            "api4sg.aoneroom.com",
             "api.aoneroom.com",
             "api.inmoviebox.com",
+            "apig.inmoviebox.com",
         )
 
         private const val GUEST_LOGIN_PATH = "/wefeed-mobile-bff/user-api/visitor-login"
@@ -406,8 +415,10 @@ class MovieBoxSession(
             return hostPort.ifEmpty { base }
         }
 
+        // 406/407 belong here: one deployment answers 406 for an identity its
+        // siblings accept, and the next host is the answer to that.
         internal fun retryable(status: Int): Boolean =
-            status == 403 || status == 429 || status >= 500
+            status == 403 || status == 406 || status == 407 || status == 429 || status >= 500
 
         /**
          * Extracts a rotated guest token from `x-user`. The live gateway may

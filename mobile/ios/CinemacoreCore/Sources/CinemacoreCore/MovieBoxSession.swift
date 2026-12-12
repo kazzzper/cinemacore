@@ -39,7 +39,13 @@ public actor MovieBoxSession {
         /// guest bootstrap (verified live: 400 PARAMS_ERROR without it), and it
         /// must be a 32-hex Android id: an IMEI-shaped 15-digit id is answered
         /// 406 "find no content" by content endpoints (verified live).
-        var clientInfo = #"{"device_id":"aabbccddeeff00112233445566778899","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}"#
+        ///
+        /// Built from the install's own id: one shared constant made every copy
+        /// of the app look like the same device, and a filtered identity is
+        /// answered 406 on some clusters.
+        var clientInfo: String {
+            #"{"device_id":"\#(DeviceIdentity.current)","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}"#
+        }
     }
 
     private let hosts: [String]
@@ -73,9 +79,13 @@ public actor MovieBoxSession {
     /// The default host pool, matching the Go client's.
     public static let defaultHosts = [
         "api6.aoneroom.com",
+        "api6sg.aoneroom.com",
         "api5.aoneroom.com",
+        "api4.aoneroom.com",
+        "api4sg.aoneroom.com",
         "api.aoneroom.com",
         "api.inmoviebox.com",
+        "apig.inmoviebox.com",
     ]
 
     public init(
@@ -263,8 +273,10 @@ public actor MovieBoxSession {
         return token
     }
 
+    /// 406/407 belong here: one deployment answers 406 for an identity its
+    /// siblings accept, and the next host is the answer to that.
     static func retryable(_ status: Int) -> Bool {
-        status == 403 || status == 429 || status >= 500
+        status == 403 || status == 406 || status == 407 || status == 429 || status >= 500
     }
 
     private let POST = "POST"

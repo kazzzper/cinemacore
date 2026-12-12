@@ -1,5 +1,6 @@
 package com.cinemacore.app.data
 
+import com.cinemacore.app.data.direct.DeviceId
 import com.cinemacore.app.data.direct.DirectMovieBoxRepository
 import com.cinemacore.app.data.direct.MovieBoxSession
 import com.cinemacore.app.domain.AppSettings
@@ -23,6 +24,7 @@ data class SourceResolution(
  */
 class CatalogResolver(
     private val http: OkHttpClient,
+    private val deviceId: String = DeviceId.generate(),
     private val fallbackGateway: String,
     private val tmdbEnvironmentKey: String? = System.getenv("TMDB_API_KEY"),
     private val tmdbPublicKey: String = StreamHypeCatalogRepository.PUBLIC_API_KEY,
@@ -34,7 +36,7 @@ class CatalogResolver(
                 // is both the source probe and the first request; a phone with
                 // no route to the provider falls back to the honest demo note
                 // rather than showing an empty live catalog.
-                val session = MovieBoxSession(http = http)
+                val session = MovieBoxSession(http = http, deviceId = deviceId)
                 val repository = DirectMovieBoxRepository(session)
                 try {
                     withTimeout(SOURCE_PROBE_MILLIS) { repository.warmUp() }
