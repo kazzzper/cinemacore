@@ -361,3 +361,13 @@ with an empty result set, so 406 is never a legitimate "no results" signal.
 - 2026-12-11T16:02:58.097Z — updated T-052: VideoQualityPreference (Auto / H.264 first / 1080p / 720p / 480p) persisted in LibrarySettings and AppSettings; Android domain rendition carries codec from MovieBox recovery; both players start on the preferred rendition and settings expose it; JVM + Swift parity tests green
 - 2026-12-11T16:02:58.142Z — done T-052
 - 2026-12-11T16:06:35.791Z — updated T-052: Installed on iPhone (00008101-000530913442001E): Cinemacore 0.0.1-beta.3, build 133, commit e10b3f0; make dev-ios ARGS=--usb succeeded after two provisioning retries (transient 409/reset)
+
+## 2026-12-12 — gateway feature expansion plan (proposal only)
+
+Plan-mode work after T-049. Re-probed every candidate endpoint from `moviebox-internal-api` and
+`moviebox-tui` live with the 32-hex identity and wrote the result up as
+[`docs/PLAN-gateway-feature-expansion.md`](../../docs/PLAN-gateway-feature-expansion.md). No code and
+no contract change: Phase 0 (identity/transport), Phase 1 (related rail), Phase 2 (home tabs),
+Phase 3 (rankings + hot searches), plus two default-off add-ons (playback v2 spike, Live TV).
+Dropped after probing: `related`, `detail-rec`, `operating-module/item-list`, `live/list` (404),
+`search/v2`, `season-info/v2` (no gain), sports (no streams), account lists. Not started.
