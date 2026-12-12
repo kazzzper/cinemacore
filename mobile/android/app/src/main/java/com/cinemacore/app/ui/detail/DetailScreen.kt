@@ -66,6 +66,7 @@ import com.cinemacore.app.domain.DownloadTarget
 import com.cinemacore.app.domain.Episode
 import com.cinemacore.app.domain.PlaybackPolicy
 import com.cinemacore.app.domain.PlaybackRequest
+import com.cinemacore.app.domain.ResumePoint
 import com.cinemacore.app.domain.Season
 import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.Subject
@@ -114,6 +115,20 @@ fun DetailScreen(
     var queueing by remember { mutableStateOf(false) }
     var watchlistBusy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var continuePoint by remember { mutableStateOf<ResumePoint?>(null) }
+    var dismissedContinueSeason by remember { mutableStateOf<Int?>(null) }
+
+    // Opening a season of a series already in progress offers the episode the
+    // viewer stopped on. Only that season is offered: a different season is a
+    // different place to be.
+    LaunchedEffect(model.selectedSeason, app.history, dismissedContinueSeason) {
+        if (!subject.isSeries) return@LaunchedEffect
+        val season = model.selectedSeason
+        if (dismissedContinueSeason == season) return@LaunchedEffect
+        continuePoint = app.history.firstOrNull {
+            it.subjectId == subject.id && it.season == season
+        }?.takeIf { it.durationMs - it.positionMs > 60_000L }
+    }
 
     val queueFailedText = stringResource(R.string.detail_queue_failed)
     val noEpisodesDownloadText = stringResource(R.string.detail_no_episodes_download)
@@ -340,6 +355,47 @@ fun DetailScreen(
             confirmButton = {
                 TextButton(onClick = { notice = null }) {
                     Text(stringResource(R.string.detail_ok))
+                }
+            },
+            containerColor = CinemaColors.Surface,
+        )
+    }
+
+    continuePoint?.let { point ->
+        val remaining = ((point.durationMs - point.positionMs) / 60_000L).toInt()
+        val left = if (remaining > 1) {
+            stringResource(R.string.detail_continue_remaining, remaining)
+        } else {
+            stringResource(R.string.detail_continue_few)
+        }
+        AlertDialog(
+            onDismissRequest = {
+                dismissedContinueSeason = point.season
+                continuePoint = null
+            },
+            title = { Text(stringResource(R.string.detail_continue_title)) },
+            text = {
+                Text(listOfNotNull(point.episodeLabel, left).joinToString(" · "))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        dismissedContinueSeason = point.season
+                        continuePoint = null
+                        onPlay(PlaybackRequest.fromResume(point))
+                    },
+                ) {
+                    Text(stringResource(R.string.detail_continue_resume))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        dismissedContinueSeason = point.season
+                        continuePoint = null
+                    },
+                ) {
+                    Text(stringResource(R.string.detail_continue_not_now))
                 }
             },
             containerColor = CinemaColors.Surface,

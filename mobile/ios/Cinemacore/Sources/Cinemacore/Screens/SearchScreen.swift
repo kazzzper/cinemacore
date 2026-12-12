@@ -43,7 +43,14 @@ struct SearchScreen: View {
                 }
             }
         }
-        .searchable(text: $query, prompt: "Movies, series, genres")
+        // Always drawn under the bar: the old automatic placement collapsed
+        // the field into a pull-to-reveal drawer, so the screen opened with no
+        // visible way to type.
+        .searchable(
+            text: $query,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: Text("Movies, series, genres")
+        )
         // The field's own clear control empties the text; resetting the model
         // here keeps the results and suggestions from outliving the query.
         .onChange(of: query) { _, value in

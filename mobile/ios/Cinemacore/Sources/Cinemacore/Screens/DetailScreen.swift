@@ -22,6 +22,11 @@ struct DetailScreen: View {
     /// alone it keeps loading from a source the app is no longer using — which
     /// is one of the ways a switch looked like "the app needs restarting".
     @State private var builtGeneration: Int
+    /// The saved position to offer when a season opens, and the season whose
+    /// offer was declined, so it does not reappear on the same screen.
+    @State private var continuePoint: ResumePoint?
+    @State private var dismissedContinueSeason: Int?
+    @State private var pendingResume: PlaybackRequest?
     @Environment(\.theme) private var theme
 
     init(subject: Subject, app: AppModel, season: Int? = nil) {
@@ -107,6 +112,7 @@ struct DetailScreen: View {
             // Returning from the player used to refetch the title and blank the
             // page behind a spinner; the loaded page is still valid.
             await model.loadIfNeeded()
+            await offerContinue()
         }
         // A source switch replaces the catalogue underneath this page. Rebuilding
         // the view model against the new repository (and reloading) is what keeps
@@ -144,6 +150,100 @@ struct DetailScreen: View {
         } message: {
             Text(downloadNotice ?? "")
         }
+        .sheet(item: $continuePoint) { point in
+            continueCard(point)
+        }
+        .navigationDestination(isPresented: resumeDestination) {
+            if let request = pendingResume {
+                PlayerScreen(request: request, app: app)
+            }
+        }
+    }
+
+    // MARK: - Continue watching
+
+    private var resumeDestination: Binding<Bool> {
+        Binding(
+            get: { pendingResume != nil },
+            set: { if !$0 { pendingResume = nil } }
+        )
+    }
+
+    private func selectSeason(_ season: Int) {
+        model.selectSeason(season)
+        dismissedContinueSeason = nil
+        Task { await offerContinue() }
+    }
+
+    /// Offers the saved episode for the season on screen.
+    ///
+    /// Only the opened season is offered, and only when it is worth resuming: a
+    /// title finished to the credits would otherwise ask to start it again.
+    private func offerContinue() async {
+        guard model.isSeries else { return }
+        let season = model.selectedSeason
+        guard dismissedContinueSeason != season else { return }
+        guard let point = await app.resumePoint(for: subject.id),
+              point.season == season,
+              point.durationSeconds - point.positionSeconds > 60
+        else { return }
+        continuePoint = point
+    }
+
+    private func continueCard(_ point: ResumePoint) -> some View {
+        VStack(alignment: .leading, spacing: Layout.spacing4) {
+            Capsule()
+                .fill(theme.separator.color)
+                .frame(width: 36, height: 4)
+                .frame(maxWidth: .infinity)
+
+            Text("Continue watching")
+                .font(Typography.metadata.weight(.bold))
+                .tracking(1.1)
+                .foregroundStyle(theme.textSecondary.color)
+                .textCase(.uppercase)
+
+            Text(episodeLine(point))
+                .font(.system(.title2, weight: .heavy))
+                .foregroundStyle(theme.textPrimary.color)
+
+            Text(remainingText(point))
+                .font(Typography.body)
+                .foregroundStyle(theme.textSecondary.color)
+
+            HStack(spacing: Layout.spacing3) {
+                Button {
+                    dismissedContinueSeason = model.selectedSeason
+                    continuePoint = nil
+                    pendingResume = PlaybackRequest(resume: point)
+                } label: {
+                    Label("Resume", systemImage: "play.fill")
+                        .font(Typography.button)
+                        .frame(maxWidth: .infinity, minHeight: Layout.minimumTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.brand.color)
+
+                Button("Not now") {
+                    dismissedContinueSeason = model.selectedSeason
+                    continuePoint = nil
+                }
+                .font(Typography.button)
+                .frame(minHeight: Layout.minimumTarget)
+            }
+        }
+        .padding(Layout.spacing5)
+        .presentationDetents([.height(286)])
+        .presentationBackground(theme.surface.color)
+    }
+
+    private func episodeLine(_ point: ResumePoint) -> String {
+        "Season \(point.season ?? 1) · Episode \(point.episode ?? 1)"
+    }
+
+    private func remainingText(_ point: ResumePoint) -> String {
+        let remaining = Int(((point.durationSeconds - point.positionSeconds) / 60).rounded(.up))
+        return remaining > 1 ? "\(remaining) min left" : "A few minutes left"
     }
 
     // MARK: - Downloads
@@ -351,7 +451,7 @@ struct DetailScreen: View {
                 if model.seasons.count > 1 {
                     Menu {
                         ForEach(model.seasons) { season in
-                            Button(season.title) { model.selectSeason(season.number) }
+                            Button(season.title) { selectSeason(season.number) }
                         }
                     } label: {
                         Label("Season \(model.selectedSeason)", systemImage: "chevron.up.chevron.down")

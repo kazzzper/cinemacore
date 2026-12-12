@@ -57,23 +57,22 @@ public struct RGB: Sendable, Hashable {
     }
 }
 
-/// The raw "Cinematic Obsidian" palette.
+/// The raw brand palette.
 ///
-/// One brand definition for both surfaces: a warm near-black canvas, neutral
-/// slate surfaces, bone text, cinematic red reserved for primary action and
-/// progress, and a marquee gold for ratings and highlights. Red is a signal,
-/// never a wash; the canvas gets one faint atmospheric gradient (see
-/// `CinemaAtmosphere`), not decoration per screen. These are the only literal
-/// colours in the codebase.
+/// The streaming reference set: a pure black canvas, neutral greys for every
+/// surface, white type, and one saturated red that is the only action colour.
+/// Green is the single secondary signal (match, new episodes); everything else
+/// is grey. Red is never a wash, and the canvas is flat — no gradients. These
+/// are the only literal colours in the codebase.
 public enum CinematicObsidian {
-    public static let obsidianDark = RGB(hex: 0x0A0B0F)
-    public static let obsidianCard = RGB(hex: 0x14171F)
+    public static let obsidianDark = RGB(hex: 0x000000)
+    public static let obsidianCard = RGB(hex: 0x141414)
     public static let cinematicRed = RGB(hex: 0xE50914)
     public static let crimsonRed = RGB(hex: 0xB20710)
-    public static let accentAmber = RGB(hex: 0xE7B46A)
-    public static let textPrimary = RGB(hex: 0xF5F2EC)
-    public static let textSecondary = RGB(hex: 0xA6AAB6)
-    public static let surfaceVariant = RGB(hex: 0x1E232D)
+    public static let accentGreen = RGB(hex: 0x46D369)
+    public static let textPrimary = RGB(hex: 0xFFFFFF)
+    public static let textSecondary = RGB(hex: 0xB3B3B3)
+    public static let surfaceVariant = RGB(hex: 0x1F1F1F)
     public static let pureWhite = RGB(hex: 0xFFFFFF)
 }
 
@@ -119,16 +118,17 @@ public struct Theme: Sendable {
 
     /// The one theme the app ships.
     ///
-    /// Genga-World's "light" scheme is byte-identical to its dark scheme (both
-    /// set `background = ObsidianDark`), so the brand is dark-only. We lock the
-    /// interface to dark rather than inventing a light theme nobody designed.
+    /// The source design's "light" scheme is byte-identical to its dark scheme
+    /// (both set `background = ObsidianDark`), so the brand is dark-only. We
+    /// lock the interface to dark rather than inventing a light theme nobody
+    /// designed.
     public static let cinematic = Theme(
         background: CinematicObsidian.obsidianDark,
         surface: CinematicObsidian.obsidianCard,
         surfaceElevated: CinematicObsidian.surfaceVariant,
         brand: CinematicObsidian.cinematicRed,
         brandPressed: CinematicObsidian.crimsonRed,
-        accent: CinematicObsidian.accentAmber,
+        accent: CinematicObsidian.accentGreen,
         textPrimary: CinematicObsidian.textPrimary,
         textSecondary: CinematicObsidian.textSecondary,
         separator: CinematicObsidian.pureWhite.blended(over: CinematicObsidian.obsidianCard, amount: 0.10),

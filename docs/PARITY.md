@@ -13,7 +13,9 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 | Home rails + featured | ✅ | ✅ | |
 | Home hero (editorial art, FEATURED, Play / Save / Details) | ✅ | ✅ | One hero composition on both: 300 pt art, double scrim, serif title, red Play, outlined save and info actions |
 | Search remembers recent queries | ✅ | ✅ | Device-local only (UserDefaults / SharedPreferences), newest first, de-duplicated, eight entries, clearable |
-| Cinematic Obsidian design system | ✅ | ✅ | Warm near-black canvas, slate surfaces, bone text, red reserved for CTA/progress, gold accent, serif display + sans UI; one shared atmosphere behind every screen — `docs/DESIGN.md` |
+| Visual system (Netflix-style) | ✅ | ✅ | Pure black canvas, `#141414` surfaces, red reserved for CTA/progress, green for ratings/resume, white/`#B3B3B3` text, one bold sans family, flat background; `docs/DESIGN.md` |
+| Season entry offers the saved episode | ✅ | ✅ | Opening a season of a series in progress shows a Continue card (`S1E4 · N min left`) that resumes the stored position; only that season is offered, and a finished title is not |
+| Settings: clear watch history / recent searches | ✅ | ✅ | Both wipe device-local state and refresh the Home rail |
 | Home: Continue Watching rail | ✅ | ✅ | App-owned: built from the device's resume points, newest first, one row per title, and resumable only. A provider session cannot remove it. Listed as a flag in Manage categories, so it can be hidden and re-enabled |
 | Home rail order + hidden rails | ✅ | ✅ | The saved Manage categories order now applies on Home on both platforms (it used to be stored but ignored) |
 | Home pull-to-refresh | ✅ | ✅ | iOS `.refreshable`; Android `PullToRefreshBox` — the reload icon is gone |

@@ -68,6 +68,7 @@ import com.cinemacore.app.domain.VideoQualityPreference
 import com.cinemacore.app.ui.CinemacoreViewModel
 import com.cinemacore.app.ui.components.CinemacoreMark
 import com.cinemacore.app.ui.components.SectionTitle
+import com.cinemacore.app.ui.search.SearchHistory
 import com.cinemacore.app.ui.theme.CinemaColors
 import com.cinemacore.app.ui.theme.CinemaShape
 import com.cinemacore.app.ui.theme.CinemaSpacing
@@ -495,6 +496,18 @@ fun SettingsScreen(
                         onClick = onOpenManage,
                     )
                 }
+                CardDivider()
+                SettingsActionRow(
+                    title = stringResource(R.string.settings_clear_history),
+                    detail = stringResource(R.string.settings_clear_history_detail),
+                    onClick = { launchAction { app.clearHistory() } },
+                )
+                CardDivider()
+                SettingsActionRow(
+                    title = stringResource(R.string.settings_clear_searches),
+                    detail = stringResource(R.string.settings_clear_searches_detail),
+                    onClick = { SearchHistory.clear(context) },
+                )
             }
         }
 
@@ -677,6 +690,31 @@ private fun SourceStatus(note: String, live: Boolean, demoSelected: Boolean, bus
                 modifier = Modifier.size(16.dp),
                 color = CinemaColors.Brand,
                 strokeWidth = 2.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsActionRow(title: String, detail: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = CinemaSpacing.x4, vertical = CinemaSpacing.x3),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = CinemaColors.TextPrimary,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = CinemaColors.TextSecondary,
             )
         }
     }

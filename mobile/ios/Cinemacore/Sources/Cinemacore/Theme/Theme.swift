@@ -33,14 +33,14 @@ extension EnvironmentValues {
 /// Semantic text styles. Built on Dynamic Type styles rather than fixed point
 /// sizes, so the whole interface scales with the user's text size.
 ///
-/// Display and section titles are set in the system serif face: an editorial,
-/// film-programme voice that separates Cinemacore from the all-sans streaming
-/// defaults. Running text, controls and metadata stay sans, where serif hurts
-/// scanning.
+/// One sans family carries the interface, with weight — not a second face —
+/// doing the hierarchy: heavy for titles, semibold for rows and buttons,
+/// regular for body and metadata. This is the streaming reference's model, and
+/// it scans better than a display face at rail density.
 enum Typography {
-    static let screenTitle = Font.system(.largeTitle, design: .serif, weight: .bold)
-    static let sectionTitle = Font.system(.title3, design: .serif, weight: .semibold)
-    static let rowTitle = Font.headline
+    static let screenTitle = Font.system(.largeTitle, weight: .heavy)
+    static let sectionTitle = Font.system(.title3, weight: .bold)
+    static let rowTitle = Font.system(.headline, weight: .semibold)
     static let cardTitle = Font.subheadline.weight(.semibold)
     static let body = Font.body
     static let metadata = Font.caption
@@ -50,32 +50,15 @@ enum Typography {
 
 /// The canvas every screen sits on.
 ///
-/// One near-black base with a faint projector wash at the top and a cooler
-/// fall-off at the bottom. It is deliberately almost invisible: it stops the
-/// app reading as a flat rectangle without competing with poster art. No screen
-/// paints its own second gradient.
+/// Flat and black. Poster art and the hero carry the colour; a wash behind them
+/// only muddied the greys and made every screen look the same. No screen paints
+/// its own background.
 struct CinemaAtmosphere: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ZStack {
-            theme.background.color
-
-            RadialGradient(
-                colors: [theme.accent.color(opacity: 0.10), .clear],
-                center: UnitPoint(x: 0.5, y: -0.18),
-                startRadius: 0,
-                endRadius: 560
-            )
-
-            RadialGradient(
-                colors: [theme.brand.color(opacity: 0.055), .clear],
-                center: UnitPoint(x: 0.06, y: 0.92),
-                startRadius: 0,
-                endRadius: 460
-            )
-        }
-        .ignoresSafeArea()
+        theme.background.color
+            .ignoresSafeArea()
     }
 }
 
@@ -171,8 +154,8 @@ struct Wordmark: View {
 
     var body: some View {
         Text("CINEMACORE")
-            .font(.system(size: pointSize, weight: .bold, design: .serif))
-            .kerning(pointSize * 0.14)
+            .font(.system(size: pointSize, weight: .black))
+            .kerning(pointSize * 0.08)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .foregroundStyle(theme.textPrimary.color)

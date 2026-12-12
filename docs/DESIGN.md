@@ -1,4 +1,4 @@
-# Design system — Cinematic Obsidian
+# Design system — black canvas, red action
 
 The visual contract for both apps. Tokens live once in
 [`DesignTokens.swift`](../mobile/ios/CinemacoreCore/Sources/CinemacoreCore/DesignTokens.swift) and
@@ -9,40 +9,38 @@ consume them and do not invent colours.
 
 | Role | Hex | Use |
 |---|---|---|
-| Canvas | `#0A0B0F` | App background, behind every screen |
-| Surface | `#14171F` | Bars, sheets, cards |
-| Elevated | `#1E232D` | Selected rows, inputs, pressed chips |
+| Canvas | `#000000` | App background, behind every screen |
+| Surface | `#141414` | Bars, sheets, cards |
+| Elevated | `#1F1F1F` | Selected rows, inputs, pressed chips |
 | Brand | `#E50914` | Primary CTA and progress only |
 | Brand pressed | `#B20710` | Pressed CTA |
-| Accent (marquee gold) | `#E7B46A` | Eyebrows, ratings, "live" state, small emphasis |
-| Text primary | `#F5F2EC` | Titles and body on dark |
-| Text secondary | `#A6AAB6` | Metadata, captions |
-| Separator | `#2A2D36` | Outlines, dividers |
-| Poster placeholder | `#1F222A` | Missing art |
+| Accent (match green) | `#46D369` | Ratings, resume and "new" state, small emphasis |
+| Text primary | `#FFFFFF` | Titles and body on dark |
+| Text secondary | `#B3B3B3` | Metadata, captions |
+| Separator | `#333333` | Outlines, dividers |
+| Poster placeholder | `#232323` | Missing art |
 
-Brand red is a *signal*, not a surface: it marks Play and watch progress. It measures roughly 4:1
-against the canvas, so it never carries small text. Gold is ≥4.5:1 on the canvas and is the only
-accent used for small type.
+Red is a *signal*, not a surface: it marks Play, the primary action and watch progress. Green is the
+only secondary signal and clears 4.5:1 on both the canvas and the surface, so it may carry small
+type. Everything else is grey.
 
 ## Typography
 
-Display and section titles are **serif** (`New York`/system serif, bold); running text, controls,
-metadata and buttons are **sans**. This single contrast does the editorial work that a second accent
-colour would otherwise have to do.
+One sans family carries the interface. Weight, not a second face, does the hierarchy.
 
-- Screen title: `.largeTitle` serif bold
-- Section title: `.title3` serif semibold
+- Screen title: `.largeTitle` heavy
+- Section title: `.title3` bold
 - Hero title: same screen title; multi-line, leading aligned
-- Eyebrow: caption2 semibold, +1.4 tracking, gold, uppercase
+- Eyebrow: caption2 bold, +1.1 tracking, secondary, uppercase
 - Metadata: caption, secondary
-- Buttons: subheadline semibold
+- Buttons: body semibold
 
 ## Canvas and depth
 
-One `CinemaAtmosphere` (iOS) / `CinemaBackground` (Android) sits behind the whole app: a near-black
-base, a faint warm wash at the top and a cooler fall-off at the bottom. Screens never paint a second
-background or their own gradient. Depth comes from three things only: the atmosphere, a scrim under
-text over artwork, and surface elevation for bars/sheets (no shadows on flat content).
+One `CinemaAtmosphere` (iOS) / `CinemaBackground` (Android) sits behind the whole app: flat black,
+no gradient. Poster art carries the colour; a wash behind it only muddied the greys. Screens never
+paint a second background. Depth comes from panels (`Surface`/`Elevated`), a scrim under text over
+artwork, and nothing else.
 
 The bottom tab bar stays opaque `Surface`; content scrolls under it without a second backdrop.
 
@@ -71,10 +69,11 @@ logo animation, no breathing glows. Reduce Motion is respected by the system ani
 
 ## References and rationale
 
-- Netflix's canvas (`#000000` base, `#141414` surfaces) and its rule that red appears only on the CTA
-  and progress rail — we warm the base to `#0A0B0F` so poster art separates from the page.
-- Hulu's dark ramp and muted blue-grey text (`#0f1014`, `#e5e7eb`/`#8f98b2`): a single cinematic hue
-  plus a strict text ramp reads calmer than many accents.
+- Netflix's system, captured from production: `#000000` page, `#141414` browse canvas, `#1F1F1F` /
+  `#232323` surfaces, `#E50914` primary, `#B20710` pressed, `#FFFFFF` / `#B3B3B3` text, and one sans
+  family (Netflix Sans, a Helvetica-lineage grotesque) at weights 400–900. Red appears on the CTA,
+  the logo and progress — never as a fill; green `#46D369` marks match and new episodes.
+  <https://www.shadcn.io/design/netflix>, <https://brands.nickharty.com/netflix>
 - Apple HIG, [Dark Mode](https://developer.apple.com/design/human-interface-guidelines/dark-mode) and
   [Typography](https://developer.apple.com/design/human-interface-guidelines/typography): avoid pure
   black for large surfaces, use dynamic text styles, keep body contrast ≥ 4.5:1.

@@ -23,6 +23,11 @@
     <string name="detail_download_title">Download %1$s</string>
     <string name="detail_download_whole_season">Download whole season %1$d</string>
     <string name="detail_download_notice_title">Download</string>
+    <string name="detail_continue_title">Continue watching</string>
+    <string name="detail_continue_resume">Resume</string>
+    <string name="detail_continue_not_now">Not now</string>
+    <string name="detail_continue_remaining">%1$d min left</string>
+    <string name="detail_continue_few">A few minutes left</string>
     <string name="detail_download_quality_title">Download quality</string>
     <string name="detail_download_quality_hint">Choose the quality to keep offline.</string>
     <string name="detail_download_quality_empty">No downloadable stream is available for this title.</string>

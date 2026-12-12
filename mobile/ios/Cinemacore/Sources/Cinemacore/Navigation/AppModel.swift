@@ -304,6 +304,15 @@ final class AppModel {
         await library.resumePoint(for: id)
     }
 
+    /// Wipes every resume point.
+    ///
+    /// Home's rail, History and the season card all read this one document, so
+    /// they are refreshed together rather than each going stale on its own.
+    func clearWatchHistory() async {
+        await library.clearHistory()
+        await reloadHistory()
+    }
+
     // MARK: - Settings
 
     func isEnabled(_ feature: Feature) -> Bool {

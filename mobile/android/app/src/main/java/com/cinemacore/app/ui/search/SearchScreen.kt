@@ -285,7 +285,7 @@ private fun SearchIdle(
 }
 
 /** Recent searches are device-local: the catalogue never needs to see them. */
-private object SearchHistory {
+internal object SearchHistory {
     private const val PREFS = "cinemacore.search"
     private const val KEY = "recent"
     private const val LIMIT = 8
@@ -306,6 +306,7 @@ private object SearchHistory {
         return list
     }
 
+    /** Drops the stored queries; Settings is the only other caller. */
     fun clear(context: Context) {
         prefs(context).edit().remove(KEY).apply()
     }

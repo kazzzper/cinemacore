@@ -60,6 +60,10 @@
     <string name="settings_library_history_detail">Resume points and recently watched titles.</string>
     <string name="settings_library_manage">Manage Categories</string>
     <string name="settings_library_manage_detail">Choose which Home rails appear and in what order.</string>
+    <string name="settings_clear_history">Clear watch history</string>
+    <string name="settings_clear_history_detail">Remove every Continue watching position on this device.</string>
+    <string name="settings_clear_searches">Clear recent searches</string>
+    <string name="settings_clear_searches_detail">Forget the last eight searches from Search.</string>
 
     <string name="settings_section_about">About</string>
     <string name="settings_about_docs">Docs</string>

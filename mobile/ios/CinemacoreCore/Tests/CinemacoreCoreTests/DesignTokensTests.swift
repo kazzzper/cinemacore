@@ -6,7 +6,7 @@ import Foundation
 struct RGBTests {
     @Test("hex round-trips exactly")
     func hexRoundTrip() {
-        for hex: UInt32 in [0x000000, 0xFFFFFF, 0x0A0B0F, 0x14171F, 0xE50914, 0xA6AAB6, 0xE7B46A] {
+        for hex: UInt32 in [0x000000, 0xFFFFFF, 0x141414, 0x1F1F1F, 0xE50914, 0xB3B3B3, 0x46D369] {
             #expect(RGB(hex: hex).hex == String(format: "%06X", hex))
         }
     }
@@ -45,23 +45,24 @@ struct RGBTests {
     }
 }
 
-@Suite("Cinematic Obsidian palette")
+@Suite("Brand palette")
 struct PaletteTests {
     @Test("palette values are the approved brand set")
     func paletteIsApproved() {
-        #expect(CinematicObsidian.obsidianDark.hex == "0A0B0F")
-        #expect(CinematicObsidian.obsidianCard.hex == "14171F")
+        #expect(CinematicObsidian.obsidianDark.hex == "000000")
+        #expect(CinematicObsidian.obsidianCard.hex == "141414")
         #expect(CinematicObsidian.cinematicRed.hex == "E50914")
         #expect(CinematicObsidian.crimsonRed.hex == "B20710")
-        #expect(CinematicObsidian.accentAmber.hex == "E7B46A")
-        #expect(CinematicObsidian.textPrimary.hex == "F5F2EC")
-        #expect(CinematicObsidian.textSecondary.hex == "A6AAB6")
-        #expect(CinematicObsidian.surfaceVariant.hex == "1E232D")
+        #expect(CinematicObsidian.accentGreen.hex == "46D369")
+        #expect(CinematicObsidian.textPrimary.hex == "FFFFFF")
+        #expect(CinematicObsidian.textSecondary.hex == "B3B3B3")
+        #expect(CinematicObsidian.surfaceVariant.hex == "1F1F1F")
     }
 
-    @Test("the gold accent is legible on the canvas")
+    @Test("the green accent is legible on the canvas")
     func accentContrasts() {
-        #expect(CinematicObsidian.accentAmber.contrastRatio(against: CinematicObsidian.obsidianDark) >= 4.5)
+        #expect(CinematicObsidian.accentGreen.contrastRatio(against: CinematicObsidian.obsidianDark) >= 4.5)
+        #expect(CinematicObsidian.accentGreen.contrastRatio(against: CinematicObsidian.obsidianCard) >= 4.5)
     }
 }
 
@@ -74,7 +75,7 @@ struct ThemeTests {
         #expect(theme.background == CinematicObsidian.obsidianDark)
         #expect(theme.brand == CinematicObsidian.cinematicRed)
         #expect(theme.brandPressed == CinematicObsidian.crimsonRed)
-        #expect(theme.accent == CinematicObsidian.accentAmber)
+        #expect(theme.accent == CinematicObsidian.accentGreen)
     }
 
     @Test("body text clears the WCAG AA 4.5:1 gate on every surface")

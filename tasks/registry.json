@@ -661,6 +661,17 @@
       "acceptance": "One palette and serif display scale on both apps; every screen uses the shared atmosphere; Home hero has FEATURED + Play/Save/Details and a combined continue line; Search remembers recent queries locally; Detail/Settings read editorially; swift test, xtool build, Android tests + assembleDebug + lint green; docs/DESIGN.md records sources",
       "updatedAt": "2026-12-11T15:28:20.603Z",
       "links": []
+    },
+    {
+      "id": "T-054",
+      "title": "Netflix-style visual system, season resume card, settings actions",
+      "status": "todo",
+      "module": "mobile",
+      "owner": null,
+      "deps": [],
+      "acceptance": "Both apps render the Netflix palette (pure black canvas, #141414 surfaces, red CTA, white/#B3B3B3 type) with bold sans typography and no gradient wash; the iOS search field is visible without pulling; opening a season of a started series offers a Continue card that resumes the exact episode; Settings exposes clear-history and clear-caption-cache actions; both targets build and the Swift/JVM suites stay green",
+      "updatedAt": "2026-12-12T09:20:41.499Z",
+      "links": []
     }
   ]
 }

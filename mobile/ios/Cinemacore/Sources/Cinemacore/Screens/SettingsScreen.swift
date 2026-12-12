@@ -109,7 +109,7 @@ struct SettingsScreen: View {
                     }
                 }
 
-                Section("Library") {
+                Section {
                     if app.isEnabled(.history) {
                         NavigationLink(value: Route.history) {
                             Label("History", systemImage: "clock.arrow.circlepath")
@@ -120,6 +120,24 @@ struct SettingsScreen: View {
                             Label("Manage Categories", systemImage: "square.grid.2x2")
                         }
                     }
+
+                    Button {
+                        Task { await app.clearWatchHistory() }
+                    } label: {
+                        Label("Clear watch history", systemImage: "clock.badge.xmark")
+                    }
+
+                    // Search remembers its last few terms per device; clearing
+                    // them here is the only place that state is reachable.
+                    Button {
+                        UserDefaults.standard.set("", forKey: "search.recent")
+                    } label: {
+                        Label("Clear recent searches", systemImage: "magnifyingglass")
+                    }
+                } header: {
+                    Text("Library")
+                } footer: {
+                    Text("Clearing history removes every Continue watching position on this device.")
                 }
 
                 Section {
