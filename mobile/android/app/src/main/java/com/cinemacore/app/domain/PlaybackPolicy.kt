@@ -20,6 +20,27 @@ object PlaybackPolicy {
     ): StreamRendition? = orderedDirect(streams, preference).firstOrNull()
 
     /**
+     * Order for the *first* attempt. Auto keeps the provider order except that a
+     * rung above 1080 moves behind everything at or below it: opening a 2160p
+     * copy is what costs a blank screen and then a visible downgrade. Rank 0 is
+     * an unlabelled or adaptive entry, which is not a heavy rung, so it stays.
+     */
+    fun opening(
+        streams: List<StreamRendition>,
+        preference: VideoQualityPreference = VideoQualityPreference.AUTO,
+    ): List<StreamRendition> {
+        val ordered = orderedDirect(streams, preference)
+        if (preference != VideoQualityPreference.AUTO) return ordered
+        val (trusted, heavy) = ordered.partition { qualityScore(it.quality) <= 1080 }
+        return trusted + heavy
+    }
+
+    fun openingRendition(
+        streams: List<StreamRendition>,
+        preference: VideoQualityPreference = VideoQualityPreference.AUTO,
+    ): StreamRendition? = opening(streams, preference).firstOrNull()
+
+    /**
      * Explicit preferences override the Auto-first rule on purpose: the provider's
      * adaptive manifest can be HEVC-only while a plain H.264 file sits on the same
      * ladder, and a viewer who named a rung has said which copy they want.

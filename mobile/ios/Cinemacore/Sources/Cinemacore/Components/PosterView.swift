@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import CinemacoreCore
 
 /// Poster / still artwork with a branded placeholder.
@@ -10,35 +11,38 @@ struct RemoteImage: View {
     var contentMode: ContentMode = .fill
 
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var decoded: UIImage?
+    @State private var failed = false
 
     var body: some View {
-        AsyncImage(
-            url: url,
-            transaction: Transaction(animation: reduceMotion ? nil : .easeIn(duration: 0.18))
-        ) { phase in
-            switch phase {
-            case .success(let image):
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
-                    .transition(.opacity)
-            case .failure:
-                placeholder(systemImage: "film")
-            case .empty:
-                ShimmerView()
-            @unknown default:
-                placeholder(systemImage: "film")
-            }
-        }
-    }
-
-    private func placeholder(systemImage: String) -> some View {
         ZStack {
             BrandGradient.posterPlaceholder(for: theme)
-            Image(systemName: systemImage)
-                .font(.title2)
-                .foregroundStyle(theme.textSecondary.color.opacity(0.6))
+
+            if let decoded {
+                Image(uiImage: decoded)
+                    .resizable()
+                    .aspectRatio(contentMode: contentMode)
+            } else if failed {
+                Image(systemName: "film")
+                    .font(.title2)
+                    .foregroundStyle(theme.textSecondary.color.opacity(0.6))
+            } else {
+                ShimmerView()
+            }
+        }
+        // A cached poster is drawn in the first frame, so scrolling a rail back
+        // no longer restarts the shimmer it started with.
+        .task(id: url) {
+            decoded = url.flatMap { ArtworkStore.shared.cached($0) }
+            failed = false
+            guard let url else {
+                failed = decoded == nil
+                return
+            }
+            if decoded == nil {
+                decoded = await ArtworkStore.shared.load(url)
+            }
+            failed = decoded == nil
         }
     }
 }

@@ -43,6 +43,11 @@ struct RailView: View {
             .scrollIndicators(.hidden)
             .scrollClipDisabled()
         }
+        // Rows arrive all at once; warming the first screenful is what turns a
+        // rail from a wall of shimmers into images as it scrolls in.
+        .task(id: section.title) {
+            ArtworkStore.shared.prefetch(section.items.compactMap(\.posterURL))
+        }
     }
 }
 

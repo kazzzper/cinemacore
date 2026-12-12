@@ -371,3 +371,10 @@ no contract change: Phase 0 (identity/transport), Phase 1 (related rail), Phase 
 Phase 3 (rankings + hot searches), plus two default-off add-ons (playback v2 spike, Live TV).
 Dropped after probing: `related`, `detail-rec`, `operating-module/item-list`, `live/list` (404),
 `search/v2`, `season-info/v2` (no gain), sports (no streams), account lists. Not started.
+
+**Subtitle sync:** vetted both caption pipelines (iOS renders its own cues from a parsed VTT at
+4 Hz; Android hands the track to Media3, which has no time-offset hook) and wrote the proposal to
+[`docs/PLAN-subtitle-timing.md`](../../docs/PLAN-subtitle-timing.md) — P0 unify the Android
+renderer, P1 delay, P2 drift calibration, P3 language lock + "more in this language". Found that
+`preferredLanguage` is read by the community lookup on both platforms but has no settings UI.
+Proposal only; not started.

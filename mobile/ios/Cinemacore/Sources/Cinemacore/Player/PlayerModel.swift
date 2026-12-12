@@ -169,6 +169,10 @@ final class PlayerModel {
     /// different subject upstream, not an audio track in the original file.
     private(set) var selectedDub: Dub?
     private(set) var selectedSubtitle: SubtitleTrack?
+    /// The viewer's correction for the selected caption file.
+    private(set) var subtitleTiming: SubtitleTiming = .identity
+    /// A drift correction the two recorded nudges imply, offered but not taken.
+    private(set) var subtitleSyncSuggestion: SubtitleTiming?
     private(set) var selectedRendition: StreamRendition?
     private(set) var speed = 1.0
 
@@ -204,6 +208,9 @@ final class PlayerModel {
     /// Set once the user picks a caption track, so late-arriving provider
     /// metadata cannot overwrite that choice.
     private var subtitleChosen = false
+    /// Where the viewer nudged, and how far the caption sat from the picture
+    /// there. Two points are what separate a constant offset from drift.
+    private var subtitleSyncSamples: [(position: Double, delay: Double)] = []
     /// What the community caption lookup has to offer, for the picker's own
     /// section and its retry action.
     private(set) var subtitleAvailability: SubtitleAvailability = .idle
@@ -716,16 +723,7 @@ final class PlayerModel {
         subtitleAvailability = .loading
         let subject = await captionLookupSubject()
         guard !stopped, !Task.isCancelled, case .loaded = state else { return }
-        let lookup = FreeSubtitleRequest(
-            title: subject.title,
-            year: subject.year,
-            // The row's own kind is authoritative; an episode number is the
-            // fallback for a source that never fills `kind` in.
-            isSeries: subject.isSeries || request.episode != nil,
-            season: request.season,
-            episode: request.episode?.number,
-            language: app.settings.preferredLanguage
-        )
+        let lookup = communityRequest(for: subject)
         let tracks = await freeSubtitles.tracks(for: lookup)
         // The item, the episode and the viewer's own choice can all have moved
         // on while the search was in flight.
@@ -758,9 +756,23 @@ final class PlayerModel {
             in: merged,
             isOriginalAudio: selectedDub?.isOriginal != false,
             chosen: nil,
-            prefersCommunity: request.episode != nil
+            prefersCommunity: request.episode != nil,
+            language: preferredSubtitleLanguage,
+            locked: app.settings.lockSubtitleLanguage
         )
         loadSubtitles()
+    }
+
+    /// The viewer's caption language, when one is set and not blank.
+    private var preferredSubtitleLanguage: String? {
+        let language = app.settings.preferredLanguage?.trimmingCharacters(in: .whitespaces)
+        return (language?.isEmpty == false) ? language : nil
+    }
+
+    /// The display name of the preferred caption language, for the picker.
+    var subtitleLanguageName: String? {
+        guard let language = preferredSubtitleLanguage else { return nil }
+        return SubtitleLanguages.named(language)?.name ?? language
     }
 
     /// The full record behind this playback when the request was rebuilt from
@@ -787,6 +799,50 @@ final class PlayerModel {
         await hydrateFreeSubtitles()
     }
 
+    /// Asks the addon for more than the picker's default handful.
+    ///
+    /// The addon answers with every release it matched in one response and the
+    /// picker only shows the first ten, so "keep getting more" is a wider read
+    /// of the same listing — filtered to the locked language when one is set,
+    /// because a viewer who asked for Hindi is not helped by more English.
+    func loadMoreCommunitySubtitles() async {
+        guard !stopped, !Task.isCancelled, case .loaded(let current) = state else { return }
+        let existing = current.subtitles.count { $0.provider == .community }
+        let subject = await captionLookupSubject()
+        guard !stopped, !Task.isCancelled, case .loaded(let latest) = state else { return }
+        let tracks = await freeSubtitles.tracks(
+            for: communityRequest(for: subject),
+            limit: max(existing + 15, 20)
+        )
+        guard !stopped, !Task.isCancelled else { return }
+        let wanted = SubtitleTracks.merging(latest.subtitles, with: tracks)
+            .filter { $0.provider == .community }
+        let additions: [SubtitleTrack]
+        if let language = preferredSubtitleLanguage {
+            additions = wanted.filter { SubtitleLanguages.matches($0.language, language) }
+        } else {
+            additions = wanted
+        }
+        let merged = SubtitleTracks.merging(latest.subtitles, with: additions)
+        guard merged.count > latest.subtitles.count else { return }
+        state = .loaded(PlayInfo(streams: latest.streams, subtitles: merged))
+        subtitleAvailability = .available(count: merged.count { $0.provider == .community })
+    }
+
+    /// The request that identifies this episode to the community addon.
+    private func communityRequest(for subject: Subject) -> FreeSubtitleRequest {
+        FreeSubtitleRequest(
+            title: subject.title,
+            year: subject.year,
+            // The row's own kind is authoritative; an episode number is the
+            // fallback for a source that never fills `kind` in.
+            isSeries: subject.isSeries || request.episode != nil,
+            season: request.season,
+            episode: request.episode?.number,
+            language: preferredSubtitleLanguage
+        )
+    }
+
     /// Plays a finished download, then asks the provider only for what a file
     /// cannot carry: the caption tracks and the episode tree.
     private func playDownload(_ download: DownloadItem, restartAt: Double?) async {
@@ -802,7 +858,9 @@ final class PlayerModel {
         selectedSubtitle = SubtitleTracks.defaultTrack(
             in: saved,
             isOriginalAudio: selectedDub?.isOriginal != false,
-            chosen: nil
+            chosen: nil,
+            language: preferredSubtitleLanguage,
+            locked: app.settings.lockSubtitleLanguage
         )
 
         // Started before the metadata round trip, so a downloaded episode begins
@@ -882,7 +940,9 @@ final class PlayerModel {
         if let preferred = SubtitleTracks.defaultTrack(
             in: info.subtitles,
             isOriginalAudio: true,
-            chosen: nil
+            chosen: nil,
+            language: preferredSubtitleLanguage,
+            locked: app.settings.lockSubtitleLanguage
         ) {
             selectedSubtitle = preferred
             loadSubtitles()
@@ -971,7 +1031,7 @@ final class PlayerModel {
     /// fresh payload starts on the preferred rendition and the first caption
     /// track — off entirely for a dub, whose own audio is that language.
     private func resetSelections(for info: PlayInfo) {
-        let candidates = PlaybackSourcePolicy.candidates(
+        let candidates = PlaybackSourcePolicy.opening(
             info.streams,
             quality: app.settings.videoQuality
         )
@@ -988,7 +1048,9 @@ final class PlayerModel {
         selectedSubtitle = SubtitleTracks.defaultTrack(
             in: info.subtitles,
             isOriginalAudio: selectedDub?.isOriginal != false,
-            chosen: nil
+            chosen: nil,
+            language: preferredSubtitleLanguage,
+            locked: app.settings.lockSubtitleLanguage
         )
     }
 
@@ -2251,6 +2313,7 @@ final class PlayerModel {
         subtitleTask?.cancel()
         document = nil
         activeCue = nil
+        reloadSubtitleTiming()
         guard let track = selectedSubtitle, let url = URL(string: track.url) else { return }
 
         let headers = MediaRequest.headers(cookie: selectedRendition?.cookie)
@@ -2292,8 +2355,117 @@ final class PlayerModel {
     }
 
     private func refreshCue() {
-        let cue = document?.activeCue(at: position)
+        // The correction is applied here, not to the file: the same archived
+        // caption can be watched with two different delays, and an offset that
+        // reached the cue search is the only place every source passes through.
+        let cue = document?.activeCue(at: subtitleTiming.subtitleTime(for: position))
         if cue != activeCue { activeCue = cue }
+    }
+
+    // MARK: - Subtitle sync
+
+    /// The control's label, e.g. `+0.4 s`.
+    var subtitleDelayText: String {
+        let offset = subtitleTiming.offset
+        if abs(offset) < 0.05 { return "On time" }
+        return String(format: "%+.1f s", offset)
+    }
+
+    /// A percentage for the drift correction, e.g. `−3.8%`.
+    var subtitleDriftText: String? {
+        guard let suggestion = subtitleSyncSuggestion else { return nil }
+        let percent = (suggestion.rate - 1) * 100
+        return String(format: "%+.1f%%", percent)
+    }
+
+    var hasSubtitleCorrection: Bool { !subtitleTiming.isIdentity }
+
+    /// Nudges the caption and remembers where it was needed.
+    func adjustSubtitleDelay(by delta: Double) {
+        guard selectedSubtitle != nil else { return }
+        subtitleTiming = SubtitleTiming(
+            offset: subtitleTiming.offset + delta,
+            rate: subtitleTiming.rate
+        ).clamped()
+        refreshCue()
+        recordSubtitleSyncSample()
+        persistSubtitleTiming()
+    }
+
+    func resetSubtitleTiming() {
+        guard selectedSubtitle != nil else { return }
+        subtitleTiming = .identity
+        subtitleSyncSuggestion = nil
+        subtitleSyncSamples.removeAll()
+        refreshCue()
+        persistSubtitleTiming()
+    }
+
+    func applySubtitleSyncSuggestion() {
+        guard let suggestion = subtitleSyncSuggestion else { return }
+        subtitleTiming = suggestion
+        subtitleSyncSuggestion = nil
+        subtitleSyncSamples.removeAll()
+        refreshCue()
+        persistSubtitleTiming()
+        subtitleChosen = true
+    }
+
+    /// Reads the saved correction for the track that is about to play.
+    private func reloadSubtitleTiming() {
+        subtitleSyncSuggestion = nil
+        subtitleSyncSamples.removeAll()
+        guard let track = selectedSubtitle else {
+            subtitleTiming = .identity
+            return
+        }
+        let key = SubtitleTiming.key(
+            subjectID: request.subject.id,
+            language: track.language,
+            provider: track.provider
+        )
+        subtitleTiming = app.settings.subtitleTiming[key] ?? .identity
+    }
+
+    private func recordSubtitleSyncSample() {
+        let sample = (position: position, delay: subtitleTiming.delay(at: position))
+        if let index = subtitleSyncSamples.lastIndex(where: { abs($0.position - sample.position) < 1 }) {
+            subtitleSyncSamples[index] = sample
+        } else {
+            subtitleSyncSamples.append(sample)
+        }
+        if subtitleSyncSamples.count > 8 { subtitleSyncSamples.removeFirst() }
+        subtitleSyncSuggestion = Self.calibration(from: subtitleSyncSamples)
+    }
+
+    /// The suggestion implied by the two farthest-apart nudges.
+    ///
+    /// Farthest apart, not the last two: a viewer who corrects, scrubs back and
+    /// corrects again has three samples, and the widest baseline is the one that
+    /// separates drift from rounding.
+    private static func calibration(
+        from samples: [(position: Double, delay: Double)]
+    ) -> SubtitleTiming? {
+        guard let first = samples.min(by: { $0.position < $1.position }),
+              let last = samples.max(by: { $0.position < $1.position })
+        else { return nil }
+        return SubtitleTiming.calibrated(
+            positionA: first.position,
+            delayA: first.delay,
+            positionB: last.position,
+            delayB: last.delay
+        )
+    }
+
+    private func persistSubtitleTiming() {
+        guard let track = selectedSubtitle else { return }
+        let key = SubtitleTiming.key(
+            subjectID: request.subject.id,
+            language: track.language,
+            provider: track.provider
+        )
+        let timing = subtitleTiming
+        Task { await app.updateSettings { $0.subtitleTiming[key] = timing } }
     }
 
     // MARK: - Audio session

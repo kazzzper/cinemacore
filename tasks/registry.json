@@ -716,6 +716,17 @@
       "acceptance": "Fixture with wrapped, flat and id-less entries renders 8 cards in Go, Swift and Kotlin; an empty array renders no rail; a title with no relation does not error",
       "updatedAt": "2026-12-12T10:38:38.728Z",
       "links": []
+    },
+    {
+      "id": "T-059",
+      "title": "Playback opens on a trusted rung; artwork cache with TTL",
+      "status": "doing",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Auto opens at or below 1080 while fallback still walks up; 2160p-only still plays; artwork served from memory+disk until a 7-day TTL, then re-fetched; cache bounded and oldest-evicted; tests pin both",
+      "updatedAt": "2026-12-12T11:04:28.737Z",
+      "links": []
     }
   ]
 }

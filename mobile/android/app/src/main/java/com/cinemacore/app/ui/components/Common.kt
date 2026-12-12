@@ -78,6 +78,9 @@ fun RemoteImage(
     AsyncImage(
         model = ImageRequest.Builder(LocalContext.current)
             .data(normalized)
+            // Cards are 112-132dp wide; decoding a full-resolution poster into a
+            // rail cell is the decode cost behind an always-loading grid.
+            .size(360, 540)
             .crossfade(true)
             .build(),
         contentDescription = contentDescription,

@@ -128,6 +128,31 @@ class PlaybackPolicyTest {
     }
 
     @Test
+    fun `auto opens at or below 1080 even when the ladder leads with 4k`() {
+        val streams = listOf(direct("2160p"), direct("1080p"), direct("720p"))
+
+        assertEquals(
+            listOf("1080p", "720p", "2160p"),
+            PlaybackPolicy.opening(streams).map { it.quality },
+        )
+        // The ranked list is unchanged, so fallback still walks up to the 4K copy.
+        assertEquals("2160p", PlaybackPolicy.defaultRendition(streams)?.quality)
+    }
+
+    @Test
+    fun `a lone 4k source is still opened and an explicit rung keeps its order`() {
+        assertEquals(
+            "2160p",
+            PlaybackPolicy.openingRendition(listOf(direct("2160p")))?.quality,
+        )
+        val streams = listOf(direct("2160p"), direct("720p"))
+        assertEquals(
+            listOf("720p", "2160p"),
+            PlaybackPolicy.opening(streams, VideoQualityPreference.RES_720).map { it.quality },
+        )
+    }
+
+    @Test
     fun `a preference never picks a web or empty stream`() {
         val streams = listOf(web(), direct("720p", " "), direct("480p"))
 

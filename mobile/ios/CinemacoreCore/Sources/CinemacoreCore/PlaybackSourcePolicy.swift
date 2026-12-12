@@ -216,6 +216,26 @@ public enum PlaybackSourcePolicy {
         candidates(streams, quality: quality).first
     }
 
+    /// Playback candidates ordered for the *first* attempt.
+    ///
+    /// `.auto` keeps the provider order except that a rung above 1080 moves
+    /// behind every rung at or below it. Opening a 2160p HEVC copy is what cost
+    /// a blank screen and then a downgrade: the device starts decoding a stream
+    /// it cannot keep up with, and the fallback is the visible failure. The
+    /// larger rung is still tried when nothing smaller exists, and a viewer who
+    /// named a resolution keeps their order.
+    public static func opening(
+        _ streams: [StreamRendition],
+        quality: VideoQualityPreference = .auto
+    ) -> [StreamRendition] {
+        let ordered = candidates(streams, quality: quality)
+        guard quality == .auto else { return ordered }
+        // Rank 0 is an unlabelled or adaptive entry, which is not a heavy rung.
+        let trusted = ordered.filter { $0.resolutionRank <= 1080 }
+        let heavy = ordered.filter { $0.resolutionRank > 1080 }
+        return trusted + heavy
+    }
+
     /// Playback candidates re-ordered for the viewer's preference.
     ///
     /// `.auto` is the untouched provider order; the other cases sort a stable

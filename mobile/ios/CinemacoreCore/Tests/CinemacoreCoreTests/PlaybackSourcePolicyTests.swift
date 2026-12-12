@@ -137,6 +137,35 @@ struct PlaybackSourcePolicyTests {
         #expect(PlaybackSourcePolicy.preferred(streams) == nil)
     }
 
+    @Test("auto opens at or below 1080 even when the ladder leads with 2160p")
+    func openingPrefersTrustedRung() {
+        let streams = [
+            rendition("2160p", "https://cdn.test/2160.mp4"),
+            rendition("1080p", "https://cdn.test/1080.mp4"),
+            rendition("720p", "https://cdn.test/720.mp4"),
+        ]
+        #expect(PlaybackSourcePolicy.opening(streams).map(\.quality) == ["1080p", "720p", "2160p"])
+        // The ranked list itself is unchanged, so fallback still walks up.
+        #expect(PlaybackSourcePolicy.candidates(streams).map(\.quality) == ["2160p", "1080p", "720p"])
+    }
+
+    @Test("a single 2160p source is still opened")
+    func openingKeepsLoneHeavyRung() {
+        let streams = [rendition("2160p", "https://cdn.test/only-2160.mp4")]
+        #expect(PlaybackSourcePolicy.opening(streams).map(\.quality) == ["2160p"])
+    }
+
+    @Test("an explicit resolution keeps the viewer's order")
+    func openingHonoursExplicitPreference() {
+        let streams = [
+            rendition("2160p", "https://cdn.test/2160.mp4"),
+            rendition("720p", "https://cdn.test/720.mp4"),
+        ]
+        #expect(
+            PlaybackSourcePolicy.opening(streams, quality: .p720).map(\.quality) == ["720p", "2160p"]
+        )
+    }
+
     @Test("H.264 first outranks a higher-resolution HEVC copy")
     func h264Preference() {
         // Both decode, so Auto's resolution-led order takes the 4K copy.
