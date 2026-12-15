@@ -34,6 +34,9 @@ sealed interface AppRoute {
 
     /** One show's downloaded seasons and episodes, inside the Downloads tab. */
     data class DownloadShow(val subjectId: String) : AppRoute
+
+    /** T-067: one cast member and the catalogue titles that credit them. */
+    data class Person(val name: String) : AppRoute
 }
 
 enum class AppTab(
@@ -46,4 +49,5 @@ enum class AppTab(
     WATCHLIST(R.string.nav_watchlist, Feature.WATCHLIST),
     DOWNLOADS(R.string.nav_downloads, Feature.DOWNLOADS),
     SETTINGS(R.string.nav_settings, null),
+    LIVE(R.string.nav_live, null),
 }

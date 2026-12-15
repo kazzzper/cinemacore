@@ -28,6 +28,7 @@ import com.cinemacore.app.data.FeatureEvent
 import com.cinemacore.app.data.FreeSubtitleRequest
 import com.cinemacore.app.data.FreeSubtitles
 import com.cinemacore.app.data.GrowingFileDataSource
+import com.cinemacore.app.domain.CaptionHit
 import com.cinemacore.app.domain.CinemacoreError
 import com.cinemacore.app.domain.DownloadItem
 import com.cinemacore.app.domain.DownloadStatus
@@ -91,6 +92,10 @@ data class PlayerUiState(
     val subtitleSyncSuggestion: SubtitleTiming? = null,
     /** What the community caption lookup has to offer, for the picker. */
     val subtitleAvailability: SubtitleAvailability = SubtitleAvailability.IDLE,
+    /** T-063 provider caption search hits and whether the field is hidden. */
+    val providerCaptionHits: List<CaptionHit> = emptyList(),
+    val providerCaptionSearchHidden: Boolean = false,
+    val providerCaptionSearching: Boolean = false,
     val speed: Float = 1f,
     val seasons: List<Season> = emptyList(),
     val dubs: List<Dub> = emptyList(),
@@ -480,6 +485,35 @@ class PlayerViewModel(
     fun selectSubtitle(track: SubtitleTrack?) {
         subtitleChosen = true
         applySubtitle(track)
+    }
+
+    /**
+     * T-063: searches the provider's caption index by text. An empty answer or a
+     * failing call hides the field instead of offering a dead search box.
+     */
+    fun searchProviderCaptions(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty() || state.providerCaptionSearching) return
+        if (state.webUrl != null) return
+        state = state.copy(providerCaptionSearching = true)
+        viewModelScope.launch {
+            try {
+                val hits = container.repository.searchSubtitles(trimmed)
+                state = state.copy(
+                    providerCaptionHits = hits,
+                    providerCaptionSearchHidden = hits.isEmpty(),
+                    providerCaptionSearching = false,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                state = state.copy(
+                    providerCaptionHits = emptyList(),
+                    providerCaptionSearchHidden = true,
+                    providerCaptionSearching = false,
+                )
+            }
+        }
     }
 
     /**
@@ -937,6 +971,24 @@ class PlayerViewModel(
         // failed outright with no connection — for bytes already on disk.
         downloadedCopy(request)?.let { item ->
             playLocal(Uri.fromFile(container.downloads.fileFor(item)), request, item)
+            return
+        }
+
+        // T-070/T-069: an add-on stream is a plain URL. It plays directly with
+        // no provider cookie or sign header, and skips catalogue resolution.
+        request.directUrl?.takeIf { it.isNotBlank() }?.let { direct ->
+            val rendition = StreamRendition(quality = "Auto", url = direct)
+            state = state.copy(
+                loadState = LoadState.Loaded(PlayInfo(streams = listOf(rendition))),
+                streams = listOf(rendition),
+                subtitles = emptyList(),
+                webUrl = null,
+                rendition = rendition,
+                resumePositionMs = 0,
+                isBuffering = true,
+            )
+            prepare(Uri.parse(direct), rendition, 0, playWhenReady = true)
+            loadMetadata(request)
             return
         }
 

@@ -8,6 +8,9 @@ struct HomeScreen: View {
     @State private var model: HomeViewModel
     /// The source generation `model` was built against, so a switch rebuilds it.
     @State private var builtGeneration: Int
+    @State private var filters: [FilterGroup] = []
+    @State private var filterSelection = FilterSelection()
+    @State private var filteredTitles: [Subject]?
     @Environment(\.theme) private var theme
 
     /// Compact on purpose: art plus actions stay under 390pt, so a small screen
@@ -49,6 +52,7 @@ struct HomeScreen: View {
             // refetching the catalogue.
             await app.reloadHistory()
             await model.loadIfNeeded()
+            filters = (try? await app.repository.filters(subjectType: 1)) ?? []
         }
         // A source switch swaps the repository out from under this view model.
         // Rebuilding it here — rather than remounting the whole navigation stack
@@ -84,24 +88,80 @@ struct HomeScreen: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Layout.spacing6) {
-                    if let featured = sections.first?.items.first {
-                        hero(featured)
+                    if !filters.isEmpty {
+                        filterBar
                     }
-                    if !resume.isEmpty {
-                        continueWatching(resume)
-                    }
-                    let firstID = sections.first?.id
-                    ForEach(sections) { section in
-                        if section.id == firstID && section.items.count >= 3 {
-                            topTenRail(section)
+                    if let filteredTitles {
+                        if filteredTitles.isEmpty {
+                            EditorialEmptyPanel(
+                                title: "No titles match",
+                                message: "Clear a filter to see the rest of the catalogue.",
+                                systemImage: "line.3.horizontal.decrease.circle"
+                            ) { EmptyView() }
                         } else {
-                            RailView(section: section)
+                            RailView(section: CatalogSection(title: "Filtered", items: filteredTitles))
+                        }
+                    } else {
+                        if let featured = sections.first?.items.first {
+                            hero(featured)
+                        }
+                        if !resume.isEmpty {
+                            continueWatching(resume)
+                        }
+                        if !model.discovery.isEmpty && !app.settings.hiddenRails.contains("Discovery") {
+                            RailView(section: CatalogSection(title: "Discovery", items: model.discovery))
+                        }
+                        let firstID = sections.first?.id
+                        ForEach(sections) { section in
+                            if section.id == firstID && section.items.count >= 3 {
+                                topTenRail(section)
+                            } else {
+                                RailView(section: section)
+                            }
                         }
                     }
                 }
                 .padding(.vertical, Layout.spacing4)
             }
         }
+    }
+
+    /// T-067: genre and year chips from the provider's filter schema. A value
+    /// the schema does not publish is never offered; an unknown value in a
+    /// stored selection is simply skipped by the matcher.
+    private var filterBar: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: Layout.spacing2) {
+                ForEach(filters.filter { $0.key == "genre" || $0.key == "year" }) { group in
+                    ForEach(group.values.prefix(12), id: \.self) { value in
+                        let selected = group.key == "genre"
+                            ? filterSelection.genre == value
+                            : filterSelection.year == value
+                        Button {
+                            if group.key == "genre" {
+                                filterSelection.genre = selected ? "" : value
+                            } else {
+                                filterSelection.year = selected ? "" : value
+                            }
+                            Task { await applyFilters() }
+                        } label: {
+                            Chip(text: value, prominent: selected)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, Layout.spacing4)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func applyFilters() async {
+        if filterSelection.genre.isEmpty && filterSelection.year.isEmpty {
+            filteredTitles = nil
+            return
+        }
+        filteredTitles = (try? await app.repository.browse(selection: filterSelection)) ?? []
     }
 
     private func topTenRail(_ section: CatalogSection) -> some View {

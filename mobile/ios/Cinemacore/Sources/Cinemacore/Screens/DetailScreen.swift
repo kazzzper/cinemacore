@@ -423,23 +423,26 @@ struct DetailScreen: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: Layout.spacing4) {
                     ForEach(cast) { member in
-                        VStack(spacing: 6) {
-                            RemoteImage(url: member.avatarURL)
-                                .frame(width: 64, height: 64)
-                                .clipShape(Circle())
-                                .overlay(Circle().strokeBorder(theme.separator.color, lineWidth: 0.5))
-                            Text(member.name)
-                                .font(Typography.metadata.weight(.medium))
-                                .foregroundStyle(theme.textPrimary.color)
-                                .lineLimit(2)
-                            if !member.role.isEmpty {
-                                Text(member.role)
-                                    .font(Typography.badge)
-                                    .foregroundStyle(theme.textSecondary.color)
+                        NavigationLink(value: Route.person(member.name)) {
+                            VStack(spacing: 6) {
+                                RemoteImage(url: member.avatarURL)
+                                    .frame(width: 64, height: 64)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().strokeBorder(theme.separator.color, lineWidth: 0.5))
+                                Text(member.name)
+                                    .font(Typography.metadata.weight(.medium))
+                                    .foregroundStyle(theme.textPrimary.color)
                                     .lineLimit(2)
+                                if !member.role.isEmpty {
+                                    Text(member.role)
+                                        .font(Typography.badge)
+                                        .foregroundStyle(theme.textSecondary.color)
+                                        .lineLimit(2)
+                                }
                             }
+                            .frame(width: 84)
                         }
-                        .frame(width: 84)
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, Layout.spacing4)

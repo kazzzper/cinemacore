@@ -114,6 +114,14 @@ data class AppSettings(
     val downloadSortKey: DownloadSortKey = DownloadSortKey.ADDED,
     val downloadSortAscending: Boolean = false,
     val downloadGrouping: DownloadGrouping = DownloadGrouping.NONE,
+    /** Items allowed to download at once (1-10, default 3). */
+    val maxConcurrentDownloads: Int = DownloadTuning.DEFAULT_CONCURRENT,
+    /** Parallel HTTP Range connections per file (1-32, default 10). */
+    val connectionsPerFile: Int = DownloadTuning.DEFAULT_CONNECTIONS,
+    /** Provider identity region (ISO-3166 alpha-2); one value feeds header, client info and timezone. */
+    val providerRegion: String = ProviderRegion.DEFAULT_CODE,
+    /** T-070 add-on flag, default off. Off means no tab and zero Live TV requests. */
+    val liveTvEnabled: Boolean = false,
     /**
      * Whether the old ungrouped default has already been replaced by the show
      * browser. Existing documents stored NONE because that was the default, not
@@ -130,6 +138,15 @@ data class AppSettings(
 ) {
     val effectiveGatewayUrl: String
         get() = gatewayUrl.trim().ifEmpty { DEFAULT_GATEWAY }
+
+    val providerRegionCode: String
+        get() = ProviderRegion.code(providerRegion)
+
+    val downloadTuning: DownloadTuning
+        get() = DownloadTuning(
+            maxConcurrent = maxConcurrentDownloads,
+            connectionsPerFile = connectionsPerFile,
+        ).clamped()
 
     companion object {
         // Replaced by AppContainer with BuildConfig.DEFAULT_GATEWAY. Keeping a

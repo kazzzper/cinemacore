@@ -614,3 +614,57 @@ data class RawResource(
     val resourceId: String,
     val codecName: String?,
 )
+
+/** T-063: provider caption search hits, accepting the gateway's items/list containers. */
+private val wireJson = Json { ignoreUnknownKeys = true; isLenient = true; explicitNulls = false }
+private fun wireData(raw: String): JsonObject? {
+    val root = runCatching { wireJson.parseToJsonElement(raw) }.getOrNull() as? JsonObject ?: return null
+    val data = root["data"]?.takeUnless { it is JsonNull } ?: root
+    return data as? JsonObject
+}
+private fun JsonObject.wireString(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
+private fun JsonObject.wireArray(key: String): List<JsonElement> =
+    (this[key] as? JsonArray)?.toList().orEmpty()
+
+fun subtitleHits(json: String): List<com.cinemacore.app.domain.CaptionHit> {
+    val data = wireData(json) ?: return emptyList()
+    val raw = data.wireArray("items").ifEmpty { data.wireArray("list") }
+    return raw.mapNotNull { element ->
+        val item = element as? JsonObject ?: return@mapNotNull null
+        val url = item.wireString("url") ?: item.wireString("link") ?: return@mapNotNull null
+        if (url.isEmpty()) return@mapNotNull null
+        com.cinemacore.app.domain.CaptionHit(
+            title = item.wireString("title") ?: item.wireString("name"),
+            lang = item.wireString("lang") ?: item.wireString("lan") ?: item.wireString("language") ?: "",
+            name = item.wireString("lanName") ?: item.wireString("languageName") ?: item.wireString("name"),
+            url = url,
+            format = item.wireString("format") ?: url.substringAfterLast('.', "").ifEmpty { null },
+            release = item.wireString("release") ?: item.wireString("releaseName"),
+        )
+    }
+}
+
+/** T-067: the provider's filter schema (genre, year, country, ...). */
+fun filterGroups(json: String, subjectType: Int): List<com.cinemacore.app.domain.FilterGroup> {
+    val data = wireData(json) ?: return emptyList()
+    val out = mutableListOf<com.cinemacore.app.domain.FilterGroup>()
+    for (element in data.wireArray("typeList")) {
+        val type = element as? JsonObject ?: continue
+        val typeId = type.wireString("subjectType")?.toIntOrNull() ?: 0
+        if (subjectType > 0 && typeId != subjectType) continue
+        for (itemElement in type.wireArray("items")) {
+            val item = itemElement as? JsonObject ?: continue
+            val key = item.wireString("filterType")?.takeIf { it.isNotEmpty() } ?: continue
+            val values = item.wireArray("filterVals")
+                .mapNotNull { (it as? JsonPrimitive)?.takeUnless { p -> p is JsonNull }?.content }
+            if (values.isEmpty()) continue
+            out += com.cinemacore.app.domain.FilterGroup(
+                key = key,
+                title = item.wireString("title") ?: key,
+                values = values,
+            )
+        }
+    }
+    return out
+}

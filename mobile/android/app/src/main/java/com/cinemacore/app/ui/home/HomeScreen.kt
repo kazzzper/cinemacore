@@ -38,6 +38,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,12 +55,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import com.cinemacore.app.R
 import com.cinemacore.app.domain.ContinueWatching
+import com.cinemacore.app.domain.FilterGroup
+import com.cinemacore.app.domain.FilterSelection
 import com.cinemacore.app.domain.LoadState
 import com.cinemacore.app.domain.PlaybackRequest
 import com.cinemacore.app.domain.ResumePoint
 import com.cinemacore.app.domain.Section
 import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.ui.CinemacoreViewModel
+import com.cinemacore.app.ui.components.Chip
 import com.cinemacore.app.ui.components.ContinueWatchingCard
 import com.cinemacore.app.ui.components.HomeSkeleton
 import com.cinemacore.app.ui.components.HeroScrim
@@ -90,11 +97,39 @@ fun HomeScreen(
     )
     LaunchedEffect(viewModel) { viewModel.loadIfNeeded() }
 
+    val scope = rememberCoroutineScope()
+    var filterGroups by remember(app.repositoryGeneration) { mutableStateOf(emptyList<FilterGroup>()) }
+    var filterSelection by remember(app.repositoryGeneration) { mutableStateOf(FilterSelection()) }
+    var filteredTitles by remember(app.repositoryGeneration) { mutableStateOf<List<Subject>?>(null) }
+    LaunchedEffect(app.repositoryGeneration) {
+        filterGroups = runCatching { app.repository.filters(1) }.getOrDefault(emptyList())
+    }
+    val toggleFilter: (FilterGroup, String) -> Unit = { group, value ->
+        val next = if (group.key == "genre") {
+            filterSelection.copy(genre = if (filterSelection.genre == value) "" else value)
+        } else {
+            filterSelection.copy(year = if (filterSelection.year == value) "" else value)
+        }
+        filterSelection = next
+        scope.launch {
+            filteredTitles = if (next.genre.isBlank() && next.year.isBlank()) {
+                null
+            } else {
+                runCatching { app.repository.browse(next) }.getOrDefault(emptyList())
+            }
+        }
+    }
+
     val hidden = app.settings.hiddenRails
     val loadedState = viewModel.state
     val visibleSections = viewModel
         .visibleSections(hidden, app.settings.railOrder)
         .filter { it.items.isNotEmpty() }
+    val discoveryRail = if (viewModel.discovery.isNotEmpty() && "Discovery" !in hidden) {
+        listOf(Section("Discovery", viewModel.discovery))
+    } else {
+        emptyList()
+    }
     // The app owns this rail: resume points live on the device, so a provider
     // session that stops returning a continue row cannot take it away.
     val resume = if (ContinueWatching.TITLE in hidden) {
@@ -102,7 +137,7 @@ fun HomeScreen(
     } else {
         ContinueWatching.points(app.history)
     }
-    val hasContent = visibleSections.isNotEmpty() || resume.isNotEmpty()
+    val hasContent = discoveryRail.isNotEmpty() || visibleSections.isNotEmpty() || resume.isNotEmpty()
     val displayState: LoadState<List<Section>> = when (loadedState) {
         LoadState.Idle -> LoadState.Idle
         LoadState.Loading -> LoadState.Loading
@@ -110,7 +145,7 @@ fun HomeScreen(
         is LoadState.Failed -> loadedState
         is LoadState.Locked -> loadedState
         is LoadState.Loaded ->
-            if (!hasContent) LoadState.Empty else LoadState.Loaded(visibleSections)
+            if (!hasContent) LoadState.Empty else LoadState.Loaded(discoveryRail + visibleSections)
     }
     val allRailsHidden = loadedState is LoadState.Loaded &&
         !hasContent &&
@@ -126,7 +161,6 @@ fun HomeScreen(
     )
 
     val demoSources = stringResource(R.string.home_demo_source)
-    val scope = rememberCoroutineScope()
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -161,6 +195,10 @@ fun HomeScreen(
                     onToggleWatchlist = { subject ->
                         scope.launch { app.toggleWatchlist(subject) }
                     },
+                    filterGroups = filterGroups.filter { it.key == "genre" || it.key == "year" },
+                    filterSelection = filterSelection,
+                    onToggleFilter = toggleFilter,
+                    filteredTitles = filteredTitles,
                 )
             }
         }
@@ -193,6 +231,10 @@ private fun HomeContent(
     onPlay: (PlaybackRequest) -> Unit,
     isSaved: (Subject) -> Boolean,
     onToggleWatchlist: (Subject) -> Unit,
+    filterGroups: List<FilterGroup>,
+    filterSelection: FilterSelection,
+    onToggleFilter: (FilterGroup, String) -> Unit,
+    filteredTitles: List<Subject>?,
 ) {
     val featured = sections.firstOrNull { it.items.isNotEmpty() }?.items?.firstOrNull()
     LazyColumn(
@@ -207,6 +249,49 @@ private fun HomeContent(
             item(key = "hidden-rails-notice") {
                 NoticeBanner(text = stringResource(R.string.home_hidden_rails_notice))
             }
+        }
+        if (filterGroups.isNotEmpty()) {
+            item(key = "filter-chips") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = CinemaSpacing.screenHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x2),
+                ) {
+                    filterGroups.forEach { group ->
+                        items(group.values.take(12), key = { "${group.key}-$it" }) { value ->
+                            val selected = if (group.key == "genre") {
+                                filterSelection.genre == value
+                            } else {
+                                filterSelection.year == value
+                            }
+                            Chip(
+                                text = value,
+                                prominent = selected,
+                                modifier = Modifier.clickable { onToggleFilter(group, value) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (filteredTitles != null) {
+            if (filteredTitles.isEmpty()) {
+                item(key = "filtered-empty") {
+                    Text(
+                        text = "No titles match. Clear a filter to see the rest of the catalogue.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CinemaColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = CinemaSpacing.screenHorizontal),
+                    )
+                }
+            } else {
+                item(key = "filtered-rail") {
+                    Rail(
+                        section = Section("Filtered", filteredTitles),
+                        onSubjectClick = onOpenDetail,
+                    )
+                }
+            }
+            return@LazyColumn
         }
         if (featured != null) {
             item(key = "hero-${featured.id}") {

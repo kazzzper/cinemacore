@@ -40,7 +40,7 @@ public final class BackgroundURLSessionTransfer: NSObject, BackgroundTransferrin
         configuration.sessionSendsLaunchEvents = true
         configuration.isDiscretionary = false
         configuration.waitsForConnectivity = true
-        configuration.httpMaximumConnectionsPerHost = 6
+        configuration.httpMaximumConnectionsPerHost = DownloadTuning.maxConnections
         configuration.timeoutIntervalForRequest = 60
         configuration.timeoutIntervalForResource = 3600
         configuration.allowsCellularAccess = true

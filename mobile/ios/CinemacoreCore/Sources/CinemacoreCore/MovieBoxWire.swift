@@ -508,3 +508,38 @@ extension HomeSubject {
         (raws ?? []).filter { $0.isSubject }.map(\.resolvedSubject)
     }
 }
+
+/// Subtitle search accepts both containers the reference server reads.
+struct SubtitleSearchWire: Decodable {
+    let items: [SubtitleHitWire]?
+    let list: [SubtitleHitWire]?
+}
+
+struct SubtitleHitWire: Decodable {
+    let title: String?
+    let release: String?
+    let releaseName: String?
+    let lang: String?
+    let lan: String?
+    let language: String?
+    let lanName: String?
+    let languageName: String?
+    let name: String?
+    let url: String
+    let format: String?
+}
+
+struct FilterSchemaWire: Decodable {
+    let typeList: [FilterTypeListWire]?
+}
+
+struct FilterTypeListWire: Decodable {
+    let subjectType: Int?
+    let items: [FilterItemWire]?
+}
+
+struct FilterItemWire: Decodable {
+    let filterType: String?
+    let filterVals: [String]?
+    let title: String?
+}

@@ -123,6 +123,60 @@ class DirectMovieBoxRepository(
     override suspend fun hotSearches(): List<String> = MovieBoxWire.suggestions(
         fetch("GET", "/wefeed-mobile-bff/subject-api/search-rank", null),
     )
+    override suspend fun discovery(): List<com.cinemacore.app.domain.Subject> = MovieBoxWire.searchItems(
+        fetch(
+            "POST",
+            "/wefeed-mobile-bff/subject-api/daily-movie-rec",
+            """{"page":1,"pageSize":20}""",
+        ),
+    )
+
+    override suspend fun searchSubtitles(query: String): List<com.cinemacore.app.domain.CaptionHit> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return subtitleHits(
+            fetch("GET", "/wefeed-mobile-bff/subject-api/subtitle-search?q=${encode(trimmed)}", null),
+        )
+    }
+
+    override suspend fun filters(subjectType: Int): List<com.cinemacore.app.domain.FilterGroup> =
+        filterGroups(
+            fetch("GET", "/wefeed-mobile-bff/subject-api/filter-items?page=1&pageSize=24", null),
+            subjectType,
+        )
+
+    override suspend fun browse(selection: com.cinemacore.app.domain.FilterSelection): List<com.cinemacore.app.domain.Subject> {
+        val pool = home().sections.flatMap { it.items }
+        val seen = HashSet<String>()
+        return pool
+            .filter {
+                it.id.isNotEmpty() && seen.add(it.id) &&
+                    com.cinemacore.app.domain.FilterMatcher.matches(it, selection)
+            }
+            .sortedBy { it.title }
+    }
+
+    override suspend fun person(name: String): com.cinemacore.app.domain.Person {
+        val wanted = name.trim()
+        if (wanted.isEmpty()) return com.cinemacore.app.domain.Person(name = name)
+        val pool = buildList {
+            addAll(home().sections.flatMap { it.items })
+            addAll(runCatching { discovery() }.getOrDefault(emptyList()))
+        }
+        val seen = HashSet<String>()
+        var role: String? = null
+        var avatar: String? = null
+        val titles = pool.filter { subject ->
+            if (subject.id.isEmpty() || !seen.add(subject.id)) return@filter false
+            val member = subject.cast.firstOrNull { it.name.equals(wanted, ignoreCase = true) }
+                ?: return@filter false
+            if (role == null) role = member.role
+            if (avatar == null) avatar = member.avatar
+            true
+        }.sortedBy { it.title }
+        return com.cinemacore.app.domain.Person(name = wanted, role = role, avatar = avatar, titles = titles)
+    }
+
 
     override suspend fun seasons(subjectId: String): List<Season> {
         val raw = fetch(
@@ -490,12 +544,15 @@ class DirectMovieBoxRepository(
         is MovieBoxSessionException.NoHosts -> CinemacoreError.Offline
         is MovieBoxSessionException.Transport ->
             if (timedOut) CinemacoreError.TimedOut else CinemacoreError.Offline
-        is MovieBoxSessionException.Http ->
-            if (status == 404) {
-                CinemacoreError.NotFound
-            } else {
-                CinemacoreError.Http(status, null, body)
-            }
+        is MovieBoxSessionException.Http -> when (status) {
+            404 -> CinemacoreError.NotFound
+            // T-066: a provider 403/451 is a region refusal. The decoy clip
+            // remains "no source" and never reaches this branch.
+            403, 451 -> CinemacoreError.Locked(
+                "Not available in ${session.regionCode}. Change the region in Settings.",
+            )
+            else -> CinemacoreError.Http(status, null, body)
+        }
         is MovieBoxSessionException.BadResponse ->
             CinemacoreError.Upstream("The provider returned an unreadable response.")
     }

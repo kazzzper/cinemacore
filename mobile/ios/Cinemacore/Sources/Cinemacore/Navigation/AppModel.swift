@@ -115,6 +115,10 @@ final class AppModel {
         guard !bootstrapped else { return }
         settings = await library.settings()
         settingsLoaded = true
+        await downloadsEngine.applyTuning(DownloadTuning(
+            maxConcurrent: settings.maxConcurrentDownloads,
+            connectionsPerFile: settings.connectionsPerFile
+        ))
         // Downloads used to open ungrouped, which scattered a show's episodes
         // down the screen. Existing documents stored that default, so treat
         // `.none` as the old default once and open on the show browser.
@@ -161,6 +165,7 @@ final class AppModel {
         let resolver = CatalogResolver(
             mode: settings.sourceMode,
             gatewayURL: settings.sourceMode == .gateway ? URL(string: gatewayConfigured) : nil,
+            region: settings.resolvedProviderRegion.code,
             fallback: { FixtureCatalogRepository() }
         )
         return await resolver.resolve()
@@ -287,6 +292,15 @@ final class AppModel {
     }
 
     /// Switches the catalog source (built-in or gateway) and re-resolves.
+    /// Changing the provider region invalidates the guest session (the token is
+    /// region-bound), so it re-resolves through the same switch path as a source
+    /// change: the old catalogue stays mounted until the new one answers.
+    func setProviderRegion(_ code: String) async {
+        guard let resolved = ProviderRegion.resolve(code) else { return }
+        guard resolved.code != settings.resolvedProviderRegion.code else { return }
+        await switchSource { $0.providerRegion = resolved.code }
+    }
+
     func setSourceMode(_ mode: CatalogResolver.SourceMode) async {
         await switchSource { $0.catalogSourceMode = mode.rawValue }
     }
@@ -379,6 +393,10 @@ final class AppModel {
     func updateSettings(_ transform: @Sendable (inout LibrarySettings) -> Void) async {
         await library.updateSettings(transform)
         settings = await library.settings()
+        await downloadsEngine.applyTuning(DownloadTuning(
+            maxConcurrent: settings.maxConcurrentDownloads,
+            connectionsPerFile: settings.connectionsPerFile
+        ))
     }
 
     // MARK: - Downloads

@@ -29,6 +29,7 @@ struct PlayerOptionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
     @State private var tab: Tab
+    @State private var captionQuery = ""
 
     /// The four things a viewer opens this sheet to change.
     ///
@@ -264,6 +265,40 @@ struct PlayerOptionsSheet: View {
 
             if model.selectedSubtitle != nil {
                 syncSection
+            }
+
+            if !model.providerCaptionSearchHidden {
+                SwiftUI.Section("Search provider captions") {
+                    HStack(spacing: Layout.spacing2) {
+                        TextField("Search captions", text: $captionQuery)
+                            .textFieldStyle(.plain)
+                            .submitLabel(.search)
+                            .onSubmit {
+                                Task { await model.searchProviderCaptions(captionQuery) }
+                            }
+                            .frame(minHeight: Layout.minimumTarget)
+                        if model.providerCaptionSearching {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button("Search") {
+                                Task { await model.searchProviderCaptions(captionQuery) }
+                            }
+                            .font(Typography.button)
+                            .buttonStyle(.borderless)
+                            .frame(minHeight: Layout.minimumTarget)
+                        }
+                    }
+                    ForEach(model.providerCaptionHits) { hit in
+                        choiceRow(
+                            hit.lang.isEmpty ? "Caption" : hit.lang,
+                            detail: hit.displayName.isEmpty ? hit.format?.uppercased() : hit.displayName,
+                            selected: model.selectedSubtitle?.url == hit.url
+                        ) {
+                            model.selectProviderCaption(hit)
+                            dismiss()
+                        }
+                    }
+                }
             }
 
             ForEach(model.subtitleSources, id: \.self) { source in

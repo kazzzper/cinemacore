@@ -169,6 +169,11 @@ final class PlayerModel {
     /// different subject upstream, not an audio track in the original file.
     private(set) var selectedDub: Dub?
     private(set) var selectedSubtitle: SubtitleTrack?
+    /// T-063 provider caption searches. The field hides after an empty or
+    /// failing search instead of offering a dead input.
+    private(set) var providerCaptionHits: [CaptionHit] = []
+    private(set) var providerCaptionSearchHidden = false
+    private(set) var providerCaptionSearching = false
     /// The viewer's correction for the selected caption file.
     private(set) var subtitleTiming: SubtitleTiming = .identity
     /// A drift correction the two recorded nudges imply, offered but not taken.
@@ -590,6 +595,16 @@ final class PlayerModel {
     }
 
     private func playStream(restartAt: Double?) async {
+        // T-069/T-070: add-on streams are plain URLs. Play directly with no
+        // provider cookie or sign header, skipping catalogue resolution.
+        if let direct = request.directURL, let url = URL(string: direct) {
+            let rendition = StreamRendition(quality: "Auto", url: direct, cookie: nil)
+            state = .loaded(PlayInfo(streams: [rendition], subtitles: []))
+            selectedRendition = rendition
+            selectedSubtitle = nil
+            rebuild(.stream(rendition, url), startingAt: nil)
+            return
+        }
         // The bytes are the provider's again. Leaving the local flags set would
         // keep the "Downloaded" badge on a streamed title, blame the download in
         // an error message, and make `retry()` skip the download for good.
@@ -797,6 +812,34 @@ final class PlayerModel {
     func retryCommunitySubtitles() async {
         guard !stopped else { return }
         await hydrateFreeSubtitles()
+    }
+
+    /// T-063: searches the provider's caption index by text. Hits become
+    /// ordinary provider tracks, so picking one downloads through the existing
+    /// caption path and SubtitleTiming applies unchanged.
+    func searchProviderCaptions(_ query: String) async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !providerCaptionSearching, !stopped else { return }
+        providerCaptionSearching = true
+        defer { providerCaptionSearching = false }
+        do {
+            let hits = try await app.repository.searchSubtitles(query: trimmed)
+            providerCaptionHits = hits
+            providerCaptionSearchHidden = hits.isEmpty
+        } catch {
+            providerCaptionHits = []
+            providerCaptionSearchHidden = true
+        }
+    }
+
+    func selectProviderCaption(_ hit: CaptionHit) {
+        selectSubtitle(SubtitleTrack(
+            language: hit.lang.isEmpty ? "Caption" : hit.lang,
+            url: hit.url,
+            format: hit.format ?? "vtt",
+            source: hit.displayName.isEmpty ? hit.release : hit.displayName,
+            provider: .provider
+        ))
     }
 
     /// Asks the addon for more than the picker's default handful.

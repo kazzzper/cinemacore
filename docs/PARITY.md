@@ -71,6 +71,15 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 | "More in <language>" community subtitles | ✅ | ✅ | Raises the addon read from the picker's ten to `max(existing + 15, 20)` and filters to the locked language |
 | Caption overlay drawn by the app | n/a | ✅ | iOS already rendered its own cues; Android previously let Media3's `PlayerView` draw the mounted track. The Compose overlay matches the iOS spec (semibold, six lines, 62% black plate, clears the chrome) and keeps captions visible in PiP |
 
+| Discovery feed (`GET /v1/discovery`) | ✅ | ✅ | Curated list from `daily-movie-rec`; one Home rail hidden when empty. One shared fixture (`contracts/fixtures/discovery.json`) read by Go, Swift and Kotlin tests |
+| Provider caption search (`GET /v1/subtitles/search`) | ✅ | ✅ | Go route + shared fixture + iOS/Android decoders, repository methods and subtitle-picker search field; provider hits become ordinary tracks (T-063 done) |
+| Browse filters and person pages (`GET /v1/filters`, `/v1/browse`, `/v1/person`) | ✅ | ✅ | Go routes + shared fixture + Swift/Kotlin matchers, filter chips and person screens (T-067 done) |
+| Region lock-out (HTTP 451/403 → Locked) | ✅ | ✅ | Go classifier + single region resolver (`CINEMACORE_REGION`), server 451 `region_locked`; Settings region pill grid, session re-bootstrap, Locked message and Change region gate on both (T-066 done) |
+| Live TV add-on (server) | 🟡 | 🟡 | Go addon + gated `/v1/addons/live/*` routes, contract and fixtures; default-off Live tab on both with country list, US paging, GB empty state and direct-HLS playback through the gateway. Built-in provider direct mode is not wired yet (T-070 doing) |
+| Stremio add-ons | ⬜ | ⬜ | Device-side protocol library (`core/addons/stremio`) + tests and a direct-URL player path on both; no add-on store/catalog/stream UI yet (T-069 doing) |
+| Playback v2 shadow spike | n/a | n/a | Gate failed on live evidence; add-on deleted (ADR-0008) |
+| Provider expansion probe (Castle/AniFam/MX Player) | n/a | n/a | Probe only, no app code; AniFam build, MX Player and Castle deny (`docs/PLAN-provider-expansion.md`) |
+
 ## Open parity work
 
 | Gap | Task | Note |

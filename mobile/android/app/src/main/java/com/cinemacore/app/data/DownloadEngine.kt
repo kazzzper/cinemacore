@@ -1,10 +1,13 @@
 package com.cinemacore.app.data
 
 import com.cinemacore.app.domain.DownloadItem
+import com.cinemacore.app.domain.ByteSegment
 import com.cinemacore.app.domain.DownloadStatus
+import com.cinemacore.app.domain.DownloadTuning
 import com.cinemacore.app.domain.DownloadedSubtitle
 import com.cinemacore.app.domain.MediaContainer
 import com.cinemacore.app.domain.PlaybackPolicy
+import com.cinemacore.app.domain.SegmentPlanner
 import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.Subject
 import java.io.File
@@ -13,15 +16,18 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -51,8 +57,13 @@ class DownloadEngine(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, Job>()
-    private val gate = Semaphore(2)
-    private val starting = AtomicBoolean(false)
+
+    /**
+     * Live limits read on every schedule pass. Settings updates them at run
+     * time; a lower cap parks extra items as QUEUED instead of failing them.
+     */
+    @Volatile
+    private var tuning: DownloadTuning = DownloadTuning()
 
     private val store = JsonStateStore(
         file = File(directory, "queue.json"),
@@ -70,14 +81,15 @@ class DownloadEngine(
     }
 
     fun start() {
-        if (!starting.compareAndSet(false, true)) return
-        scope.launch {
-            try {
-                schedule()
-            } finally {
-                starting.set(false)
-            }
-        }
+        scope.launch { schedule() }
+    }
+
+    /** Applies new Settings limits and wakes the scheduler if the cap grew. */
+    fun configure(value: DownloadTuning) {
+        val next = value.clamped()
+        if (next == tuning) return
+        tuning = next
+        start()
     }
 
     suspend fun enqueue(requests: List<DownloadRequest>): List<EnqueueResult> {
@@ -243,21 +255,25 @@ class DownloadEngine(
         .sumOf { it.length() }
 
     private suspend fun schedule() {
-        val candidates = store.value.filter {
-            it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING
-        }
+        val limit = tuning.maxConcurrent
         synchronized(this) {
-            candidates.forEach { item ->
-                if (jobs[item.id]?.isActive == true) return@forEach
+            var running = jobs.values.count { it.isActive }
+            val candidates = store.value.filter {
+                it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING
+            }
+            for (item in candidates) {
+                if (running >= limit) break
+                if (jobs[item.id]?.isActive == true) continue
                 val job = scope.launch {
                     try {
-                        gate.withPermit { runDownload(item.id) }
+                        runDownload(item.id)
                     } finally {
                         jobs.remove(item.id)
                         start()
                     }
                 }
                 jobs[item.id] = job
+                running++
             }
         }
     }
@@ -330,6 +346,14 @@ class DownloadEngine(
         if (final.exists() && final.length() > 0 && item.status == DownloadStatus.COMPLETED) return
 
         var existing = if (part.exists()) part.length() else 0L
+        if (existing == 0L && tuning.connectionsPerFile > 1) {
+            val total = probeTotal(item)
+            val segments = SegmentPlanner.plan(total, tuning.connectionsPerFile)
+            if (segments.size > 1) {
+                downloadSegmented(id, item, total, segments)
+                return
+            }
+        }
         if (existing > 0 && item.totalBytes > 0 && existing >= item.totalBytes) {
             final.parentFile?.mkdirs()
             if (!part.renameTo(final)) {
@@ -401,6 +425,106 @@ class DownloadEngine(
                     updatedAt = System.currentTimeMillis(),
                 )
             }
+        }
+    }
+
+    /** Totals the server advertises for ranged requests, or 0 when it cannot resume. */
+    private fun probeTotal(item: DownloadItem): Long {
+        val request = Request.Builder()
+            .url(item.remoteUrl)
+            .header("Accept", "*/*")
+            .header("Range", "bytes=0-0")
+            .apply {
+                item.cookie?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) }
+            }
+            .build()
+        return runCatching {
+            http.newCall(request).execute().use { response ->
+                if (response.code != 206) return@use 0L
+                response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: 0L
+            }
+        }.getOrDefault(0L)
+    }
+
+    private suspend fun downloadSegmented(
+        id: String,
+        item: DownloadItem,
+        total: Long,
+        segments: List<ByteSegment>,
+    ) {
+        val files = segments.indices.map { File(directory, "${item.fileName}.seg$it") }
+        val written = AtomicLong(0)
+        val lastPublished = AtomicLong(0)
+        val final = finalFile(item)
+        try {
+            coroutineScope {
+                segments.mapIndexed { index, segment ->
+                    async(Dispatchers.IO) {
+                        val request = Request.Builder()
+                            .url(item.remoteUrl)
+                            .header("Accept", "*/*")
+                            .header("Range", "bytes=${segment.start}-${segment.endInclusive}")
+                            .apply {
+                                item.cookie?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) }
+                            }
+                            .build()
+                        http.newCall(request).execute().use { response ->
+                            val body = response.body ?: throw IOException("Empty response body.")
+                            if (response.code != 206 && !response.isSuccessful) {
+                                throw IOException("Server answered ${response.code}.")
+                            }
+                            FileOutputStream(files[index], false).use { output ->
+                                body.byteStream().use { input ->
+                                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                    while (true) {
+                                        ensureActive()
+                                        val read = input.read(buffer)
+                                        if (read < 0) break
+                                        output.write(buffer, 0, read)
+                                        val done = written.addAndGet(read.toLong())
+                                        val now = System.currentTimeMillis()
+                                        val previous = lastPublished.get()
+                                        if (now - previous >= 750 && lastPublished.compareAndSet(previous, now)) {
+                                            update(id) {
+                                                it.copy(
+                                                    status = DownloadStatus.DOWNLOADING,
+                                                    bytesWritten = done,
+                                                    totalBytes = total,
+                                                    updatedAt = now,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                output.flush()
+                            }
+                        }
+                        if (files[index].length() != segment.length) {
+                            throw IOException("The server sent a short range.")
+                        }
+                    }
+                }.awaitAll()
+            }
+            final.parentFile?.mkdirs()
+            FileOutputStream(final, false).use { output ->
+                files.forEach { segmentFile ->
+                    segmentFile.inputStream().use { input -> input.copyTo(output) }
+                }
+            }
+            val writtenBytes = final.length()
+            update(id) {
+                it.copy(
+                    status = DownloadStatus.DOWNLOADING,
+                    bytesWritten = writtenBytes,
+                    totalBytes = total,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            }
+        } catch (error: Throwable) {
+            final.delete()
+            throw error
+        } finally {
+            files.forEach { it.delete() }
         }
     }
 

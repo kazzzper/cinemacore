@@ -378,6 +378,7 @@ fun PlayerScreen(
             onSubtitle = viewModel::selectSubtitle,
             onRetryCommunitySubtitles = viewModel::retryCommunitySubtitles,
             onLoadMoreSubtitles = viewModel::loadMoreCommunitySubtitles,
+            onSearchProviderCaptions = viewModel::searchProviderCaptions,
             onNudgeSubtitle = viewModel::adjustSubtitleDelay,
             onApplySubtitleSync = viewModel::applySubtitleSyncSuggestion,
             onResetSubtitleSync = viewModel::resetSubtitleTiming,

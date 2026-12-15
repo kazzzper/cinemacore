@@ -14,6 +14,8 @@ struct PlaybackPreferencesScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.spacing6) {
                     qualitySection
+                    downloadSection
+                    regionSection
                     subtitlesSection
                 }
                 .padding(.horizontal, Layout.spacing4)
@@ -57,6 +59,87 @@ struct PlaybackPreferencesScreen: View {
             )
 
             Text("The quality a title starts on. A source that does not offer it falls back to the next best rendition.")
+                .font(.caption)
+                .foregroundStyle(theme.textSecondary.color)
+        }
+    }
+
+    private var downloadSection: some View {
+        VStack(alignment: .leading, spacing: Layout.spacing3) {
+            sectionHeader("DOWNLOADS")
+
+            Stepper(
+                "Simultaneous downloads: \(app.settings.maxConcurrentDownloads)",
+                value: Binding(
+                    get: { app.settings.maxConcurrentDownloads },
+                    set: { value in
+                        Task {
+                            await app.updateSettings {
+                                $0.maxConcurrentDownloads = min(
+                                    max(value, DownloadTuning.minConcurrent),
+                                    DownloadTuning.maxConcurrent
+                                )
+                            }
+                        }
+                    }
+                ),
+                in: DownloadTuning.minConcurrent...DownloadTuning.maxConcurrent
+            )
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(theme.surface.color)
+            )
+
+            Stepper(
+                "Connections per file: \(app.settings.connectionsPerFile)",
+                value: Binding(
+                    get: { app.settings.connectionsPerFile },
+                    set: { value in
+                        Task {
+                            await app.updateSettings {
+                                $0.connectionsPerFile = min(
+                                    max(value, DownloadTuning.minConnections),
+                                    DownloadTuning.maxConnections
+                                )
+                            }
+                        }
+                    }
+                ),
+                in: DownloadTuning.minConnections...DownloadTuning.maxConnections
+            )
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(theme.surface.color)
+            )
+
+            Text("Extra transfers stay queued until a slot is free. More connections can speed up large files on a fast link.")
+                .font(.caption)
+                .foregroundStyle(theme.textSecondary.color)
+        }
+    }
+
+    private var regionSection: some View {
+        VStack(alignment: .leading, spacing: Layout.spacing3) {
+            sectionHeader("PROVIDER REGION")
+
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 108), spacing: 10)],
+                spacing: 10
+            ) {
+                ForEach(ProviderRegion.all, id: \.code) { region in
+                    let selected = app.settings.resolvedProviderRegion.code == region.code
+                    pillButton(
+                        title: "\(region.code) · \(region.name)",
+                        selected: selected
+                    ) {
+                        Task { await app.setProviderRegion(region.code) }
+                    }
+                }
+            }
+
+            Text("Used for the region header, client info and timezone. Changing it starts a fresh provider session.")
                 .font(.caption)
                 .foregroundStyle(theme.textSecondary.color)
         }

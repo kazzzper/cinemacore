@@ -67,6 +67,15 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
     /// browser. Existing documents stored `.none` because that was the default,
     /// not because the viewer chose it.
     public var downloadGroupingMigrated: Bool
+    /// Items allowed to download at once (1...10, default 3).
+    public var maxConcurrentDownloads: Int
+    /// Parallel HTTP Range connections per file (1...32, default 10).
+    public var connectionsPerFile: Int
+    /// Provider identity region (ISO-3166 alpha-2). Header, client info and
+    /// timezone all come from this one value.
+    public var providerRegion: String
+    /// T-070 add-on flag, default off. Off means no tab and zero add-on requests.
+    public var liveTvEnabled: Bool
     /// Whether the first-run walkthrough has been seen through (or skipped).
     ///
     /// Stored rather than inferred from an empty library: a viewer can clear
@@ -88,6 +97,10 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         downloadSortAscending: Bool = false,
         downloadGrouping: DownloadGrouping = .none,
         downloadGroupingMigrated: Bool = false,
+        maxConcurrentDownloads: Int = DownloadTuning.defaultConcurrent,
+        connectionsPerFile: Int = DownloadTuning.defaultConnections,
+        providerRegion: String = ProviderRegion.defaultCode,
+        liveTvEnabled: Bool = false,
         hasCompletedOnboarding: Bool = false
     ) {
         self.catalogSourceMode = catalogSourceMode
@@ -104,7 +117,16 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         self.downloadSortAscending = downloadSortAscending
         self.downloadGrouping = downloadGrouping
         self.downloadGroupingMigrated = downloadGroupingMigrated
+        self.maxConcurrentDownloads = maxConcurrentDownloads
+        self.connectionsPerFile = connectionsPerFile
+        self.providerRegion = ProviderRegion.code(providerRegion)
+        self.liveTvEnabled = liveTvEnabled
         self.hasCompletedOnboarding = hasCompletedOnboarding
+    }
+
+    /// Always a validated code, even when an edited file stored junk.
+    public var resolvedProviderRegion: ProviderRegion {
+        ProviderRegion.resolve(providerRegion) ?? ProviderRegion.resolve(ProviderRegion.defaultCode)!
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -112,6 +134,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         case hiddenRails, categoryOrder, playbackSpeed, autoPlayNext
         case videoQuality
         case downloadSortKey, downloadSortAscending, downloadGrouping, downloadGroupingMigrated
+        case maxConcurrentDownloads, connectionsPerFile, providerRegion, liveTvEnabled
         case hasCompletedOnboarding
     }
 
@@ -145,6 +168,26 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
             Bool.self,
             forKey: .downloadGroupingMigrated
         ) ?? false
+        maxConcurrentDownloads = min(
+            max(
+                try container.decodeIfPresent(Int.self, forKey: .maxConcurrentDownloads)
+                    ?? DownloadTuning.defaultConcurrent,
+                DownloadTuning.minConcurrent
+            ),
+            DownloadTuning.maxConcurrent
+        )
+        connectionsPerFile = min(
+            max(
+                try container.decodeIfPresent(Int.self, forKey: .connectionsPerFile)
+                    ?? DownloadTuning.defaultConnections,
+                DownloadTuning.minConnections
+            ),
+            DownloadTuning.maxConnections
+        )
+        providerRegion = ProviderRegion.code(
+            try container.decodeIfPresent(String.self, forKey: .providerRegion) ?? ""
+        )
+        liveTvEnabled = try container.decodeIfPresent(Bool.self, forKey: .liveTvEnabled) ?? false
         hasCompletedOnboarding = try container.decodeIfPresent(
             Bool.self,
             forKey: .hasCompletedOnboarding

@@ -34,4 +34,31 @@ interface CatalogRepository {
 
     /** Words the source is trending now. An empty list hides the block. */
     suspend fun hotSearches(): List<String> = emptyList()
+
+    /** Curated discovery list. An empty list hides the home rail. */
+    suspend fun discovery(): List<Subject> = emptyList()
+
+    /** Provider caption search by free text. Empty hides the picker field. */
+    suspend fun searchSubtitles(query: String): List<CaptionHit> = emptyList()
+
+    /** The provider's filter chip schema. */
+    suspend fun filters(subjectType: Int): List<FilterGroup> = emptyList()
+
+    /** Narrow the loaded catalogue by a genre/year pair. */
+    suspend fun browse(selection: FilterSelection): List<Subject> {
+        val page = home()
+        val seen = HashSet<String>()
+        return page.sections.flatMap { it.items }
+            .filter { it.id.isNotEmpty() && seen.add(it.id) && FilterMatcher.matches(it, selection) }
+            .sortedBy { it.title }
+    }
+
+    /** One cast member with their credited titles. */
+    suspend fun person(name: String): Person = Person(name = name)
+
+    /** T-070: Live TV add-on routes; empty when the add-on flag is off. */
+    suspend fun liveCountries(): List<LiveCountry> = emptyList()
+
+    suspend fun liveChannels(countryCode: String, page: Int): LiveChannelPage =
+        LiveChannelPage(page = page)
 }

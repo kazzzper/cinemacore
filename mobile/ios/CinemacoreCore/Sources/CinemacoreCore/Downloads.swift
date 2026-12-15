@@ -432,9 +432,30 @@ public protocol DownloadTransport: Sendable {
     ) async throws(CinemacoreError) -> AsyncThrowingStream<Data, any Error>
 }
 
+/// User-adjustable queue limits (T-065). Clamped so an edited defaults file
+/// can never make the queue fail.
+public struct DownloadTuning: Sendable, Equatable {
+    public static let minConcurrent = 1
+    public static let maxConcurrent = 10
+    public static let defaultConcurrent = 3
+    public static let minConnections = 1
+    public static let maxConnections = 32
+    public static let defaultConnections = 10
+
+    public var maxConcurrent: Int
+    public var connectionsPerFile: Int
+
+    public init(maxConcurrent: Int = defaultConcurrent, connectionsPerFile: Int = defaultConnections) {
+        self.maxConcurrent = min(max(maxConcurrent, Self.minConcurrent), Self.maxConcurrent)
+        self.connectionsPerFile = min(max(connectionsPerFile, Self.minConnections), Self.maxConnections)
+    }
+}
+
 public struct DownloadConfiguration: Sendable {
     /// Items allowed to be `.downloading` at once.
     public var maxConcurrent: Int
+    /// Parallel HTTP Range transfers per item (1...32).
+    public var connectionsPerFile: Int
     /// Attempts per item before it is marked `.failed`.
     public var maxAttempts: Int
     /// First retry delay; doubles per attempt up to `maxBackoff`.
@@ -446,12 +467,17 @@ public struct DownloadConfiguration: Sendable {
 
     public init(
         maxConcurrent: Int = 3,
+        connectionsPerFile: Int = DownloadTuning.defaultConnections,
         maxAttempts: Int = 5,
         initialBackoff: TimeInterval = 1.0,
         maxBackoff: TimeInterval = 30,
         progressFlushBytes: Int64 = 1 << 20
     ) {
         self.maxConcurrent = maxConcurrent
+        self.connectionsPerFile = min(
+            max(connectionsPerFile, DownloadTuning.minConnections),
+            DownloadTuning.maxConnections
+        )
         self.maxAttempts = maxAttempts
         self.initialBackoff = initialBackoff
         self.maxBackoff = maxBackoff
@@ -468,9 +494,11 @@ public struct DownloadConfiguration: Sendable {
 public actor DownloadEngine {
     private let directory: URL
     private let transport: any DownloadTransport
-    private let configuration: DownloadConfiguration
+    private var configuration: DownloadConfiguration
+    private nonisolated let initialBackoff: TimeInterval
+    private nonisolated let maxBackoff: TimeInterval
     private let transfer: (any BackgroundTransferring)?
-    private let backgroundConfiguration: BackgroundTransferConfiguration
+    private var backgroundConfiguration: BackgroundTransferConfiguration
     private let fileManager = FileManager.default
     /// Resolves the caption tracks a finished item should keep. Injected by the
     /// app because it needs the catalog repository, which the queue has no
@@ -511,6 +539,8 @@ public actor DownloadEngine {
         self.directory = directory
         self.transport = transport
         self.configuration = configuration
+        self.initialBackoff = configuration.initialBackoff
+        self.maxBackoff = configuration.maxBackoff
         self.transfer = transfer
         self.backgroundConfiguration = backgroundConfiguration
     }
@@ -602,6 +632,17 @@ public actor DownloadEngine {
         emit()
         schedule()
         return added
+    }
+
+    /// Applies Settings changes at run time. A raised cap promotes parked
+    /// items on the next schedule pass; a lowered cap lets running items finish
+    /// and keeps the rest queued instead of failing them.
+    public func applyTuning(_ tuning: DownloadTuning) {
+        ensureLoaded()
+        configuration.maxConcurrent = tuning.maxConcurrent
+        configuration.connectionsPerFile = tuning.connectionsPerFile
+        backgroundConfiguration.maxInflight = tuning.connectionsPerFile
+        schedule()
     }
 
     /// Begins, or restarts, the scheduler. Calling it twice is a no-op for items
@@ -1726,8 +1767,8 @@ public actor DownloadEngine {
     /// `initialBackoff * 2^(attempts-1)`, capped. `attempt` is 1 for the first
     /// retry, which waits exactly `initialBackoff`.
     nonisolated func backoff(afterAttempt attempt: Int) -> TimeInterval {
-        let initial = max(0, configuration.initialBackoff)
-        let ceiling = max(0, configuration.maxBackoff)
+        let initial = max(0, initialBackoff)
+        let ceiling = max(0, maxBackoff)
         guard attempt > 1 else { return min(initial, ceiling) }
         return min(initial * pow(2, Double(attempt - 1)), ceiling)
     }

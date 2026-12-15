@@ -130,15 +130,20 @@ fun DownloadShowScreen(
             }
             seasons.forEach { (season, members) ->
                 item(key = "season-$season") {
-                    Text(
-                        text = if (season == 0) {
+                    SeasonHeader(
+                        title = if (season == 0) {
                             stringResource(R.string.downloads_show_episodes)
                         } else {
                             stringResource(R.string.downloads_show_season, season)
                         },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = CinemaColors.TextPrimary,
-                        modifier = Modifier.padding(top = CinemaSpacing.x3, bottom = CinemaSpacing.x1),
+                        members = members,
+                        onCancelRemaining = {
+                            scope.launch {
+                                members
+                                    .filter { it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED }
+                                    .forEach { app.pause(it.id) }
+                            }
+                        },
                     )
                 }
                 items(members, key = { it.id }) { item ->
@@ -183,6 +188,58 @@ fun DownloadShowScreen(
                 }
             },
         )
+    }
+}
+
+/** Aggregate progress for one season plus a cancel that keeps finished files. */
+@Composable
+private fun SeasonHeader(
+    title: String,
+    members: List<DownloadItem>,
+    onCancelRemaining: () -> Unit,
+) {
+    val total = members.sumOf { it.totalBytes }
+    val written = members.sumOf { minOf(it.bytesWritten, it.totalBytes) }
+    val finished = members.count { it.status == DownloadStatus.COMPLETED }
+    val progress = when {
+        total > 0 -> (written.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        members.isNotEmpty() -> finished.toFloat() / members.size.toFloat()
+        else -> 0f
+    }
+    val hasActive = members.any {
+        it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.QUEUED
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = CinemaSpacing.x3, bottom = CinemaSpacing.x1),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = CinemaColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            if (progress > 0f && progress < 1f) {
+                Text(
+                    text = "${(progress * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = CinemaColors.TextSecondary,
+                )
+            }
+            if (hasActive) {
+                TextButton(onClick = onCancelRemaining) { Text("Cancel remaining") }
+            }
+        }
+        if (progress > 0f && progress < 1f) {
+            LinearProgressIndicator(
+                progress = { progress },
+                color = CinemaColors.Brand,
+                trackColor = CinemaColors.Separator,
+                modifier = Modifier.fillMaxWidth().padding(top = CinemaSpacing.x1),
+            )
+        }
     }
 }
 

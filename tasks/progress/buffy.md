@@ -544,3 +544,81 @@ acceptance text and the sequence.
   and the SDUI/flags/ads/plans work (another agent's untracked plans).
 - `tasks.mjs add` now takes `--owner` and `--deps`, so assignments do not have to go through
   `claim` (which would flip the status to `doing`).
+- 2026-12-15T12:45:25.453Z — updated T-059: Verified: ArtworkStore/cache TTL tests and PlaybackSourcePolicy opening tests green in CinemacoreCore
+- 2026-12-15T12:45:25.500Z — done T-059
+- 2026-12-15T13:42:58.401Z — updated T-061: Probe complete: AniFam build (catalog+play+captions live), MX Player and Castle denied (play-info unproven); evidence in docs/PLAN-provider-expansion.md
+- 2026-12-15T13:42:58.454Z — done T-061
+- 2026-12-15T13:42:58.499Z — updated T-071: Gate failed: 9/9 live discovery subjects identical v1 vs v2 streams/resolutions; ADR-0008 records deletion of add-on
+- 2026-12-15T13:42:58.550Z — done T-071
+- 2026-12-15T14:03:50.512Z — updated T-062: Discovery feed: Go provider+catalog+GET /v1/discovery, contract, shared contracts/fixtures/discovery.json read by Go/Swift/Kotlin tests; Home rail on iOS+Android hidden when empty; providers without capability yield empty list
+- 2026-12-15T14:03:50.563Z — done T-062
+
+## 2026-12-15 — sibling backlog pass (Go gateway + shared fixtures; mobile partial)
+
+**Done and verified**
+- **T-059** verified and closed (ArtworkCache + PlaybackSourcePolicy opening tests green).
+- **T-061** probe complete: `docs/PLAN-provider-expansion.md` (live 2026-12-15). AniFam build
+  (public catalog + episode play HLS + subtitles); MX Player deny (`stream:null` anonymously);
+  Castle deny (catalog decrypts with public key+JNI suffix, play-info not proven).
+- **T-071** gate failed on live shadow: 9/9 discovery subjects had identical v1/v2 stream and
+  resolution sets; add-on deleted with route/contract tag/flag; `docs/adr/0008-playback-v2-shadow-gate.md`.
+- **T-062** discovery feed complete: Go provider `Discovery`, catalog `Discoverer`, `GET /v1/discovery`,
+  contract, `contracts/fixtures/discovery.json` read by Go, Swift (`DiscoveryExtrasTests`) and
+  Kotlin (`DiscoveryExtrasTest`); Home rail on iOS + Android hidden when empty.
+
+**Partial (claimed, still `doing`)**
+- **T-063**: Go `SearchSubtitles` + `GET /v1/subtitles/search`, shared `subtitle-search.json`,
+  Swift `searchSubtitles`/`CaptionHit`, Android `subtitleHits`/`CaptionHit` + tests. Remaining:
+  field in the iOS/Android subtitle picker; picking should call `SubtitleTrack` (already mapped).
+- **T-066**: Go `session.ResolveRegion`/`WithRegion` + `CINEMACORE_REGION`, `moviebox.ClassifyLockout`
+  (403/451/message; decoy still no-source), server 451 `region_locked` + tests; Android `CinemacoreError.Locked`
+  and 403/451 mapping; iOS `.locked` already existed. Remaining: Settings region picker on both,
+  wiring region into `MovieBoxSession.Identity` / `X-Client-Info` timezone, session re-bootstrap,
+  "Change region" action on the lock gate, golden classifier tests on mobile.
+- **T-067**: Go `Filters`/`Browse`/`Person` + `GET /v1/filters`, `/v1/browse`, `/v1/person`,
+  shared `filter-items.json`, Swift/Android `FilterMatcher`, decoders and repo methods + tests.
+  Remaining: filter chip UI and person screens on both surfaces.
+- **T-069**: `core/addons/stremio` protocol library + tests (manifest normalize, catalog, stream
+  labels, HTTP-only filter, broken manifest rejected). Remaining: on-device addon store + browse/stream UI
+  on iOS/Android (no gateway route by design).
+- **T-070**: `core/addons/livetv` (`Countries`, `Channels` with `hasMore`, `Channel`, `PrimaryHLS`),
+  `CINEMACORE_ADDONS=live-tv` gated `/v1/addons/live/{countries,channels,channels/{id}}`,
+  contract, shared fixtures (`tv-country-list.json` live 151 countries — was 145 on 2026-12-12,
+  `tv-channel-list-US.json` 10/page, `tv-channel-list-GB-empty.json`). Flag-off 404 test.
+  Remaining: flag-gated Live tab on iOS/Android (country list, US paging, GB empty state, HLS
+  playback with no MovieBox headers).
+
+**Done this session**
+- **T-063** subtitle-picker search UI both platforms; **T-064** whole-season aggregate progress
+  and "Cancel remaining" both; **T-065** download concurrency/connections tuning both (Android
+  segmented Range; iOS foreground single-stream/background connection cap); **T-066** region
+  picker, identity wiring, Locked message + Change region gate both; **T-067** filter chips and
+  person screens both.
+- **T-070 (doing)**: default-off Live tab on iOS + Android (Settings toggle, country list, US
+  paging, GB empty state, direct-HLS playback via gateway routes). Built-in provider direct mode
+  is not wired; flag-off makes no requests.
+- **T-069 (doing)**: direct-URL player path on both for add-on streams; no on-device Stremio
+  store/catalog/stream UI yet.
+
+**Not started** (still `todo`)
+- **T-068** OTT hub (declared dependency T-056 still todo; no backend yet),
+  **T-072** Cast/DLNA (needs device pass; not started).
+
+**Checks run**
+- `go build ./...`, `go test ./... -race`, `make check` — green.
+- `swift test` in `CinemacoreCore` — 494 tests / 75 suites green; `./scripts/xtool dev build` — green.
+- Android `:app:compileDebugKotlin` and full `:app:testDebugUnitTest` — green; lint/assemble not rerun.
+- 2026-12-15 session: iOS app build green after T-063/064/066/067/070 edits; Core focused suites green; Android compile + full unit tests green; no device run.
+- No device run for any mobile change.
+- 2026-12-15T14:08:12.393Z — updated T-063: Go provider+route+shared fixture; Swift/Android CaptionHit decoders+repo methods+tests green; picker search field UI still missing
+- 2026-12-15T14:08:12.444Z — updated T-066: Go region resolver+classifier+451 route+golden tests; Android Locked mapping; Swift locked existing; Settings region picker + identity wiring + Change region gate still missing
+- 2026-12-15T14:08:12.490Z — updated T-067: Go filters/browse/person routes + shared fixture; Swift/Kotlin matchers+decoders+repo methods+tests green; chip/person UI still missing
+- 2026-12-15T14:08:12.538Z — updated T-069: core/addons/stremio protocol lib + tests green (device-side design); no iOS/Android addon UI yet
+- 2026-12-15T14:08:12.587Z — updated T-070: Go livetv addon + gated routes + contract + fixtures + flag-off 404 test; Live tab UI not built
+- 2026-12-15T15:53:32.784Z — done T-063: Subtitle picker search UI wired on iOS and Android; provider hits become ordinary tracks. Android compile+tests green; iOS app build green.
+- 2026-12-15T15:53:32.836Z — done T-064: Whole-season downloads show aggregate progress and cancel remaining on iOS and Android; compile/build green.
+- 2026-12-15T15:53:32.880Z — done T-065: Download tuning 1-10/1-32 with defaults 3/10, settings sliders/steppers, dynamic scheduler and segmented Range (Android) / background connection cap (iOS); tests green.
+- 2026-12-15T15:53:32.938Z — done T-066: Single region resolver feeds header/client-info/timezone, Settings region picker, 403/451 Locked message + Change region gate on iOS and Android; tests + builds green.
+- 2026-12-15T15:53:32.985Z — done T-067: Filter chips and person pages wired on iOS and Android; unknown filter values skipped; person on cast tap; compile/build green.
+- 2026-12-15T15:53:33.031Z — updated T-070: Live tab (flag off by default) on iOS and Android with country list, US paging, GB empty state and direct-HLS playback via gateway routes; built-in provider direct mode not wired yet; compile/build green.
+- 2026-12-15T15:53:33.082Z — updated T-069: Direct URL playback path added for add-on streams on iOS and Android; on-device Stremio store/catalog/stream UI not built yet.

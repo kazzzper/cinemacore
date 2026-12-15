@@ -100,6 +100,79 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
             .filter { !$0.isEmpty }
     }
 
+    public func discovery() async throws(CinemacoreError) -> [Subject] {
+        let out: Envelope<ItemsPage> = try await envelope(
+            "POST",
+            "/wefeed-mobile-bff/subject-api/daily-movie-rec",
+            body: #"{"page":1,"pageSize":20}"#
+        )
+        return (out.data?.items ?? []).map(\.subject)
+    }
+
+    public func searchSubtitles(query: String) async throws(CinemacoreError) -> [CaptionHit] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        let out: Envelope<SubtitleSearchWire> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/subject-api/subtitle-search?q=\(escaped(trimmed))"
+        )
+        return (out.data?.items ?? out.data?.list ?? []).compactMap { hit in
+            guard !hit.url.isEmpty else { return nil }
+            return CaptionHit(
+                title: hit.title,
+                lang: hit.lang ?? hit.lan ?? hit.language ?? "",
+                name: hit.lanName ?? hit.languageName ?? hit.name,
+                url: hit.url,
+                format: hit.format ?? captionFormat(hit.url),
+                release: hit.release ?? hit.releaseName
+            )
+        }
+    }
+
+    public func filters(subjectType: Int) async throws(CinemacoreError) -> [FilterGroup] {
+        let out: Envelope<FilterSchemaWire> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/subject-api/filter-items?page=1&pageSize=24"
+        )
+        var groups: [FilterGroup] = []
+        for typeList in out.data?.typeList ?? [] where subjectType == 0 || typeList.subjectType == subjectType {
+            for item in typeList.items ?? [] {
+                guard let key = item.filterType, !key.isEmpty, let values = item.filterVals, !values.isEmpty else { continue }
+                groups.append(FilterGroup(key: key, title: item.title ?? key, values: values))
+            }
+        }
+        return groups
+    }
+
+    public func browse(selection: FilterSelection) async throws(CinemacoreError) -> [Subject] {
+        let page = try await home()
+        var seen = Set<String>()
+        return page.sections.flatMap(\.items).filter { subject in
+            guard !subject.id.isEmpty, seen.insert(subject.id).inserted else { return false }
+            return FilterMatcher.matches(subject, selection: selection)
+        }.sorted { $0.title < $1.title }
+    }
+
+    public func person(name: String) async throws(CinemacoreError) -> Person {
+        let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !wanted.isEmpty else { return Person(name: name) }
+        var titles: [Subject] = []
+        var seen = Set<String>()
+        var role: String?
+        var avatar: String?
+        let page = try await home()
+        var pool = page.sections.flatMap(\.items)
+        if let curated = try? await discovery() { pool.append(contentsOf: curated) }
+        for subject in pool where !subject.id.isEmpty && seen.insert(subject.id).inserted {
+            guard let member = subject.cast.first(where: { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }) else { continue }
+            titles.append(subject)
+            if role == nil { role = member.role }
+            if avatar == nil { avatar = member.avatar }
+        }
+        let unique = titles.sorted { $0.title < $1.title }
+        return Person(name: wanted, role: role, avatar: avatar, titles: unique)
+    }
+
     public func seasons(subjectID: String) async throws(CinemacoreError) -> [Season] {
         let info: Envelope<SeasonInfo> = try await envelope(
             "GET", "/wefeed-mobile-bff/subject-api/season-info?subjectId=\(subjectID)"
@@ -618,7 +691,7 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
             return .data(try await session.call(method, path, body: body))
         } catch {
             // `call` is typed-throws, so the binding is already a `SessionError`.
-            return .failed(Self.map(error))
+            return .failed(map(error))
         }
     }
 
@@ -640,14 +713,20 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         }
     }
 
-    static func map(_ error: MovieBoxSession.SessionError) -> CinemacoreError {
+    /// T-066: only a provider 403/451 is a region refusal; the decoy clip is
+    /// still handled by StreamRecovery as "no source", never as locked.
+    func map(_ error: MovieBoxSession.SessionError) -> CinemacoreError {
         switch error {
         case .noHosts:
             .offline
         case .transport(let code):
             .transport(code)
         case .http(let status, let body):
-            .http(status: status, code: nil, message: body)
+            if status == 403 || status == 451 {
+                .locked(reason: "Not available in \(session.regionCode). Change the region in Settings.")
+            } else {
+                .http(status: status, code: nil, message: body)
+            }
         case .badResponse:
             .upstream("The gateway returned an unreadable response.")
         }

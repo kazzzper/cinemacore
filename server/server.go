@@ -12,8 +12,11 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/solo12345689/cinemacore/core/addons/livetv"
 	"github.com/solo12345689/cinemacore/core/catalog"
+	"github.com/solo12345689/cinemacore/core/models"
 	"github.com/solo12345689/cinemacore/core/provider"
+	"github.com/solo12345689/cinemacore/core/session"
 )
 
 // Server is the HTTP surface for the catalog.
@@ -22,6 +25,7 @@ type Server struct {
 	version  string
 	specPath string
 	log      *slog.Logger
+	session  *session.Client
 }
 
 // Options configures a Server.
@@ -30,6 +34,8 @@ type Options struct {
 	Version  string
 	SpecPath string
 	Logger   *slog.Logger
+	// Session backs the opt-in add-on routes; nil leaves the routes unmounted.
+	Session *session.Client
 }
 
 // New builds a Server.
@@ -37,7 +43,7 @@ func New(o Options) *Server {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
-	return &Server{cat: o.Catalog, version: o.Version, specPath: o.SpecPath, log: o.Logger}
+	return &Server{cat: o.Catalog, version: o.Version, specPath: o.SpecPath, log: o.Logger, session: o.Session}
 }
 
 // Handler returns the routed HTTP handler.
@@ -54,8 +60,121 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/detail/{id}", s.detail)
 	mux.HandleFunc("GET /v1/detail/{id}/seasons", s.seasons)
 	mux.HandleFunc("GET /v1/detail/{id}/related", s.related)
+	mux.HandleFunc("GET /v1/discovery", s.discovery)
+	mux.HandleFunc("GET /v1/subtitles/search", s.subtitleSearch)
+	mux.HandleFunc("GET /v1/filters", s.filters)
+	mux.HandleFunc("GET /v1/browse", s.browse)
+	mux.HandleFunc("GET /v1/person", s.person)
 	mux.HandleFunc("GET /v1/play", s.play)
+	if livetv.Enabled() && s.session != nil {
+		mux.HandleFunc("GET /v1/addons/live/countries", s.liveCountries)
+		mux.HandleFunc("GET /v1/addons/live/channels", s.liveChannels)
+		mux.HandleFunc("GET /v1/addons/live/channels/{id}", s.liveChannel)
+	}
 	return mux
+}
+
+// discovery answers with an empty list when the provider has no curated feed.
+func (s *Server) discovery(w http.ResponseWriter, r *http.Request) {
+	items, err := s.cat.Discovery(r.Context())
+	if err != nil {
+		s.fail(w, "discovery", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// subtitleSearch returns provider caption hits; an empty or failing search is
+// a normal answer the client hides its field for.
+func (s *Server) subtitleSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	if q == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"items": []models.CaptionHit{}})
+		return
+	}
+	items, err := s.cat.SearchSubtitles(r.Context(), q)
+	if err != nil {
+		s.fail(w, "subtitles/search", err)
+		return
+	}
+	if items == nil {
+		items = []models.CaptionHit{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) filters(w http.ResponseWriter, r *http.Request) {
+	kind, err := intParam(r.URL.Query().Get("subjectType"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_subject_type", err.Error())
+		return
+	}
+	groups, err := s.cat.Filters(r.Context(), kind)
+	if err != nil {
+		s.fail(w, "filters", err)
+		return
+	}
+	if groups == nil {
+		groups = []models.FilterGroup{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"groups": groups})
+}
+
+func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	items, err := s.cat.Browse(r.Context(), models.FilterSelection{Genre: q.Get("genre"), Year: q.Get("year")})
+	if err != nil {
+		s.fail(w, "browse", err)
+		return
+	}
+	if items == nil {
+		items = []models.Subject{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) person(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	p, err := s.cat.Person(r.Context(), name)
+	if err != nil {
+		s.fail(w, "person", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Server) liveCountries(w http.ResponseWriter, r *http.Request) {
+	items, err := livetv.New(s.session).Countries(r.Context())
+	if err != nil {
+		s.fail(w, "addons/live/countries", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) liveChannels(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page, err := intParam(q.Get("page"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_page", err.Error())
+		return
+	}
+	out, err := livetv.New(s.session).Channels(r.Context(), q.Get("country"), page)
+	if err != nil {
+		s.fail(w, "addons/live/channels", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) liveChannel(w http.ResponseWriter, r *http.Request) {
+	ch, err := livetv.New(s.session).Channel(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, "addons/live/channel", err)
+		return
+	}
+	livetv.LogChannel(s.log, ch)
+	writeJSON(w, http.StatusOK, ch)
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
@@ -212,6 +331,18 @@ func intParam(raw string) (int, error) {
 // as a successful play payload.
 func (s *Server) fail(w http.ResponseWriter, op string, err error) {
 	s.log.Error("request failed", "op", op, "err", err)
+	var locked interface {
+		RegionLocked() bool
+		LockedRegion() string
+	}
+	if errors.As(err, &locked) && locked.RegionLocked() {
+		region := locked.LockedRegion()
+		if region == "" {
+			region = "this region"
+		}
+		writeErr(w, http.StatusUnavailableForLegalReasons, "region_locked", "Not available in "+region)
+		return
+	}
 	if provider.IsUnavailable(err) {
 		writeErr(w, http.StatusBadGateway, "stream_unavailable", err.Error())
 		return

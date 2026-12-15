@@ -2,6 +2,7 @@ package com.cinemacore.app.data.direct
 
 import java.io.IOException
 import java.io.InterruptedIOException
+import com.cinemacore.app.domain.ProviderRegion
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -66,24 +67,26 @@ class MovieBoxSession(
     timeoutMillis: Long = 20_000,
     private val cacheTtlMillis: Long = 300_000,
     private val deviceId: String = DeviceId.generate(),
+    region: String = ProviderRegion.DEFAULT_CODE,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
 
     private data class Identity(
         val userAgent: String = "MovieBox/4.0.02 (Android 14; Pixel 6)",
         val appId: String = "4U01pxRu278GqCZKY9",
-        val region: String = "IN",
+        val region: String,
+        val timezone: String,
         val lang: String = "en",
         val os: String = "android",
         val appVersion: String = "4.0.02",
         val signVersion: String = "2.0",
         // `device_id` must be a 32-hex Android id: the gateway answers 406
         // "find no content" on content endpoints for IMEI-shaped 15-digit ids.
-        val clientInfo: String = "",
+        val clientInfo: String,
     ) {
         companion object {
-            fun clientInfo(deviceId: String): String =
-                """{"device_id":"$deviceId","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}"""
+            fun clientInfo(deviceId: String, region: String, timezone: String): String =
+                """{"device_id":"$deviceId","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"$region","timezone":"$timezone"}"""
         }
     }
 
@@ -100,7 +103,14 @@ class MovieBoxSession(
 
     private data class CacheEntry(val expiresAt: Long, val data: ByteArray)
 
-    private val identity = Identity(clientInfo = Identity.clientInfo(deviceId))
+    private val identity = (ProviderRegion.resolve(region) ?: ProviderRegion.resolve(ProviderRegion.DEFAULT_CODE)!!)
+        .let { resolved ->
+            Identity(
+                region = resolved.code,
+                timezone = resolved.timezone,
+                clientInfo = Identity.clientInfo(deviceId, resolved.code, resolved.timezone),
+            )
+        }
     private val client = http.newBuilder()
         .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .build()
@@ -111,6 +121,9 @@ class MovieBoxSession(
     private var token = ""
     private var hostIndex = 0
     private val cache = LinkedHashMap<String, CacheEntry>()
+
+    /** The validated region this session stamps on the header and client info. */
+    val regionCode: String get() = identity.region
 
     /** The current bearer token, or `""` before a guest login. */
     fun currentToken(): String = synchronized(stateLock) { token }

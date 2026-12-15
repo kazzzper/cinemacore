@@ -30,11 +30,17 @@ public actor MovieBoxSession {
     public struct Identity: Sendable {
         var userAgent = "MovieBox/4.0.02 (Android 14; Pixel 6)"
         var appID = "4U01pxRu278GqCZKY9"
-        var region = "IN"
+        var region: String
+        var timezone: String
         var lang = "en"
         var os = "android"
         var appVersion = "4.0.02"
         var signVer = "2.0"
+
+        init(region: String = "IN", timezone: String = "Asia/Kolkata") {
+            self.region = region
+            self.timezone = timezone
+        }
         /// JSON for the `X-Client-Info` header. `device_id` is required for the
         /// guest bootstrap (verified live: 400 PARAMS_ERROR without it), and it
         /// must be a 32-hex Android id: an IMEI-shaped 15-digit id is answered
@@ -44,7 +50,7 @@ public actor MovieBoxSession {
         /// of the app look like the same device, and a filtered identity is
         /// answered 406 on some clusters.
         var clientInfo: String {
-            #"{"device_id":"\#(DeviceIdentity.current)","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}"#
+            #"{"device_id":"\#(DeviceIdentity.current)","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"\#(region)","timezone":"\#(timezone)"}"#
         }
     }
 
@@ -52,7 +58,7 @@ public actor MovieBoxSession {
     private let timeout: TimeInterval
     private let session: URLSession
     private let maxResponseBytes = 8 << 20
-    private let identity = Identity()
+    private nonisolated let identity: Identity
     private let now: @Sendable () -> Int64
 
     private var hostIndex = 0
@@ -67,14 +73,20 @@ public actor MovieBoxSession {
         timeout: TimeInterval = 20,
         cacheTTL: TimeInterval = 300,
         session: URLSession? = nil,
+        region: String = "IN",
         now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
     ) {
+        let resolved = ProviderRegion.resolve(region) ?? ProviderRegion.resolve("IN")!
+        self.identity = Identity(region: resolved.code, timezone: resolved.timezone)
         self.hosts = hosts
         self.timeout = timeout
         self.cacheTTL = cacheTTL
         self.session = session ?? URLSession(configuration: .ephemeral)
         self.now = now
     }
+
+    /// The validated region this session stamps on the header and client info.
+    public nonisolated var regionCode: String { identity.region }
 
     /// The default host pool, matching the Go client's.
     public static let defaultHosts = [
@@ -91,13 +103,15 @@ public actor MovieBoxSession {
     public init(
         timeout: TimeInterval = 20,
         cacheTTL: TimeInterval = 300,
-        session: URLSession? = nil
+        session: URLSession? = nil,
+        region: String = "IN"
     ) {
         self.init(
             hosts: Self.defaultHosts,
             timeout: timeout,
             cacheTTL: cacheTTL,
-            session: session
+            session: session,
+            region: region
         )
     }
 
