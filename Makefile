@@ -5,7 +5,7 @@ IOS := mobile/ios/Cinemacore
 ANDROID := mobile/android
 RELEASE_DIR := $(CURDIR)/release
 
-.PHONY: help version check tag changelog build test test-go test-swift test-android \
+.PHONY: help version check fmt tag changelog build test test-go test-swift test-android \
 	dev-ios dev-android \
 	ios-xtool ios-ipa ios-xcode ios-release android android-apk android-release \
 	tag-release release release-dry-run web
@@ -15,7 +15,7 @@ help:
 	  'Cinemacore builds (artifacts land in release/, gitignored)' \
 	  '' \
 	  '  make version                 generate iOS xcconfig + CI plist from VERSION' \
-	  '  make check                   validate VERSION and tag format' \
+	  '  make check                   validate VERSION, tag format and gofmt' \
 	  '  make changelog               preview the section the next release records' \
 	  '  make tag                     tag the current commit with VERSION (local)' \
 	  '  make build                   versioned Go build + versioned debug APK' \
@@ -46,7 +46,12 @@ help:
 version:
 	./scripts/generate-version
 
-check:
+# CI's first Go gate (ci.yml Format). Run it here so whitespace drift never
+# reaches the remote.
+fmt:
+	@test -z "$$(gofmt -l .)" || { echo "gofmt needed: $$(gofmt -l .)"; exit 1; }
+
+check: fmt
 	./scripts/version --check
 
 # Tag the version already in VERSION; `make release` bumps and tags in one go.
