@@ -377,27 +377,12 @@ fun EmptyView(
     message: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(CinemaSpacing.x6),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Wordmark()
-        Spacer(Modifier.height(CinemaSpacing.x5))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = CinemaColors.TextPrimary,
-        )
-        Spacer(Modifier.height(CinemaSpacing.x2))
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = CinemaColors.TextSecondary,
-        )
-    }
+    EditorialEmptyPanel(
+        title = title,
+        message = message,
+        icon = Icons.Filled.Star,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -406,28 +391,15 @@ fun ErrorView(
     onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(CinemaSpacing.x6),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+    EditorialEmptyPanel(
+        title = stringResource(
+            if (error.requiresGate) R.string.state_locked else R.string.state_load_failed,
+        ),
+        message = error.userMessage,
+        icon = Icons.Filled.Close,
+        modifier = modifier,
     ) {
-        Text(
-            text = stringResource(
-                if (error.requiresGate) R.string.state_locked else R.string.state_load_failed,
-            ),
-            style = MaterialTheme.typography.titleLarge,
-            color = CinemaColors.TextPrimary,
-        )
-        Spacer(Modifier.height(CinemaSpacing.x2))
-        Text(
-            text = error.userMessage,
-            style = MaterialTheme.typography.bodyMedium,
-            color = CinemaColors.TextSecondary,
-        )
         if (onRetry != null && error.isRetryable) {
-            Spacer(Modifier.height(CinemaSpacing.x4))
             TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
         }
     }

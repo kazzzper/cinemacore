@@ -71,11 +71,16 @@ struct HomeScreen: View {
             ? []
             : ContinueWatching.points(from: app.history)
         if sections.isEmpty && resume.isEmpty {
-            ContentUnavailableView(
-                "Every rail is hidden",
-                systemImage: "rectangle.stack.slash",
-                description: Text("Turn a rail back on in Settings.")
-            )
+            EditorialEmptyPanel(
+                title: "Every rail is hidden",
+                message: "Turn a rail back on in Manage Categories to restore your home programme.",
+                systemImage: "rectangle.stack.slash"
+            ) {
+                NavigationLink(value: Route.manageCategories) {
+                    Text("Manage Categories")
+                }
+                .glassButton(prominent: true)
+            }
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Layout.spacing6) {
@@ -85,12 +90,38 @@ struct HomeScreen: View {
                     if !resume.isEmpty {
                         continueWatching(resume)
                     }
+                    let firstID = sections.first?.id
                     ForEach(sections) { section in
-                        RailView(section: section)
+                        if section.id == firstID && section.items.count >= 3 {
+                            topTenRail(section)
+                        } else {
+                            RailView(section: section)
+                        }
                     }
                 }
                 .padding(.vertical, Layout.spacing4)
             }
+        }
+    }
+
+    private func topTenRail(_ section: CatalogSection) -> some View {
+        VStack(alignment: .leading, spacing: Layout.spacing3) {
+            RailHeader(title: section.title)
+
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: Layout.spacing3) {
+                    ForEach(Array(section.items.prefix(10).enumerated()), id: \.element.id) { idx, subject in
+                        NavigationLink(value: Route.detail(subject)) {
+                            Top10PosterView(subject: subject, rank: idx + 1)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, Layout.spacing4)
+                .padding(.vertical, 2)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
         }
     }
 
@@ -107,27 +138,13 @@ struct HomeScreen: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: Layout.spacing3) {
                     ForEach(points) { point in
-                        NavigationLink(value: Route.player(PlaybackRequest(resume: point))) {
-                            VStack(alignment: .leading, spacing: Layout.spacing1) {
-                                RemoteImage(url: posterURL(point.poster))
-                                    .frame(width: 132, height: 198)
-                                    .clipped()
-                                    .clipShape(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    )
-                                    .overlay(alignment: .bottom) { resumeProgress(point) }
-
-                                Text(point.title)
-                                    .font(Typography.rowTitle)
-                                    .foregroundStyle(theme.textPrimary.color)
-                                    .lineLimit(1)
-
-                                Text(resumeLine(point))
-                                    .font(Typography.metadata)
-                                    .foregroundStyle(theme.textSecondary.color)
-                                    .lineLimit(1)
-                            }
-                            .frame(width: 132, alignment: .leading)
+                        let req = PlaybackRequest(resume: point)
+                        NavigationLink(value: Route.player(req)) {
+                            ContinueWatchingCard(
+                                subject: req.subject,
+                                progress: point.progress,
+                                subtitle: resumeLine(point)
+                            )
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(resumeLabel(point))

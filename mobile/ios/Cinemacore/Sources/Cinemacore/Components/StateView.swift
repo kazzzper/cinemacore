@@ -34,11 +34,11 @@ struct StateView<Value: Sendable, Content: View>: View {
 
         case .empty:
             terminal {
-                ContentUnavailableView {
-                    Label(emptyTitle, systemImage: emptyIcon)
-                } description: {
-                    if let emptyMessage { Text(emptyMessage) }
-                } actions: {
+                EditorialEmptyPanel(
+                    title: emptyTitle,
+                    message: emptyMessage,
+                    systemImage: emptyIcon
+                ) {
                     // "The provider sent nothing" is not something a viewer can
                     // retry into working, so an empty screen needs the same exit a
                     // permanent failure does.
@@ -51,11 +51,11 @@ struct StateView<Value: Sendable, Content: View>: View {
 
         case .failed(let error):
             terminal {
-                ContentUnavailableView {
-                    Label("Something went wrong", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(error.userMessage)
-                } actions: {
+                EditorialEmptyPanel(
+                    title: "Something went wrong",
+                    message: error.userMessage,
+                    systemImage: "exclamationmark.triangle"
+                ) {
                     if error.isRetryable, let retry {
                         Button("Try Again") { Task { await retry() } }
                             .glassButton(prominent: true)
@@ -69,11 +69,11 @@ struct StateView<Value: Sendable, Content: View>: View {
 
         case .locked(let error):
             terminal {
-                ContentUnavailableView {
-                    Label("Not available", systemImage: "lock")
-                } description: {
-                    Text(error.userMessage)
-                } actions: {
+                EditorialEmptyPanel(
+                    title: "Not available",
+                    message: error.userMessage,
+                    systemImage: "lock"
+                ) {
                     if let returnAction {
                         Button(returnTitle, action: returnAction)
                             .glassButton(prominent: true)

@@ -57,7 +57,9 @@ import com.cinemacore.app.domain.ResumePoint
 import com.cinemacore.app.domain.Section
 import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.ui.CinemacoreViewModel
+import com.cinemacore.app.ui.components.ContinueWatchingCard
 import com.cinemacore.app.ui.components.HeroScrim
+import com.cinemacore.app.ui.components.Top10PosterCard
 import com.cinemacore.app.ui.components.NoticeBanner
 import com.cinemacore.app.ui.components.Rail
 import com.cinemacore.app.ui.components.RemoteImage
@@ -223,11 +225,47 @@ private fun HomeContent(
         itemsIndexed(
             items = sections,
             key = { index, section -> "rail-$index-${section.title}" },
-        ) { _, section ->
-            Rail(
-                section = section,
-                onSubjectClick = onOpenDetail,
-            )
+        ) { index, section ->
+            if (index == 0 && section.items.size >= 3) {
+                Top10Rail(
+                    section = section,
+                    onSubjectClick = onOpenDetail,
+                )
+            } else {
+                Rail(
+                    section = section,
+                    onSubjectClick = onOpenDetail,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Top10Rail(
+    section: Section,
+    onSubjectClick: (Subject) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        SectionTitle(
+            text = section.title,
+            modifier = Modifier.padding(horizontal = CinemaSpacing.screenHorizontal),
+        )
+        Spacer(Modifier.height(CinemaSpacing.x3))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = CinemaSpacing.screenHorizontal),
+            horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x3),
+        ) {
+            itemsIndexed(
+                items = section.items.take(10),
+                key = { _, subject -> subject.id },
+            ) { idx, subject ->
+                Top10PosterCard(
+                    subject = subject,
+                    rank = idx + 1,
+                    onClick = { onSubjectClick(subject) },
+                )
+            }
         }
     }
 }
@@ -251,58 +289,26 @@ private fun ContinueWatchingRail(
                 items = points,
                 key = { "${it.subjectId}-${it.season}-${it.episode}" },
             ) { point ->
-                Column(
-                    modifier = Modifier
-                        .width(124.dp)
-                        .clip(RoundedCornerShape(CinemaShape.poster))
-                        .clickable { onPlay(PlaybackRequest.fromResume(point)) },
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(2f / 3f)
-                            .clip(RoundedCornerShape(CinemaShape.poster)),
-                    ) {
-                        RemoteImage(
-                            url = point.poster,
-                            modifier = Modifier.fillMaxSize(),
-                            contentDescription = point.title,
-                        )
-                        LinearProgressIndicator(
-                            progress = { point.progress.coerceIn(0f, 1f) },
-                            color = CinemaColors.Brand,
-                            trackColor = CinemaColors.Separator,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(3.dp),
-                        )
+                val req = PlaybackRequest.fromResume(point)
+                val subject = Subject(
+                    id = point.subjectId,
+                    title = point.title,
+                    poster = point.poster,
+                    kind = if (point.episode == null) "movie" else "series",
+                )
+                val remaining = remainingText(point)
+                val label = buildList {
+                    if (point.season != null && point.episode != null) {
+                        add("S${point.season}E${point.episode}")
                     }
-                    Spacer(Modifier.height(CinemaSpacing.x1))
-                    Text(
-                        text = point.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = CinemaColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val remaining = remainingText(point)
-                    val label = buildList {
-                        if (point.season != null && point.episode != null) {
-                            add("S${point.season}E${point.episode}")
-                        }
-                        remaining?.let(::add)
-                    }.joinToString(" · ")
-                    if (label.isNotEmpty()) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CinemaColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                    remaining?.let(::add)
+                }.joinToString(" · ")
+                ContinueWatchingCard(
+                    subject = subject,
+                    progress = point.progress,
+                    subtitle = label.ifEmpty { null },
+                    onClick = { onPlay(req) },
+                )
             }
         }
     }
