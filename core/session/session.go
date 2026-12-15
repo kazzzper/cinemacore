@@ -35,19 +35,19 @@ const (
 
 // Config configures a Client.
 type Config struct {
-	Hosts      []string
-	UserAgent  string
-	ClientInfo string
-	AppID      string
-	Region     string
-	Lang       string
-	OS         string
-	AppVersion string
+	Hosts       []string
+	UserAgent   string
+	ClientInfo  string
+	AppID       string
+	Region      string
+	Lang        string
+	OS          string
+	AppVersion  string
 	SignVer     string
 	ClientBuild string
 	Timeout     time.Duration
-	CacheTTL   time.Duration
-	Now        func() time.Time
+	CacheTTL    time.Duration
+	Now         func() time.Time
 }
 
 // Client is a signed, failover-aware gateway client. Safe for concurrent use.

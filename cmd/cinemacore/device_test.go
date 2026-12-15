@@ -37,11 +37,11 @@ func TestDeviceIDRejectsACorruptFile(t *testing.T) {
 
 func TestIsDeviceID(t *testing.T) {
 	cases := map[string]bool{
-		"aabbccddeeff00112233445566778899": true,
-		"AABBCCDDEEFF00112233445566778899": false,
-		"aabbccddeeff0011223344556677889":  false,
+		"aabbccddeeff00112233445566778899":  true,
+		"AABBCCDDEEFF00112233445566778899":  false,
+		"aabbccddeeff0011223344556677889":   false,
 		"aabbccddeeff00112233445566778899c": false,
-		"":                                 false,
+		"":                                  false,
 	}
 	for value, want := range cases {
 		if got := isDeviceID(value); got != want {
