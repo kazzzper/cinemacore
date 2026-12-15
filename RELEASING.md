@@ -127,8 +127,9 @@ Bump/channel behaviour:
 3. builds iOS on the `xcode-27` runner with signing disabled, verifies
    `AppFullVersion`/`CFBundleVersion`/`AppCommit` inside both apps, and packages
    an unsigned `.ipa` plus a simulator `.app.zip`;
-4. publishes the GitHub Release, marks `-alpha/-beta/-rc` as **prerelease**, and
-   attaches every artifact;
+4. publishes the GitHub Release, marks `-alpha/-beta/-rc` as **prerelease**
+   (and passes `make_latest: false`, so a beta never wears the Latest badge),
+   and attaches every artifact;
 5. force-updates the moving `stable` tag for a stable release, or `beta` for any
    prerelease.
 
