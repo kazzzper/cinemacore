@@ -12,6 +12,10 @@ Rules are derived, not invented. When upstream guidance changes, update the rule
 | `05-api-contract.md` | OpenAPI 3.1 spec · Google API Design Guide · oapi-codegen / swift-openapi-generator docs |
 | `06-testing.md` | TDD (Beck); Go testing docs; JUnit5/Kotest; Swift Testing; test-pyramid practice |
 | `07-git-commits.md` | Conventional Commits 1.0.0 · Google Engineering Practices |
+| `08-comments.md` | Google Engineering Practices · Clean Code |
+| `09-platform-parity.md` | Repo parity policy (`docs/PARITY.md`) |
+| `10-mobile-performance-stability.md` | Android Baseline Profiles & Compose Strong Skipping · Apple SwiftUI Performance · Airbnb/Netflix/DoorDash SDUI practices |
+| `11-responsive-adaptive-usability.md` | Apple HIG Adaptive Layouts (`ViewThatFits`, `NavigationSplitView`) · Material 3 Adaptive (`WindowSizeClass`, `NavigationSuiteScaffold`, `ListDetailPaneScaffold`) · `docs/DESIGN.md` |
 
 ## Signing contract references (authoritative)
 - `moviebox-internal-api/moviebox_api/utils.py` — reference Python implementation

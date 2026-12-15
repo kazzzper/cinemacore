@@ -25,8 +25,9 @@ Scope: `mobile/ios/`. Source: Swift API Design Guidelines, Apple HIG, Airbnb Swi
 - Secrets/tokens in **Keychain**, never `UserDefaults`/SwiftData.
 
 ## Networking & media
-- Contract-first: use the generated OpenAPI client. No hand-built request shapes.
+- Contract-first: use the generated OpenAPI client or centralized `Endpoints` in `CinemacoreCore`. No scattered request literals.
 - Media: `AVURLAssetHTTPHeaderFieldsKey`/`CookiesKey` first; loopback `swift-nio` proxy only when the ladder requires it. **Never hand-roll HTTP.**
+- Follow `10-mobile-performance-stability.md` for cold-start budget, `ETag` caching, `BootstrapLease` revocation, and `AVPlayer` lifecycle hygiene.
 
 ## Quality
 - `swift-format` / SwiftLint clean. Snapshot-test key screens. Verify on physical device (no simulator on Linux).

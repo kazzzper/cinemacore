@@ -23,6 +23,8 @@ Scope: `mobile/android/`. Source: Kotlin Coding Conventions, AndroidX Now in And
 ## DI & data
 - Hilt (or Koin) at the app boundary; constructor injection everywhere else.
 - Room for local, Retrofit/OkHttp (or Ktor) for remote. The API client comes from generated contract types.
+- `deviceSecret` and tokens in `EncryptedSharedPreferences`; never plain `SharedPreferences`.
+- Follow `10-mobile-performance-stability.md` for cold-start budget, Compose `@Immutable`/`key` stability, `ETag` caching, and `BootstrapLease` revocation.
 
 ## Quality
 - `ktlint` + detekt clean. `explicitApi()` on library modules.

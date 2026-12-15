@@ -16,6 +16,8 @@ Guidelines every agent and human follows in this repo. `AGENTS.md` links here; i
 | [`07-git-commits.md`](07-git-commits.md) | Commits & history — **enforced** by `.githooks/` |
 | [`08-comments.md`](08-comments.md) | Comments: the *why*, never the *what* |
 | [`09-platform-parity.md`](09-platform-parity.md) | iOS ⇄ Android parity — one feature, two surfaces |
+| [`10-mobile-performance-stability.md`](10-mobile-performance-stability.md) | Mobile performance, frame budget, caching, leases & SDUI safety |
+| [`11-responsive-adaptive-usability.md`](11-responsive-adaptive-usability.md) | Responsive/adaptive layouts, Dynamic Type, accessibility & UX |
 | [`sources.md`](sources.md) | Provenance for every rule above |
 
 ## Precedence

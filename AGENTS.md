@@ -50,18 +50,21 @@ Missing toolchain? `go` ✅ · `swift` ✅ (6.4.1) · `xtool` ✅. Android setup
 
 ### Build caches — never throw work away
 
-Both toolchains keep their outputs between runs; a clean is the exception, not the loop.
+Both toolchains (plus Go) keep their outputs between runs; a clean is the exception, not the loop. Full table in [`docs/BUILDING.md`](docs/BUILDING.md#build-caches--fast-incremental-loops).
 
-- Android: `org.gradle.caching`, the configuration cache and parallel execution are on in
+- **Go**: `go test` caches passing package results via `GOCACHE`. Run targeted packages (`go test ./core/session/...`) while iterating, then `go test ./... -race` once at the end. Avoid `-count=1` unless verifying non-flakiness.
+- **Android**: `org.gradle.caching`, the configuration cache, `kotlin.incremental`, and parallel execution are on in
   [`mobile/android/gradle.properties`](mobile/android/gradle.properties). Run `./gradlew` through the
-  daemon (the Makefile does); do **not** add `--no-daemon` and do **not** run `clean` unless a stale
+  daemon (the Makefile does); do **not** add `--no-daemon`, `--rerun-tasks`, or `clean` unless a stale
   output is the suspected cause. Prefer the narrowest task: `:app:compileDebugKotlin` while editing,
   then `:app:testDebugUnitTest :app:assembleDebug :app:lintDebug` once at the end.
-- iOS: `xtool`/SwiftPM reuse `.build` automatically. Keep using `./scripts/xtool dev build` for UI
-  checks; it reuses the SwiftPM cache and the versioned Info.plist wrapper. Never delete `.build` to
+- **iOS**: `CinemacoreCore` (`swift test --filter ...`) and `xtool` reuse `.build` automatically; `xcodebuild` reuses `DerivedData`. Keep using `./scripts/xtool dev build` for UI
+  checks; it reuses the SwiftPM cache and the versioned Info.plist wrapper. Never delete `.build` or run `swift package clean` to
   "fix" a failure — read the first error instead.
 - CI keeps `~/.gradle` and `.build` cached; local runs should mirror that. Report the cache state when
   a timing claim matters (`--console=plain` prints whether tasks were `FROM-CACHE`).
+- **Multi-agent builds**: Go (`GOCACHE`/`GOMODCACHE`) and `~/.gradle/caches` are safe to share across parallel agents. SwiftPM locks `.build/.lock`, so parallel iOS agents must use separate worktrees (or `--scratch-path` per agent) and never run `./gradlew --stop` or `clean` while peers are active.
+- **Smart memory/disk hygiene**: Never wipe hot caches (`~/.gradle/caches`, `.build/out`, `GOCACHE`). Only prune cold bloat (`release/` artifacts > 7d, unused `index-build/` on headless Linux, orphaned worktree `.build/`s, or duplicate idle Gradle daemons via `./gradlew --status`).
 
 ## 2. Agent + harness workflow (required)
 
@@ -115,8 +118,20 @@ node tasks/bin/tasks.mjs board            # regenerate BOARD.md
 | [`rules/07-git-commits.md`](rules/07-git-commits.md) | Conventional Commits (**enforced by hook**) |
 | [`rules/08-comments.md`](rules/08-comments.md) | Comments: the *why*, never the *what* |
 | [`rules/09-platform-parity.md`](rules/09-platform-parity.md) | iOS ⇄ Android parity — one feature, two surfaces |
+| [`rules/10-mobile-performance-stability.md`](rules/10-mobile-performance-stability.md) | Mobile performance, caching, leases & SDUI safety |
+| [`rules/11-responsive-adaptive-usability.md`](rules/11-responsive-adaptive-usability.md) | Responsive/adaptive layouts, Dynamic Type & usability |
 
 Provenance for every rule: [`rules/sources.md`](rules/sources.md).
+
+## 3.1 Agent Skills (`.agents/skills/`)
+
+Read the relevant `SKILL.md` before implementing UI, SDUI, remote config, or performance-critical mobile work:
+- [`design-research`](.agents/skills/design-research/SKILL.md) — evidence-based UI/UX decisions before coding
+- [`design-review`](.agents/skills/design-review/SKILL.md) — post-implementation visual & accessibility audit
+- [`sdui-mobile-builder`](.agents/skills/sdui-mobile-builder/SKILL.md) — SDUI v1 schema, validation, iOS/Android renderers & `native` escape hatches
+- [`mobile-performance-stability`](.agents/skills/mobile-performance-stability/SKILL.md) — cold start, 60/120fps rendering, bounded caches & lifecycle hygiene
+- [`remote-config-and-recovery`](.agents/skills/remote-config-and-recovery/SKILL.md) — bootstrap, server migration, lease revocation, 406 recovery, flags & ads
+- [`cross-platform-parity`](.agents/skills/cross-platform-parity/SKILL.md) — simultaneous iOS + Android delivery & verification
 
 ## 4. Style in one breath
 

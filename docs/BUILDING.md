@@ -16,6 +16,39 @@ Every app artifact is written to `release/`, which is gitignored. `make build`
 stamps the version from `VERSION` into the generated iOS inputs and into the
 Android APK, then leaves `release/Cinemacore-v<version>-debug.apk` behind.
 
+## Build caches & fast incremental loops
+
+Keep build caches warm across every toolchain. Never run `clean` (`./gradlew clean`, `swift package clean`, `go clean -cache`) or delete `.build/` / `~/.gradle/` as a troubleshooting step — read the first compiler error instead.
+
+| Toolchain | Fast edit-compile loop | Full verification (end of task) | Cache & flags |
+|---|---|---|---|
+| **Go** (`core/`, `server/`, `cmd/`) | `go test ./core/...` (targeted pkg) | `go test ./... -race` | Reuses `GOCACHE` & `GOMODCACHE`. Avoid `-count=1` during iteration unless checking for test flakiness. |
+| **Android** (`mobile/android/`) | `./gradlew :app:compileDebugKotlin` | `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug` | `org.gradle.caching`, `configuration-cache`, `parallel`, and `kotlin.incremental` are enabled in `gradle.properties`. Keep the daemon alive; **never** pass `--no-daemon`, `--rerun-tasks`, or `clean`. |
+| **iOS (Core)** (`mobile/ios/CinemacoreCore/`) | `swift test --filter <TestName>` | `swift test` | Reuses `.build/` incremental SwiftPM artifacts. |
+| **iOS (App)** (`mobile/ios/Cinemacore/`) | `./scripts/xtool dev build` | `make ios-xtool` / `make ios-xcode` | `xtool` reuses `.build/`; `xcodebuild` reuses `DerivedData` unless `-derivedDataPath` is wiped. |
+
+- **Version env stability**: `APP_FULL_VERSION`, `APP_BUILD_NUMBER`, and `APP_COMMIT` are inputs to Gradle's `BuildConfig` / manifest tasks. Keeping them stable (or using raw `./gradlew` defaults during tight loops, then `make android` once at the end) maximizes `FROM-CACHE` / `UP-TO-DATE` hits.
+- **Diagnostics**: Pass `--console=plain` to `./gradlew` when verifying cache hits (`FROM-CACHE` / `UP-TO-DATE`).
+
+### Multi-agent concurrency (zero lock contention)
+
+When multiple agents build or test in parallel (e.g., `git worktree` or `/swarm` `share`/`branch` workspaces):
+
+- **Go**: `GOCACHE` (`~/.cache/go-build`) and `GOMODCACHE` (`~/go/pkg/mod`) are content-addressed and concurrency-safe across agents. Share them freely.
+- **Android**: Share `~/.gradle/caches` across workspaces, but give each worktree its own `mobile/android/.gradle/` project lock and `app/build/`. **Never** run `./gradlew --stop` or `--no-daemon` while another agent may be building.
+- **iOS (SwiftPM / xtool)**: SwiftPM locks `.build/.lock`. Two agents in the **same** directory will stall or collide on `.build/.lock`. Parallel agents MUST work in separate worktrees/copies (each with its own `.build/`) or pass `--scratch-path <agent-dir>` while sharing `--cache-path ~/.cache/swiftpm` for downloaded dependencies.
+
+### Smart cache & memory hygiene (prune cold bloat, keep hot caches)
+
+Never run `clean` (`./gradlew clean`, `swift package clean`, `go clean -cache`) during active work — that destroys incremental speed. Instead, prune **only** cold or orphaned bloat when disk/RAM is tight:
+
+| Cache / Artifact | Observed Footprint | Keep Hot | Smart Pruning Rule |
+|---|---|---|---|
+| `~/.gradle/caches` | ~2.9 GB | Active `build-cache-1` & current deps | Let Gradle's age-based retention expire entries unused for 14+ days; check `./gradlew --status` and stop only duplicate/idle daemons if RAM is low. |
+| `CinemacoreCore/.build` & `Cinemacore/.build` | ~1.3 GB | `out/`, `checkouts/`, `repositories/` | Prune `index-build/` on headless Linux/CI if unused, and remove `.build/` only inside **deleted/orphaned** worktrees. |
+| `~/.cache/go-build` & `~/go/pkg/mod` | ~505 MB / 1.6 GB | Always keep | Go auto-trims `GOCACHE` by age (5 days). Never wipe `go-build` mid-iteration. |
+| `cinemacore/release/` | ~99 MB | Latest 2 builds | Prune old `.apk` / `.ipa` / `.app.zip` artifacts older than 7 days. |
+
 ## Run on a device
 
 ```bash
