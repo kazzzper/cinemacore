@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import UIKit
 import CinemacoreCore
 
@@ -20,6 +21,7 @@ final class ArtworkStore {
     private let session: URLSession
     private let memory = NSCache<NSURL, UIImage>()
     private var inFlight: [URL: Task<UIImage?, Never>] = [:]
+    private var writesSinceTrim = 0
 
     private init() {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -48,47 +50,76 @@ final class ArtworkStore {
         if let hit = memory.object(forKey: url as NSURL) { return hit }
         if let running = inFlight[url] { return await running.value }
 
-        let task = Task<UIImage?, Never> { [directory, session] in
+        let task = Task.detached(priority: .userInitiated) { [directory, session] () -> (UIImage?, Bool) in
             let bytesURL = directory.appendingPathComponent(ArtworkCachePolicy.key(for: url))
             if let stamp = try? bytesURL.resourceValues(forKeys: [.contentModificationDateKey])
                 .contentModificationDate,
                 ArtworkCachePolicy.isFresh(fetchedAt: stamp),
                 let data = try? Data(contentsOf: bytesURL),
-                let image = UIImage(data: data) {
-                return image
+                let image = Self.downsample(data: data, maxPixelSize: 600) {
+                return (image, false)
             }
 
             guard let (data, response) = try? await session.data(from: url),
                   (response as? HTTPURLResponse).map({ $0.statusCode < 400 }) ?? true,
                   data.count <= ArtworkCachePolicy.maxEntryBytes,
-                  let image = UIImage(data: data)
-            else { return nil }
+                  let image = Self.downsample(data: data, maxPixelSize: 600)
+            else { return (nil, false) }
 
             try? data.write(to: bytesURL, options: .atomic)
-            return image
+            return (image, true)
         }
-        inFlight[url] = task
-        let image = await task.value
+
+        let wrapped = Task<UIImage?, Never> { await task.value.0 }
+        inFlight[url] = wrapped
+        let (image, didWrite) = await task.value
         inFlight[url] = nil
 
         if let image {
             memory.setObject(image, forKey: url as NSURL, cost: image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0)
-            trimIfNeeded()
+        }
+        if didWrite {
+            writesSinceTrim += 1
+            if writesSinceTrim >= 20 {
+                writesSinceTrim = 0
+                let dir = directory
+                Task.detached(priority: .utility) {
+                    Self.trimIfNeeded(in: dir)
+                }
+            }
         }
         return image
+    }
+
+    /// Downsamples encoded image bytes off the main thread so a 2000x3000 poster
+    /// never allocates a 24 MB bitmap for a 132pt cell.
+    nonisolated private static func downsample(data: Data, maxPixelSize: CGFloat) -> UIImage? {
+        let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else {
+            return UIImage(data: data)
+        }
+        let thumbOptions = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ] as CFDictionary
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions) else {
+            return UIImage(data: data)
+        }
+        return UIImage(cgImage: cgImage)
     }
 
     /// Warms the first screenful of a rail without blocking its layout. A small
     /// cap keeps a 30-row Home from starting 300 requests at once.
     func prefetch(_ urls: [URL]) {
-        for url in urls.prefix(40) where memory.object(forKey: url as NSURL) == nil {
+        for url in urls.prefix(24) where memory.object(forKey: url as NSURL) == nil {
             Task { _ = await load(url) }
         }
     }
 
-    /// Oldest entries go first. Without this the directory is bounded only by
-    /// the OS's own cache pressure, which is not a policy.
-    private func trimIfNeeded() {
+    /// Oldest entries go first. Runs off the main actor on a throttled cadence.
+    nonisolated private static func trimIfNeeded(in directory: URL) {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: directory,
