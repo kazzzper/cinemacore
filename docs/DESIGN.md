@@ -3,7 +3,7 @@
 The visual contract for both apps. Tokens live once in
 [`DesignTokens.swift`](../mobile/ios/CinemacoreCore/Sources/CinemacoreCore/DesignTokens.swift) and
 [`Theme.kt`](../mobile/android/app/src/main/java/com/cinemacore/app/ui/theme/Theme.kt); surfaces
-consume them and do not invent colours.
+consume them and do not invent colours. Full block-component specifications (Netflix × Apple TV+ × Prime Video) live in [`DESIGN-REVAMP.md`](DESIGN-REVAMP.md).
 
 ## Palette
 
@@ -59,8 +59,9 @@ The bottom tab bar stays opaque `Surface`; content scrolls under it without a se
 - **Rating badge** — gold text on a black 55% scrim, never a coloured block.
 - **Hero actions** — filled red Play, then 48 pt outline buttons for My List and Details. Actions sit
   below the artwork, never floating over it (ADR 0003).
-- **Empty states** — editorial: large serif line, one sentence of guidance, then the useful action
-  (recent searches, retry, browse). No centred magnifying-glass clip art.
+- **Empty states** — editorial: subtle ambient glow, layered emblem, large display line, one sentence of guidance, then useful quick-action pills (`Browse Trending`, `Explore Top 10`, `Retry`). Never bare system `ContentUnavailableView` or centred clip art.
+- **Top 10 rank numerals** — condensed heavy display (`88–104 pt`), `#000000` fill with `2 pt` `#FFFFFF`/`#B3B3B3` stroke overlapping the leading poster edge.
+- **Landscape cards (`Continue Watching` / `Spotlight` / `Episode`)** — `16:9` artwork, `1 px` `white @ 12%` hairline border, `12 pt` radius, frosted Play/duration pills.
 
 ## Motion
 
