@@ -197,6 +197,10 @@ jobs:
       - name: Derive release identity
         id: meta
         run: node scripts/version --github
+      # A beta/alpha/rc tag publishes as a GitHub pre-release and never takes
+      # the Latest badge; scripts/version derives both flags from VERSION's
+      # channel, and `make_latest` is passed explicitly so the API default
+      # cannot promote a beta.
       - name: Extract release notes
         run: |
           node - <<'NODE'
@@ -218,5 +222,6 @@ jobs:
           name: ${{ github.ref_name }}
           body_path: release-notes.md
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.meta.outputs.make_latest }}
           files: release/**/*
           fail_on_unmatched_files: true
