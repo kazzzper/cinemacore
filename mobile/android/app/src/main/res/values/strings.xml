@@ -20,6 +20,9 @@
     <string name="state_error">Something went wrong</string>
     <string name="state_locked">Locked</string>
     <string name="state_load_failed">Couldn’t load</string>
+    <string name="state_offline">No connection</string>
+    <string name="state_slow">The server is slow</string>
+    <string name="state_taking_longer">Taking longer than usual. Check your connection.</string>
     <string name="watchlist_remove_action">Remove %1$s from watchlist</string>
     <string name="demo_banner">Bundled demo catalog: gateway unreachable. Connect a gateway in Settings for live titles.</string>
     <string name="notification_channel_downloads">Downloads</string>

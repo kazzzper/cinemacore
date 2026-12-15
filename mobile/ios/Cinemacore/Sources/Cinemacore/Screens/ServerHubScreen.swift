@@ -16,17 +16,21 @@ struct ServerHubScreen: View {
                 VStack(alignment: .leading, spacing: Layout.spacing5) {
                     statusBanner
 
+                    if let failure = app.sourceSwitchError {
+                        switchFailure(failure)
+                    }
+
                     VStack(alignment: .leading, spacing: Layout.spacing3) {
                         sectionHeader("CATALOG SOURCE")
                         sourceCard(
                             mode: .builtIn,
-                            title: "Built-in Direct",
+                            title: "MovieBox Normal",
                             subtitle: "Connects directly to MovieBox gateways with local signing.",
                             icon: "bolt.horizontal.circle.fill"
                         )
                         sourceCard(
                             mode: .streamHype,
-                            title: "StreamHype Web",
+                            title: "Stream Hype Web",
                             subtitle: "Catalog from TMDB; playback opens the in-app web player.",
                             icon: "globe"
                         )
@@ -190,5 +194,40 @@ struct ServerHubScreen: View {
             .font(.caption2.weight(.bold))
             .tracking(1.1)
             .foregroundStyle(theme.textSecondary.color)
+    }
+
+    /// The chosen source could not be reached. The app has already moved to it
+    /// — showing the old provider's titles under the new name was the switch
+    /// that "needed a restart" — so this only explains the wait and re-probes.
+    private func switchFailure(_ note: String) -> some View {
+        HStack(alignment: .top, spacing: Layout.spacing3) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(theme.brand.color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Source not answering")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.textPrimary.color)
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(theme.textSecondary.color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button("Try Again") {
+                Task { await app.retrySourceSwitch() }
+            }
+            .font(.caption.weight(.semibold))
+            .tint(theme.brand.color)
+            .disabled(app.isSwitchingSource)
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(theme.surface.color)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(theme.brand.color.opacity(0.5), lineWidth: 0.75)
+        )
     }
 }

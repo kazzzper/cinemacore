@@ -426,3 +426,39 @@ Built the plan in `docs/PLAN-subtitle-timing.md`, both surfaces in one pass.
 - Not touched: `MovieBoxSession.kt`, which a concurrent agent (T-055) is editing.
 - 2026-12-12T11:18:03.819Z — updated T-060: Implemented on both platforms; Go/Swift/JVM suites green; on-device pass pending
 - 2026-12-12T11:26:35.209Z — updated T-060 -> review: Both platforms implemented; Go/Swift/JVM suites, Android lint and xtool build green; on-device caption/PiP pass still to do
+- 2026-12-15T09:15:50.815Z — registered (opencode)
+- 2026-12-15T09:15:57.495Z — claimed T-073 — Rebrand: glass-mark icon and a 4 s launch intro on both surfaces
+- 2026-12-15T09:15:57.643Z — claimed T-074 — Loading that cannot hang: boot skeleton, slow-load notice, offline copy
+- 2026-12-15T09:15:57.717Z — updated T-073: ios+android: AppIcon from public/icon.jpg, Splash.mp4 trimmed to 4 s (no audio) and bundled; IntroSplashView (AVPlayerLayer) and SplashOverlay (Media3) play once per cold start with tap-to-skip and a poster fallback; SplashLogo refs removed from the xcodeproj so the release build stops failing on Copy Root Resources
+- 2026-12-15T09:15:57.795Z — updated T-074: ios: BootView skeleton with Connecting/Retry replaces the blank wait; StateView gained a 6 s SlowLoadNotice and named offline/timeout copy. android: HomeSkeleton + SlowLoadNotice in StateView, ErrorView names Offline/TimedOut. Both compile; device pass outstanding
+- 2026-12-15T11:13:16.336Z — registered (opencode)
+- 2026-12-15T11:13:16.638Z — updated T-073: Final scope: the clip is onboarding-only (launch is the frozen static mark on both platforms); AppIcon from public/icon.jpg ships on iOS and Android
+- 2026-12-15T11:13:16.792Z — updated T-074: ios: BootView skeleton replaces the blank wait. android: BootScreen (HomeSkeleton + retry notice) until the catalogue resolves; HomeSkeleton and a 6 s SlowLoadNotice in StateView; offline/timeout copy named
+- 2026-12-15T11:13:26.101Z — claimed T-075 — First-run onboarding with the brand clip, and a source switch that applies without a relaunch
+- 2026-12-15T11:13:26.249Z — updated T-075: ios: OnboardingView (3 pages, TabView paging), SplashVideoView (AVPlayerLayer, muted, Reduce Motion poster), hasCompletedOnboarding in LibrarySettings; source switch now always installs the chosen mode, guards the in-flight launch resolve, 10 s resolve cap, and ServerHub shows a retry notice. android: OnboardingScreen (HorizontalPager, Media3 clip), hasCompletedOnboarding in AppSettings, completeOnboarding/switch on viewModelScope, bootstrap generation guard, ServerHub/ Settings drive the ViewModel, BootScreen while the catalogue resolves. swift test 490 green; :app:testDebugUnitTest and :app:lintDebug green; scripts/xtool dev build green
+- 2026-12-15T11:13:26.419Z — done T-073
+- 2026-12-15T11:13:26.587Z — done T-074
+- 2026-12-15T11:13:26.713Z — done T-075
+
+## 2026-12-15 — rebrand, loading states, onboarding, source switch
+
+- **Branch:** `dev` (from `main`), work uncommitted.
+- **Launch:** static mark only on both platforms (the video no longer plays on every cold start).
+  The bundled 4 s clip (`Splash.mp4` / `res/raw/splash_intro.mp4`, audio stripped) is used by the
+  first-run walkthrough instead. iOS launch screen stays background-only.
+- **Onboarding:** iOS `Onboarding/OnboardingView.swift` + `SplashVideoView.swift`; Android
+  `ui/onboarding/OnboardingScreen.kt`. Three pages: clip + pitch, how it works, catalogue choice
+  (MovieBox Normal vs Stream Hype Web). Persisted as `hasCompletedOnboarding` in the library
+  document / `settings.json`; skippable; Reduce Motion shows the poster.
+- **Source switch fix:** iOS `AppModel.switchSource` now always installs the chosen mode (the old
+  `!isLive` guard kept the previous repository, so Settings said MovieBox while screens still
+  served StreamHype), guards the in-flight launch resolve by mode, caps the resolve at 10 s, and
+  Source & Server Hub shows a retry notice. Android does the same with a bootstrap generation
+  guard; the switch runs on `viewModelScope` instead of `rememberCoroutineScope`, so navigating
+  away cannot cancel it after the mode was persisted.
+- **Loading:** iOS `BootView` skeleton; Android `BootScreen` (`HomeSkeleton` + retry notice) until
+  the catalogue resolves; `SlowLoadNotice` after 6 s on both; offline/timeout failures are named.
+- **CI fix:** removed the stale `SplashLogo.png` references from `project.pbxproj`.
+- **Verified:** `swift test` (490), `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:compileDebugKotlin`,
+  `./scripts/xtool dev build`. On-device pass **not** run in this session (no Android handset
+  attached; iOS handset available but not installed to).

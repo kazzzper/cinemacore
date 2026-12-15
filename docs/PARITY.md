@@ -7,8 +7,11 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 
 | Feature | iOS | Android | Notes |
 |---|---|---|---|
-| Splash + app icon | ✅ | ✅ | One flat geometric mark drawn from shared 100-unit geometry (`scripts/brand-assets`, `CinemacoreMark`). Mark-only handoff, no wordmark/tagline, gone as soon as content can draw; the iOS launch screen is background-only |
-| Source picker (Built-in / StreamHype / Gateway / Demo) | ✅ | ✅ | Android keeps the previous catalogue on screen while switching |
+| Splash + app icon | ✅ | ✅ | Icon is the glass mark from `public/icon.jpg` (iOS 1024² opaque; Android adaptive foreground + legacy round/square). Launch is the static mark on the canvas, never gated on the network; the bundled 4 s clip belongs to onboarding, not to every launch |
+| First-run onboarding | ✅ | ✅ | Three pages (clip + pitch, how the app works, catalogue choice between MovieBox Normal and Stream Hype Web). Shown once behind a persisted flag, skippable, Reduce Motion gets the poster; the chosen source resolves after the flag is written |
+| Launch that cannot hang | ✅ | ✅ | Home-shaped skeleton while the catalogue resolves, *Connecting…* after 1 s, Retry after 8 s; a screen load past 6 s grows a "Taking longer than usual" pill with Retry |
+| Failure copy names the cause | ✅ | ✅ | *No connection* / *The server is slow* with retry; the generic headline is reserved for failures with no better explanation |
+| Source picker (MovieBox Normal / Stream Hype Web / Gateway / Demo) | ✅ | ✅ | The switch lands on the chosen mode without a relaunch: the resolve runs on the app scope, an in-flight launch resolve cannot overwrite it, and a source that does not answer is reported in Source & Server Hub with a retry |
 | Provider switch keeps navigation | ✅ | ✅ | Screens re-key on `repositoryGeneration` |
 | Home rails + featured | ✅ | ✅ | |
 | Home hero (editorial art, FEATURED, Play / Save / Details) | ✅ | ✅ | One hero composition on both: 300 pt art, double scrim, serif title, red Play, outlined save and info actions |

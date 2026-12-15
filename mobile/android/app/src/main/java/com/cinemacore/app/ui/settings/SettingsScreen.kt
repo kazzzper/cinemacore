@@ -100,8 +100,6 @@ fun SettingsScreen(
     val versionLabel = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.GIT_COMMIT}"
     val versionClipLabel = stringResource(R.string.settings_about_version)
     var actionFailed by remember { mutableStateOf(false) }
-    var switchingSource by remember { mutableStateOf(false) }
-    var applyingGateway by remember { mutableStateOf(false) }
     var savingKey by remember { mutableStateOf(false) }
     var gatewayDraft by rememberSaveable { mutableStateOf(app.settings.gatewayUrl) }
     var tmdbDraft by rememberSaveable { mutableStateOf(app.settings.tmdbKey) }
@@ -129,29 +127,15 @@ fun SettingsScreen(
     }
 
     val selectSource: (SourceMode) -> Unit = { mode ->
-        if (!switchingSource && app.settings.sourceMode != mode) {
-            switchingSource = true
-            launchAction {
-                try {
-                    app.setSourceMode(mode)
-                } finally {
-                    switchingSource = false
-                }
-            }
+        if (!app.isSwitchingSource && app.settings.sourceMode != mode) {
+            app.setSourceMode(mode)
         }
     }
 
     val applyGateway: () -> Unit = {
-        if (!applyingGateway) {
-            applyingGateway = true
-            launchAction {
-                try {
-                    app.setGatewayUrl(gatewayDraft)
-                    gatewayDraft = gatewayDraft.trim()
-                } finally {
-                    applyingGateway = false
-                }
-            }
+        if (!app.isSwitchingSource) {
+            app.setGatewayUrl(gatewayDraft)
+            gatewayDraft = gatewayDraft.trim()
         }
     }
 
@@ -308,7 +292,7 @@ fun SettingsScreen(
                             title = sourceTitle(mode),
                             detail = sourceDetail(mode),
                             selected = app.settings.sourceMode == mode,
-                            enabled = !switchingSource,
+                            enabled = !app.isSwitchingSource,
                             onSelect = { selectSource(mode) },
                         )
                         if (index != SourceMode.entries.lastIndex) {
@@ -321,7 +305,7 @@ fun SettingsScreen(
                     note = app.sourceNote,
                     live = app.isLive,
                     demoSelected = app.settings.sourceMode == SourceMode.DEMO,
-                    busy = switchingSource,
+                    busy = app.isSwitchingSource,
                 )
             }
             Spacer(Modifier.height(CinemaSpacing.x2))
@@ -362,13 +346,13 @@ fun SettingsScreen(
                         )
                         Button(
                             onClick = applyGateway,
-                            enabled = !applyingGateway &&
+                            enabled = !app.isSwitchingSource &&
                                 gatewayDraft.trim() != app.settings.gatewayUrl,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
                                 stringResource(
-                                    if (applyingGateway) {
+                                    if (app.isSwitchingSource) {
                                         R.string.settings_gateway_applying
                                     } else {
                                         R.string.settings_gateway_apply

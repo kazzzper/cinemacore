@@ -3,3 +3,6 @@ bundleID: com.cinemacore.app
 product: Cinemacore
 infoPath: Info.plist
 iconPath: Resources/AppIcon.png
+resources:
+- Resources/Splash.mp4
+- Resources/SplashPoster.png
