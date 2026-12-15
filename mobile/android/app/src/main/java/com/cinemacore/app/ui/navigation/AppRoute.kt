@@ -37,6 +37,12 @@ sealed interface AppRoute {
 
     /** T-067: one cast member and the catalogue titles that credit them. */
     data class Person(val name: String) : AppRoute
+
+    /** T-069 device-side Stremio addon browser. */
+    data object Stremio : AppRoute
+
+    /** T-068 one row per streaming service. */
+    data object OttHub : AppRoute
 }
 
 enum class AppTab(
@@ -51,3 +57,18 @@ enum class AppTab(
     SETTINGS(R.string.nav_settings, null),
     LIVE(R.string.nav_live, null),
 }
+
+/**
+ * T-070: tabs the shell may show. Live TV is a default-off add-on tab, so flag
+ * off removes it from the shell and no screen can issue add-on requests.
+ */
+fun tabsForShell(features: Set<Feature>, liveTvEnabled: Boolean): List<AppTab> =
+    AppTab.entries.filter { tab ->
+        if (tab == AppTab.LIVE) {
+            liveTvEnabled
+        } else if (features.isEmpty()) {
+            true
+        } else {
+            tab.feature == null || tab.feature in features
+        }
+    }

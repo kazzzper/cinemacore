@@ -40,6 +40,8 @@ public protocol CatalogRepository: Sendable {
     /// T-070 Live TV add-on routes; empty when the add-on flag is off.
     func liveCountries() async throws(CinemacoreError) -> [LiveCountry]
     func liveChannels(country: String, page: Int) async throws(CinemacoreError) -> LiveChannelPage
+    /// T-068: one row per streaming service the catalogue exposes; empty rows hidden.
+    func ott() async throws(CinemacoreError) -> [Section]
 
     /// Where the data came from, shown in Settings and on the demo banner.
     var sourceName: String { get }
@@ -82,6 +84,8 @@ extension CatalogRepository {
     public func liveChannels(country: String, page: Int) async throws(CinemacoreError) -> LiveChannelPage {
         LiveChannelPage(items: [], page: page, hasMore: false)
     }
+
+    public func ott() async throws(CinemacoreError) -> [Section] { [] }
 }
 
 /// Reads the Cinemacore contract over HTTP.

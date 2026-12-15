@@ -153,6 +153,34 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         }.sorted { $0.title < $1.title }
     }
 
+    public func liveCountries() async throws(CinemacoreError) -> [LiveCountry] {
+        let out: Envelope<LiveCountriesWire> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/live/tv-country-list"
+        )
+        return (out.data?.items ?? []).compactMap { item in
+            let code = (item.countryCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !code.isEmpty else { return nil }
+            return LiveCountry(code: code, name: item.countryName ?? "", flag: item.countryFlag)
+        }
+    }
+
+    public func liveChannels(country: String, page: Int) async throws(CinemacoreError) -> LiveChannelPage {
+        let code = country.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let safePage = min(max(page, 1), 200)
+        let out: Envelope<LiveChannelPageWire> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/live/tv-channel-list-by-country?countryCode=\(code)&page=\(safePage)"
+        )
+        let items = (out.data?.items ?? []).compactMap(\.channel)
+        return LiveChannelPage(
+            items: items,
+            page: safePage,
+            hasMore: out.data?.pager?.hasMore ?? false,
+            total: nil
+        )
+    }
+
     public func person(name: String) async throws(CinemacoreError) -> Person {
         let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !wanted.isEmpty else { return Person(name: name) }

@@ -594,15 +594,18 @@ acceptance text and the sequence.
   segmented Range; iOS foreground single-stream/background connection cap); **T-066** region
   picker, identity wiring, Locked message + Change region gate both; **T-067** filter chips and
   person screens both.
-- **T-070 (doing)**: default-off Live tab on iOS + Android (Settings toggle, country list, US
-  paging, GB empty state, direct-HLS playback via gateway routes). Built-in provider direct mode
-  is not wired; flag-off makes no requests.
-- **T-069 (doing)**: direct-URL player path on both for add-on streams; no on-device Stremio
-  store/catalog/stream UI yet.
+- **T-070 (done)**: default-off Live tab on both; gateway and built-in provider routes,
+  country list, US paging, GB empty state, plain-HLS playback with no MovieBox headers;
+  fixture decoders and flag-off tab test green.
+- **T-069 (done)**: on-device Stremio store (Cinemeta preinstalled), manifest/catalog/stream
+  protocol + shared fixtures, labels, broken addon skip, direct-URL playback; tests and builds green.
+- **T-068 (done)**: OTT hub on both via StreamHype TMDB discover, one row per service, empty
+  services hidden, failed queries skipped, cards open existing detail; compile/build green.
 
 **Not started** (still `todo`)
-- **T-068** OTT hub (declared dependency T-056 still todo; no backend yet),
-  **T-072** Cast/DLNA (needs device pass; not started).
+- **T-072** Cast/DLNA (needs receiver discovery, handoff and a device pass; not started).
+- **T-056** Home verticals (owner opencode, still todo); T-068 shipped through the Settings
+  OTT Hub entry, not a Home vertical host.
 
 **Checks run**
 - `go build ./...`, `go test ./... -race`, `make check` — green.
@@ -622,3 +625,7 @@ acceptance text and the sequence.
 - 2026-12-15T15:53:32.985Z — done T-067: Filter chips and person pages wired on iOS and Android; unknown filter values skipped; person on cast tap; compile/build green.
 - 2026-12-15T15:53:33.031Z — updated T-070: Live tab (flag off by default) on iOS and Android with country list, US paging, GB empty state and direct-HLS playback via gateway routes; built-in provider direct mode not wired yet; compile/build green.
 - 2026-12-15T15:53:33.082Z — updated T-069: Direct URL playback path added for add-on streams on iOS and Android; on-device Stremio store/catalog/stream UI not built yet.
+- 2026-12-15T16:08:43.018Z — done T-070: Live tab default-off flag on iOS/Android with gateway and built-in provider streams; country list, US paging, GB empty state, direct HLS playback with no MovieBox headers; fixture decoders and flag-off tab tests green.
+- 2026-12-15T16:43:26.510Z — done T-069: On-device Stremio store, protocol decoders and browse/streams UI on iOS and Android; Cinemeta preinstalled, broken addons skipped, streams play via direct-URL path with no gateway traffic; shared fixtures + tests green; builds green.
+- 2026-12-15T16:43:26.559Z — done T-068: OTT hub on iOS and Android: one row per TMDB streaming service, empty services hidden, failed queries skipped, cards open existing detail route; StreamHype repository exposes rows; compile/build green (T-056 host still open).
+- 2026-12-15T16:43:26.609Z — updated T-072: Not started; needs receiver discovery, handoff, and a device pass.

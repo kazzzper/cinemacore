@@ -156,6 +156,25 @@ class DirectMovieBoxRepository(
             .sortedBy { it.title }
     }
 
+    override suspend fun liveCountries(): List<com.cinemacore.app.domain.LiveCountry> =
+        LiveTvWire.countries(fetch("GET", "/wefeed-mobile-bff/live/tv-country-list", null))
+
+    override suspend fun liveChannels(
+        countryCode: String,
+        page: Int,
+    ): com.cinemacore.app.domain.LiveChannelPage {
+        val code = encode(countryCode.trim().uppercase())
+        val safePage = page.coerceIn(1, 200)
+        return LiveTvWire.channels(
+            fetch(
+                "GET",
+                "/wefeed-mobile-bff/live/tv-channel-list-by-country?countryCode=$code&page=$safePage",
+                null,
+            ),
+            safePage,
+        )
+    }
+
     override suspend fun person(name: String): com.cinemacore.app.domain.Person {
         val wanted = name.trim()
         if (wanted.isEmpty()) return com.cinemacore.app.domain.Person(name = name)

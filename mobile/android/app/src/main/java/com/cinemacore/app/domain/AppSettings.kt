@@ -122,6 +122,8 @@ data class AppSettings(
     val providerRegion: String = ProviderRegion.DEFAULT_CODE,
     /** T-070 add-on flag, default off. Off means no tab and zero Live TV requests. */
     val liveTvEnabled: Boolean = false,
+    /** T-069 Stremio addon URLs installed on the device; Cinemeta is preinstalled. */
+    val stremioAddonUrls: List<String> = listOf("https://v3-cinemeta.strem.io"),
     /**
      * Whether the old ungrouped default has already been replaced by the show
      * browser. Existing documents stored NONE because that was the default, not

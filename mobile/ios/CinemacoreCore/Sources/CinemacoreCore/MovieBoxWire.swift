@@ -543,3 +543,62 @@ struct FilterItemWire: Decodable {
     let filterVals: [String]?
     let title: String?
 }
+
+// MARK: - Live TV (T-070)
+
+struct LiveCountriesWire: Decodable {
+    let items: [LiveCountryWire]?
+}
+
+struct LiveCountryWire: Decodable {
+    let countryCode: String?
+    let countryName: String?
+    let countryFlag: String?
+}
+
+struct LivePagerWire: Decodable {
+    let hasMore: Bool?
+}
+
+struct LiveChannelPageWire: Decodable {
+    let pager: LivePagerWire?
+    let items: [LiveChannelWire]?
+}
+
+struct LiveChannelWire: Decodable {
+    let channelId: String?
+    let title: String?
+    let countryCode: String?
+    let countryFlagImage: WireImage?
+    let image: WireImage?
+    let streams: [LiveStreamWire]?
+
+    /// Mirrors `wireChannel.channel()` in `core/addons/livetv`.
+    var channel: LiveChannel? {
+        let id = (channelId ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return nil }
+        let logo = image?.url ?? countryFlagImage?.url
+        let mapped = (streams ?? []).compactMap { stream -> LiveStream? in
+            let url = (stream.url ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !url.isEmpty else { return nil }
+            return LiveStream(
+                url: url,
+                type: stream.urlType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                name: stream.name
+            )
+        }
+        return LiveChannel(
+            id: id,
+            title: (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            country: countryCode?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+            logo: logo,
+            streams: mapped
+        )
+    }
+}
+
+struct LiveStreamWire: Decodable {
+    let url: String?
+    let urlType: String?
+    let name: String?
+}

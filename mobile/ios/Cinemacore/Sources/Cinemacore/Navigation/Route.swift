@@ -113,6 +113,10 @@ enum Route: Hashable {
     case playbackPreferences
     /// T-067: one cast member and the catalogue titles that credit them.
     case person(String)
+    /// T-069: device-side Stremio addon browser.
+    case stremio
+    /// T-068: one row per streaming service.
+    case ottHub
 }
 
 /// Maps a ``Route`` to its screen.
@@ -149,6 +153,10 @@ struct RouteDestination: View {
             PlaybackPreferencesScreen(app: app)
         case .person(let name):
             PersonScreen(app: app, name: name)
+        case .stremio:
+            StremioScreen(app: app)
+        case .ottHub:
+            OttHubScreen(app: app)
         }
     }
 }

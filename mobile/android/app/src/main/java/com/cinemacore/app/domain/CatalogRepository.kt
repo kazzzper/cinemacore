@@ -61,4 +61,7 @@ interface CatalogRepository {
 
     suspend fun liveChannels(countryCode: String, page: Int): LiveChannelPage =
         LiveChannelPage(page = page)
+
+    /** T-068: one row per streaming service the catalogue exposes; empty rows hidden. */
+    suspend fun ott(): List<Section> = emptyList()
 }

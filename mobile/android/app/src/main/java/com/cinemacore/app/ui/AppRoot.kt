@@ -38,18 +38,21 @@ import com.cinemacore.app.ui.downloads.DownloadShowScreen
 import com.cinemacore.app.ui.downloads.DownloadsScreen
 import com.cinemacore.app.ui.home.HomeScreen
 import com.cinemacore.app.ui.live.LiveTvScreen
+import com.cinemacore.app.ui.ott.OttHubScreen
 import com.cinemacore.app.ui.library.HistoryScreen
 import com.cinemacore.app.ui.library.WatchlistScreen
 import com.cinemacore.app.ui.manage.ManageCategoriesScreen
 import com.cinemacore.app.ui.person.PersonScreen
 import com.cinemacore.app.ui.navigation.AppRoute
 import com.cinemacore.app.ui.navigation.AppTab
+import com.cinemacore.app.ui.navigation.tabsForShell
 import com.cinemacore.app.ui.ranking.RankingScreen
 import com.cinemacore.app.ui.search.SearchScreen
 import com.cinemacore.app.ui.settings.FeatureTrackingScreen
 import com.cinemacore.app.ui.settings.PlaybackPreferencesScreen
 import com.cinemacore.app.ui.settings.ServerHubScreen
 import com.cinemacore.app.ui.settings.SettingsScreen
+import com.cinemacore.app.ui.stremio.StremioScreen
 import com.cinemacore.app.ui.theme.CinemaBackground
 import com.cinemacore.app.ui.theme.CinemaColors
 
@@ -69,17 +72,7 @@ fun CinemacoreRoot(
     // An empty set means the flags have not been read yet; showing everything
     // for that instant is better than flashing a shell with no Search tab.
     val visibleTabs = remember(app.enabledFeatures, app.settings.liveTvEnabled) {
-        AppTab.entries.filter { tab ->
-            // T-070: Live TV is a default-off add-on tab. Off means it is not
-            // in the shell at all, so nothing can request the add-on routes.
-            if (tab == AppTab.LIVE) {
-                app.settings.liveTvEnabled
-            } else if (app.enabledFeatures.isEmpty()) {
-                true
-            } else {
-                tab.feature == null || tab.feature in app.enabledFeatures
-            }
-        }
+        tabsForShell(app.enabledFeatures, app.settings.liveTvEnabled)
     }
     LaunchedEffect(visibleTabs) {
         if (selectedTab !in visibleTabs) selectedTab = AppTab.HOME
@@ -171,6 +164,8 @@ fun CinemacoreRoot(
                         onOpenFeatureTracking = { push(AppRoute.FeatureTracking) },
                         onOpenServerHub = { push(AppRoute.ServerHub) },
                         onOpenPlaybackPreferences = { push(AppRoute.PlaybackPreferences) },
+                        onOpenStremio = { push(AppRoute.Stremio) },
+                        onOpenOttHub = { push(AppRoute.OttHub) },
                     )
                 }
             } else {
@@ -225,6 +220,16 @@ fun CinemacoreRoot(
                     is AppRoute.DownloadShow -> DownloadShowScreen(
                         app = app,
                         subjectId = route.subjectId,
+                        onBack = ::pop,
+                        onPlay = onPlay,
+                    )
+                    is AppRoute.OttHub -> OttHubScreen(
+                        app = app,
+                        onBack = ::pop,
+                        onOpenDetail = { subject -> push(AppRoute.Detail(subject)) },
+                    )
+                    is AppRoute.Stremio -> StremioScreen(
+                        app = app,
                         onBack = ::pop,
                         onPlay = onPlay,
                     )

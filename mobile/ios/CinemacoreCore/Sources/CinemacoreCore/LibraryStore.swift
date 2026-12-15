@@ -76,6 +76,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
     public var providerRegion: String
     /// T-070 add-on flag, default off. Off means no tab and zero add-on requests.
     public var liveTvEnabled: Bool
+    /// T-069 Stremio addon URLs installed on the device; Cinemeta is preinstalled.
+    public var stremioAddonUrls: [String]
     /// Whether the first-run walkthrough has been seen through (or skipped).
     ///
     /// Stored rather than inferred from an empty library: a viewer can clear
@@ -101,6 +103,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         connectionsPerFile: Int = DownloadTuning.defaultConnections,
         providerRegion: String = ProviderRegion.defaultCode,
         liveTvEnabled: Bool = false,
+        stremioAddonUrls: [String] = StremioProtocol.defaultAddons,
         hasCompletedOnboarding: Bool = false
     ) {
         self.catalogSourceMode = catalogSourceMode
@@ -121,6 +124,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         self.connectionsPerFile = connectionsPerFile
         self.providerRegion = ProviderRegion.code(providerRegion)
         self.liveTvEnabled = liveTvEnabled
+        self.stremioAddonUrls = stremioAddonUrls
         self.hasCompletedOnboarding = hasCompletedOnboarding
     }
 
@@ -134,7 +138,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         case hiddenRails, categoryOrder, playbackSpeed, autoPlayNext
         case videoQuality
         case downloadSortKey, downloadSortAscending, downloadGrouping, downloadGroupingMigrated
-        case maxConcurrentDownloads, connectionsPerFile, providerRegion, liveTvEnabled
+        case maxConcurrentDownloads, connectionsPerFile, providerRegion, liveTvEnabled, stremioAddonUrls
         case hasCompletedOnboarding
     }
 
@@ -188,6 +192,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
             try container.decodeIfPresent(String.self, forKey: .providerRegion) ?? ""
         )
         liveTvEnabled = try container.decodeIfPresent(Bool.self, forKey: .liveTvEnabled) ?? false
+        stremioAddonUrls = try container.decodeIfPresent([String].self, forKey: .stremioAddonUrls)
+            ?? StremioProtocol.defaultAddons
         hasCompletedOnboarding = try container.decodeIfPresent(
             Bool.self,
             forKey: .hasCompletedOnboarding

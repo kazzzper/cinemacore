@@ -823,36 +823,36 @@
     {
       "id": "T-068",
       "title": "OTT hub with one row per streaming service",
-      "status": "todo",
+      "status": "done",
       "module": "browse",
       "owner": "buffy",
       "deps": [
         "T-056"
       ],
       "acceptance": "A hub renders one row per service the catalogue exposes; a service with no titles is hidden; tapping a card opens the existing detail route; one upstream change cannot break the screen",
-      "updatedAt": "2026-12-15T08:20:43.291Z",
+      "updatedAt": "2026-12-15T16:43:26.558Z",
       "links": []
     },
     {
       "id": "T-069",
       "title": "Stremio addon support: manifests, catalogs and stream resolution",
-      "status": "todo",
+      "status": "done",
       "module": "addons",
       "owner": "buffy",
       "deps": [],
       "acceptance": "An installed addon manifest lists its catalogs; browsing renders cards, selecting a title lists labelled streams, playback uses the existing player; addon traffic stays on the device (no gateway); a broken addon is skipped, not fatal",
-      "updatedAt": "2026-12-15T15:53:33.081Z",
+      "updatedAt": "2026-12-15T16:43:26.509Z",
       "links": []
     },
     {
       "id": "T-070",
       "title": "Add-on B - Live TV country and channel browser with HLS playback",
-      "status": "todo",
+      "status": "done",
       "module": "addons",
       "owner": "buffy",
       "deps": [],
       "acceptance": "Flag on: Live tab lists 145 countries, US pages 10 at a time through 62 pages, GB shows Not available in this region with no toast; playback is plain HLS with no MovieBox headers; flag off issues zero requests (asserted); delete list in the PR body",
-      "updatedAt": "2026-12-15T15:53:33.030Z",
+      "updatedAt": "2026-12-15T16:08:43.017Z",
       "links": []
     },
     {
@@ -874,7 +874,7 @@
       "owner": "buffy",
       "deps": [],
       "acceptance": "Player shows a cast affordance only when a receiver is discovered; connecting hands the stream URL and headers to the receiver and pauses local playback; disconnecting resumes; PiP and chrome unchanged; receiver-state unit tests and one device pass",
-      "updatedAt": "2026-12-15T08:20:43.945Z",
+      "updatedAt": "2026-12-15T16:43:26.608Z",
       "links": []
     },
     {
