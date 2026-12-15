@@ -113,6 +113,9 @@ Bump/channel behaviour:
 - A prerelease from a stable base applies the bump: `0.0.1` + `minor --channel beta`
   -> `0.1.0-beta.1`.
 - Moving backward (rc -> beta) starts a new base; use it deliberately.
+- `--new-base` applies the bump while staying on the same channel: `0.0.1-beta.3` +
+  `minor --channel beta --new-base` -> `0.1.0-beta.1`. Without it, a beta only moves
+  within its base (`0.0.1-beta.4`).
 
 ## CI and artifacts
 

@@ -168,4 +168,5 @@ module.exports = {
   tagFromArgs,
   derive,
   nextVersion,
+  bumpBase,
 };

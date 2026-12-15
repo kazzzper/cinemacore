@@ -11,11 +11,15 @@ const {
   parseVersion,
   formatVersion,
   nextVersion,
+  bumpBase,
   buildNumber,
 } = require('./lib/version.cjs');
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
+// Without this, a prerelease can only move within its base (beta.3 -> beta.4);
+// starting a new base on the same channel needs an explicit opt-in.
+const newBase = args.includes('--new-base');
 const channelIndex = args.indexOf('--channel');
 const channel = channelIndex === -1 ? 'stable' : args[channelIndex + 1];
 const bump = args.find((arg, index) =>
@@ -43,7 +47,7 @@ function gitQuiet(gitArgs) {
 }
 
 if (!['patch', 'minor', 'major'].includes(bump)) {
-  fail('usage: scripts/release <patch|minor|major> --channel <alpha|beta|rc|stable> [--dry-run]');
+  fail('usage: scripts/release <patch|minor|major> --channel <alpha|beta|rc|stable> [--new-base] [--dry-run]');
 }
 if (!['alpha', 'beta', 'rc', 'stable'].includes(channel)) {
   fail('--channel must be alpha, beta, rc or stable');
@@ -68,7 +72,7 @@ try {
   }
 
   const current = parseVersion(fs.readFileSync(VERSION_FILE, 'utf8').trim());
-  const next = nextVersion(current, bump, channel);
+  const next = newBase ? bumpBase(current, bump, channel) : nextVersion(current, bump, channel);
   const full = formatVersion(next);
   const tag = `v${full}`;
   const build = buildNumber(next);
