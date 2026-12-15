@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.0-beta.2] - 2026-12-15
+
+### Style
+
+- **go:** gofmt the session config and the device-id table
+
 ## [0.1.0-beta.1] - 2026-12-15
 
 ### Features
