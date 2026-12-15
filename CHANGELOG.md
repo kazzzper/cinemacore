@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.1.0-beta.1] - 2026-12-15
+
+### Features
+
+- **settings:** split source and playback into their own screens
+- **mobile:** add the streaming block components
+- **browse:** add the ranked list and trending words to both apps
+- **browse:** serve the ranked list and trending searches
+- **player:** subtitle delay, drift correction, language lock
+- **title:** add a More like this rail from the related route
+- **mobile:** move to a black-and-red streaming system
+- **player:** play growing downloads, choose quality, repair HEVC
+- **mobile:** cinematic obsidian design system across both apps
+
+### Bug Fixes
+
+- **player:** keep the tap target mounted while the chrome is hidden
+- **source:** remember the install id and retry 406 across the pool
+- **source:** send a 32-hex device_id so MovieBox stops answering 406
+- **source:** page the UGC collection and accept the resource page size
+- **downloads:** open a show's episodes from its library row
+- **downloads:** open the library grouped by show
+- **settings:** copy the version without animating the row
+- **mobile:** group downloads by show and make feature flags gate screens
+- **mobile:** restore continue watching and cached screens
+- **release:** separate changelog sections with a blank line
+
+### Performance
+
+- **ios:** downsample artwork and trim the cache off the main actor
+- **mobile:** cache artwork with a TTL and stop opening 2160p
+
+### Documentation
+
+- **tasks:** hand the sibling-repo backlog to buffy
+- **plan:** record the SDUI bootstrap and redemption plans
+- **design:** publish the block-component revamp spec
+- **rules:** adopt performance and usability rules
+
+### Build
+
+- **release:** let a prerelease start a new base version
+- **android:** reuse Gradle work and clear the lint gate
+
 ## [0.0.1-beta.3] - 2026-11-26
 
 ### Bug Fixes
