@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.0-beta.3] - 2026-12-15
+
+### Features
+
+- **mobile:** onboard with the brand clip and switch sources in place
+
+### Bug Fixes
+
+- **brand:** fill the launcher icon with the mark, not its glow
+
+### Build
+
+- **make:** check gofmt in make check
+
+### CI
+
+- **release:** publish beta tags as pre-releases, never as Latest
+
 ## [0.1.0-beta.2] - 2026-12-15
 
 ### Style
