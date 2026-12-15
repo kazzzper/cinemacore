@@ -66,7 +66,6 @@ fun ServerHubScreen(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    var switchingSource by remember { mutableStateOf(false) }
     var gatewayDraft by rememberSaveable { mutableStateOf(app.settings.gatewayUrl) }
     var tmdbDraft by rememberSaveable { mutableStateOf(app.settings.tmdbKey) }
 
@@ -99,7 +98,7 @@ fun ServerHubScreen(
         ) {
             StatusCard(
                 isLive = app.isLive,
-                switching = switchingSource,
+                switching = app.isSwitchingSource,
                 note = app.sourceNote,
             )
 
@@ -109,48 +108,21 @@ fun ServerHubScreen(
                 title = "Built-in Direct",
                 subtitle = "Connects directly to MovieBox gateways with local signing.",
                 selected = app.settings.sourceMode == SourceMode.BUILT_IN,
-                onClick = {
-                    switchingSource = true
-                    scope.launch {
-                        try {
-                            app.setSourceMode(SourceMode.BUILT_IN)
-                        } finally {
-                            switchingSource = false
-                        }
-                    }
-                },
+                onClick = { app.setSourceMode(SourceMode.BUILT_IN) },
             )
 
             SourceOptionCard(
                 title = "StreamHype Web",
                 subtitle = "Catalog from TMDB; playback opens the in-app web player.",
                 selected = app.settings.sourceMode == SourceMode.STREAM_HYPE,
-                onClick = {
-                    switchingSource = true
-                    scope.launch {
-                        try {
-                            app.setSourceMode(SourceMode.STREAM_HYPE)
-                        } finally {
-                            switchingSource = false
-                        }
-                    }
-                },
+                onClick = { app.setSourceMode(SourceMode.STREAM_HYPE) },
             )
 
             SourceOptionCard(
                 title = "Gateway Server",
                 subtitle = "Routes catalog and streams through your own Go gateway.",
                 selected = app.settings.sourceMode == SourceMode.GATEWAY,
-                onClick = {
-                    switchingSource = true
-                    scope.launch {
-                        try {
-                            app.setSourceMode(SourceMode.GATEWAY)
-                        } finally {
-                            switchingSource = false
-                        }
-                    }
-                },
+                onClick = { app.setSourceMode(SourceMode.GATEWAY) },
             )
 
             if (app.settings.sourceMode == SourceMode.GATEWAY) {
@@ -173,7 +145,7 @@ fun ServerHubScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Button(
-                        onClick = { scope.launch { app.setGatewayUrl(gatewayDraft) } },
+                        onClick = { app.setGatewayUrl(gatewayDraft) },
                         enabled = gatewayDraft != app.settings.gatewayUrl,
                         colors = ButtonDefaults.buttonColors(containerColor = CinemaColors.Brand),
                         modifier = Modifier

@@ -67,6 +67,11 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
     /// browser. Existing documents stored `.none` because that was the default,
     /// not because the viewer chose it.
     public var downloadGroupingMigrated: Bool
+    /// Whether the first-run walkthrough has been seen through (or skipped).
+    ///
+    /// Stored rather than inferred from an empty library: a viewer can clear
+    /// their watchlist without wanting the tour again.
+    public var hasCompletedOnboarding: Bool
 
     public init(
         catalogSourceMode: String = "builtIn",
@@ -82,7 +87,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         downloadSortKey: DownloadSortKey = .dateAdded,
         downloadSortAscending: Bool = false,
         downloadGrouping: DownloadGrouping = .none,
-        downloadGroupingMigrated: Bool = false
+        downloadGroupingMigrated: Bool = false,
+        hasCompletedOnboarding: Bool = false
     ) {
         self.catalogSourceMode = catalogSourceMode
         self.gatewayURL = gatewayURL
@@ -98,6 +104,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         self.downloadSortAscending = downloadSortAscending
         self.downloadGrouping = downloadGrouping
         self.downloadGroupingMigrated = downloadGroupingMigrated
+        self.hasCompletedOnboarding = hasCompletedOnboarding
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -105,6 +112,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         case hiddenRails, categoryOrder, playbackSpeed, autoPlayNext
         case videoQuality
         case downloadSortKey, downloadSortAscending, downloadGrouping, downloadGroupingMigrated
+        case hasCompletedOnboarding
     }
 
     /// Tolerant decoding: a document written by an older build is missing the
@@ -136,6 +144,10 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         downloadGroupingMigrated = try container.decodeIfPresent(
             Bool.self,
             forKey: .downloadGroupingMigrated
+        ) ?? false
+        hasCompletedOnboarding = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .hasCompletedOnboarding
         ) ?? false
     }
 

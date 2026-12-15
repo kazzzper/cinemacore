@@ -63,10 +63,49 @@ The bottom tab bar stays opaque `Surface`; content scrolls under it without a se
 - **Top 10 rank numerals** — condensed heavy display (`88–104 pt`), `#000000` fill with `2 pt` `#FFFFFF`/`#B3B3B3` stroke overlapping the leading poster edge.
 - **Landscape cards (`Continue Watching` / `Spotlight` / `Episode`)** — `16:9` artwork, `1 px` `white @ 12%` hairline border, `12 pt` radius, frosted Play/duration pills.
 
+## App icon
+
+The icon is the glass play mark from `public/icon.jpg`: a black master on iOS (1024², opaque,
+mark at 82 % of the canvas) and, on Android, the same mark keyed out of its black field over the
+near-black adaptive background, plus legacy square and round mipmaps. Nothing is drawn from code —
+the artwork is the brand.
+
+## Launch and onboarding
+
+The launch screen is the static mark on the canvas, on both platforms. Android 12+ owns its own
+system splash and cannot play video there, and Apple's contract keeps the iOS launch screen
+background-only, so the launch is short and quiet: the mark for a beat, then whatever the app has
+ready. It never waits on the network.
+
+The bundled clip (`Resources/Splash.mp4`, H.264 Main, audio stripped at encode time) belongs to the
+**first-run walkthrough**, not to every launch. The walkthrough has three pages:
+
+1. the clip, the mark and the one-line pitch;
+2. what the app does — resume, downloads with captions, subtitle timing, a local watchlist;
+3. the catalogue choice: **MovieBox Normal** (signed on device, plays in the player, downloadable)
+   or **Stream Hype Web** (TMDB catalogue, in-app web playback, no downloads).
+
+It is shown once, is skippable from the first frame, and finishes with a persisted flag
+(`hasCompletedOnboarding`) before the chosen source resolves. Reduce Motion gets the assembled
+poster instead of the clip. A source that does not answer is reported in Source & Server Hub with a
+retry, never by bringing the walkthrough back.
+
+## Loading and failure
+
+A wait the viewer cannot see is a hang. Every full-screen load has a shape to look at: the Home
+skeleton mirrors the rails it is about to replace, and a load that passes six seconds grows a
+"Taking longer than usual" pill with **Retry** rather than shimmering indefinitely. A launch that
+cannot resolve shows the same skeleton with *Connecting…* after one second and the Retry pill after
+eight. Offline and timed-out failures name their cause ("No connection", "The server is slow") and
+keep the retry; the generic "Something went wrong" is reserved for failures that have no better
+explanation.
+
 ## Motion
 
 Short and functional: 180–240 ms ease-out for chrome; opacity-only fades for controls. No looping
-logo animation, no breathing glows. Reduce Motion is respected by the system animation APIs used.
+logo animation, no breathing glows. The one exception is the launch intro above, which is bounded,
+skippable and shown once per process. Reduce Motion is respected by the system animation APIs used,
+including the skeleton shimmer.
 
 ## References and rationale
 

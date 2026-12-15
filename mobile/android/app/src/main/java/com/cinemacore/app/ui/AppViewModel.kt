@@ -29,6 +29,7 @@ import com.cinemacore.app.domain.SourceMode
 import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.domain.VideoQualityPreference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -56,7 +57,19 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     var repositoryGeneration: Int by mutableIntStateOf(0)
         private set
 
+    /** Serializes ``bootstrap()`` results: only the newest resolve may install. */
+    private var bootstrapGeneration = 0
+
     var bootstrapped: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * True while a source change is resolving.
+     *
+     * The switch runs on [viewModelScope], not the screen's coroutine scope, so
+     * leaving Settings cannot cancel it half-way.
+     */
+    var isSwitchingSource: Boolean by mutableStateOf(false)
         private set
 
     /**
@@ -109,16 +122,38 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
 
     suspend fun bootstrap() {
         migrateDownloadGrouping()
-        val resolution = runCatching { container.bootstrap() }.getOrElse {
+        // The mode this resolve is for. A switch can land while the launch
+        // probe is still in flight, and installing the mode the viewer just
+        // replaced is exactly the "restart to apply" bug again.
+        val mode = container.settings.value.sourceMode
+        val generation = ++bootstrapGeneration
+        // `runCatching` would also swallow `CancellationException`, and the
+        // fallback then reinstalled the *previous* resolution under a newly
+        // chosen mode.
+        val resolution = try {
+            container.bootstrap()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             container.lastResolution
         }
-        repository = resolution.repository
-        sourceNote = resolution.note
-        isLive = repository !is DemoCatalogRepository
-        repositoryGeneration++
+        // A newer resolve (or a source change) owns the repository now. The
+        // flag still flips: leaving it false would strand the shell when the
+        // newer resolve is the one that failed.
+        if (generation == bootstrapGeneration && container.settings.value.sourceMode == mode) {
+            repository = resolution.repository
+            sourceNote = resolution.note
+            isLive = repository !is DemoCatalogRepository
+            repositoryGeneration++
+        }
         bootstrapped = true
         container.downloads.start()
         if (container.downloads.activeCount() > 0) DownloadService.start(container.context)
+    }
+
+    /** Re-runs the launch resolve after a boot that outlived a normal wait. */
+    fun retryBootstrap() {
+        viewModelScope.launch { bootstrap() }
     }
 
     /**
@@ -141,16 +176,43 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    suspend fun setSourceMode(mode: SourceMode) {
+    /**
+     * Applies a source change on the ViewModel's own scope.
+     *
+     * The screens used to launch the switch in `rememberCoroutineScope`, so
+     * tapping a source card and then navigating away cancelled the resolve after
+     * the mode had been persisted: settings said MovieBox, the catalog stayed on
+     * StreamHype, and only a relaunch applied it. A navigation must not abort a
+     * switch the viewer asked for.
+     */
+    fun setSourceMode(mode: SourceMode) = switchSource {
         container.settings.setSource(mode)
-        resetPlayback()
-        bootstrap()
     }
 
-    suspend fun setGatewayUrl(url: String) {
+    fun setGatewayUrl(url: String) = switchSource {
         container.settings.applyGateway(url)
-        resetPlayback()
-        bootstrap()
+    }
+
+    /**
+     * Ends the first-run walkthrough, applying the catalogue it landed on.
+     *
+     * The flag is persisted first: a source that is slow or unreachable must
+     * not bring the walkthrough back on the next launch.
+     */
+    fun completeOnboarding(mode: SourceMode) {
+        viewModelScope.launch {
+            try {
+                container.settings.update { it.copy(hasCompletedOnboarding = true) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The flag did not persist, so the walkthrough returns next
+                // launch; the source choice still applies now.
+            }
+            if (container.settings.value.sourceMode != mode) {
+                applySourceChange { container.settings.setSource(mode) }
+            }
+        }
     }
 
     suspend fun setTmdbKey(key: String) {
@@ -158,6 +220,27 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
         if (settings.sourceMode == SourceMode.STREAM_HYPE) {
             resetPlayback()
             bootstrap()
+        }
+    }
+
+    private fun switchSource(change: suspend () -> Unit) {
+        viewModelScope.launch { applySourceChange(change) }
+    }
+
+    private suspend fun applySourceChange(change: suspend () -> Unit) {
+        if (isSwitchingSource) return
+        isSwitchingSource = true
+        try {
+            change()
+            resetPlayback()
+            bootstrap()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep the previous catalogue rather than taking the app down;
+            // the hub's status card reports what is actually in effect.
+        } finally {
+            isSwitchingSource = false
         }
     }
 

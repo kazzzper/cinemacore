@@ -7,7 +7,7 @@ struct CinemacoreApp: App {
     @State private var app = AppModel(
         library: FileLibraryStore(directory: Self.libraryDirectory)
     )
-    @State private var showsSplash = true
+    @State private var showsLaunchMark = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -23,13 +23,20 @@ struct CinemacoreApp: App {
                 // Home — and because the switch also cleared `bootstrapped`, the
                 // app went blank for the whole resolve. Each screen observes the
                 // generation itself and rebuilds only its own view model.
-                if app.bootstrapped {
+                if !app.settingsLoaded {
+                    // Preferences are a local read; this is the canvas behind
+                    // the launch mark for the instant it takes.
+                    Theme.app.background.color.ignoresSafeArea()
+                } else if !app.hasCompletedOnboarding {
+                    OnboardingView(app: app)
+                        .transition(.opacity)
+                } else if app.bootstrapped {
                     RootView(app: app)
                 } else {
-                    Theme.app.background.color.ignoresSafeArea()
+                    BootView(onRetry: { Task { await app.bootstrap() } })
                 }
 
-                if showsSplash {
+                if showsLaunchMark {
                     SplashView()
                         .transition(.opacity)
                         .zIndex(1)
@@ -45,23 +52,26 @@ struct CinemacoreApp: App {
                 Task { await app.handleScenePhase(phase) }
             }
             .task {
-                // A floor, not a duration: the mark is gone as soon as the app
-                // can draw content, but never in a single frame.
-                let boot = Task { await app.bootstrap() }
-                try? await Task.sleep(for: .milliseconds(220))
-                await boot.value
-                hideSplash(duration: 0.2)
+                // The catalogue resolves beside whatever is on screen; the
+                // launch mark and the walkthrough never wait on the network.
+                await app.bootstrap()
+            }
+            .task {
+                // A floor, not a gate: the static mark hands over on its own
+                // timing, never on the catalogue's.
+                try? await Task.sleep(for: .milliseconds(420))
+                hideLaunchMark()
             }
         }
     }
 
-    /// Reduce Motion gets the same hand-over with no fade.
-    private func hideSplash(duration: Double) {
+    /// Reduce Motion gets no crossfade, only the hand-over.
+    private func hideLaunchMark() {
         guard !reduceMotion else {
-            showsSplash = false
+            showsLaunchMark = false
             return
         }
-        withAnimation(.easeOut(duration: duration)) { showsSplash = false }
+        withAnimation(.easeOut(duration: 0.25)) { showsLaunchMark = false }
     }
 
     /// Library state lives in Application Support so iOS backs it up but does

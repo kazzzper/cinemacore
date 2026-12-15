@@ -8,8 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		A1000000000000000000000E /* CinemacoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000018 /* CinemacoreCore */; };
-		A1000000000000000000000F /* SplashLogo.png in Copy Root Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* SplashLogo.png */; };
 		A10000000000000000000010 /* AppIcon.png in Copy Root Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* AppIcon.png */; };
+		A10000000000000000000020 /* Splash.mp4 in Copy Root Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021 /* Splash.mp4 */; };
+		A10000000000000000000022 /* SplashPoster.png in Copy Root Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000023 /* SplashPoster.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -19,8 +20,9 @@
 			dstPath = "";
 			dstSubfolderSpec = 7;
 			files = (
-				A1000000000000000000000F /* SplashLogo.png in Copy Root Resources */,
 				A10000000000000000000010 /* AppIcon.png in Copy Root Resources */,
+				A10000000000000000000020 /* Splash.mp4 in Copy Root Resources */,
+				A10000000000000000000022 /* SplashPoster.png in Copy Root Resources */,
 			);
 			name = "Copy Root Resources";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -30,8 +32,9 @@
 /* Begin PBXFileReference section */
 		A10000000000000000000006 /* Cinemacore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cinemacore.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A10000000000000000000008 /* SplashLogo.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/SplashLogo.png; sourceTree = "<group>"; };
 		A10000000000000000000009 /* AppIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/AppIcon.png; sourceTree = "<group>"; };
+		A10000000000000000000021 /* Splash.mp4 */ = {isa = PBXFileReference; explicitFileType = video/quicktime; path = Resources/Splash.mp4; sourceTree = "<group>"; };
+		A10000000000000000000023 /* SplashPoster.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/SplashPoster.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -63,8 +66,9 @@
 			children = (
 				A10000000000000000000003 /* Sources */,
 				A10000000000000000000007 /* Info.plist */,
-				A10000000000000000000008 /* SplashLogo.png */,
 				A10000000000000000000009 /* AppIcon.png */,
+				A10000000000000000000021 /* Splash.mp4 */,
+				A10000000000000000000023 /* SplashPoster.png */,
 				A10000000000000000000004 /* Products */,
 			);
 			sourceTree = "<group>";

@@ -144,6 +144,11 @@ public struct CatalogResolver: Sendable {
         public let repository: any CatalogRepository
         /// Human-readable reason, surfaced in Settings.
         public let note: String
+
+        public init(repository: any CatalogRepository, note: String) {
+            self.repository = repository
+            self.note = note
+        }
     }
 
     /// How the app gets its catalog.
