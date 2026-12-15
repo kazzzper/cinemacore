@@ -11,13 +11,6 @@ struct SettingsScreen: View {
     @Environment(\.theme) private var theme
     private let version = AppVersion()
 
-    private var sourceBinding: Binding<CatalogResolver.SourceMode> {
-        Binding(
-            get: { app.settings.sourceMode },
-            set: { mode in Task { await app.setSourceMode(mode) } }
-        )
-    }
-
     var body: some View {
         ZStack {
             CinemaAtmosphere()

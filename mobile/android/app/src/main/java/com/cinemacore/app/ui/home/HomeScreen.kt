@@ -58,6 +58,7 @@ import com.cinemacore.app.domain.Section
 import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.ui.CinemacoreViewModel
 import com.cinemacore.app.ui.components.ContinueWatchingCard
+import com.cinemacore.app.ui.components.HomeSkeleton
 import com.cinemacore.app.ui.components.HeroScrim
 import com.cinemacore.app.ui.components.Top10PosterCard
 import com.cinemacore.app.ui.components.NoticeBanner
@@ -146,6 +147,7 @@ fun HomeScreen(
                 emptyTitle = emptyTitle,
                 emptyMessage = emptyMessage,
                 loadingMessage = stringResource(R.string.home_loading),
+                loading = { HomeSkeleton() },
                 onRetry = viewModel::load,
                 modifier = Modifier.fillMaxSize(),
             ) { sections ->

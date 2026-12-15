@@ -1,5 +1,14 @@
 package com.cinemacore.app.ui.components
 
+import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,9 +44,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -52,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
 import com.cinemacore.app.R
 import coil.request.ImageRequest
@@ -391,12 +408,18 @@ fun ErrorView(
     onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    // "Couldn't load" tells the viewer nothing they can act on; the two failures
+    // with an obvious cause get their own headline.
+    val title = when {
+        error.requiresGate -> stringResource(R.string.state_locked)
+        error == CinemacoreError.Offline -> stringResource(R.string.state_offline)
+        error == CinemacoreError.TimedOut -> stringResource(R.string.state_slow)
+        else -> stringResource(R.string.state_load_failed)
+    }
     EditorialEmptyPanel(
-        title = stringResource(
-            if (error.requiresGate) R.string.state_locked else R.string.state_load_failed,
-        ),
+        title = title,
         message = error.userMessage,
-        icon = Icons.Filled.Close,
+        icon = Icons.Filled.Warning,
         modifier = modifier,
     ) {
         if (onRetry != null && error.isRetryable) {
@@ -417,14 +440,28 @@ fun <T> StateView(
     emptyMessage: String,
     modifier: Modifier = Modifier,
     loadingMessage: String = stringResource(R.string.state_loading),
+    loading: (@Composable () -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
     content: @Composable (T) -> Unit,
 ) {
     when (state) {
-        LoadState.Idle, LoadState.Loading -> LoadingView(
-            message = loadingMessage,
-            modifier = modifier,
-        )
+        LoadState.Idle, LoadState.Loading -> Box(modifier.fillMaxSize()) {
+            if (loading != null) {
+                loading()
+            } else {
+                LoadingView(message = loadingMessage)
+            }
+            // A dead connection looks exactly like a slow one until something
+            // says otherwise, and a bare spinner gives the viewer no way to
+            // judge the wait or to bail out of it.
+            SlowLoadNotice(
+                onRetry = onRetry,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(CinemaSpacing.x4)
+                    .padding(bottom = CinemaSpacing.x2),
+            )
+        }
         LoadState.Empty -> EmptyView(
             title = emptyTitle,
             message = emptyMessage,
@@ -451,3 +488,143 @@ val HeroScrim: Brush
         0.55f to CinemaColors.Background.copy(alpha = 0.58f),
         1.0f to CinemaColors.Background,
     )
+
+
+/**
+ * Shimmering placeholder for the first paint of a screen.
+ *
+ * The sweep stops under "remove animations" so the accommodation matches the
+ * platform setting instead of animating through it.
+ */
+@Composable
+fun ShimmerBox(
+    modifier: Modifier = Modifier,
+    corner: Dp = 8.dp,
+) {
+    val shape = RoundedCornerShape(corner)
+    if (rememberReduceMotion()) {
+        Box(modifier.clip(shape).background(CinemaColors.PosterPlaceholder))
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val travel by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "shimmer-travel",
+    )
+    Box(
+        modifier
+            .clip(shape)
+            .drawBehind {
+                drawRect(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            CinemaColors.PosterPlaceholder,
+                            CinemaColors.SurfaceElevated,
+                            CinemaColors.PosterPlaceholder,
+                        ),
+                        start = Offset(travel * size.width, 0f),
+                        end = Offset(travel * size.width + size.width, size.height),
+                    ),
+                )
+            },
+    )
+}
+
+/** The Home shape while the first page loads, mirroring the real rail layout. */
+@Composable
+fun HomeSkeleton(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(vertical = CinemaSpacing.x4),
+        verticalArrangement = Arrangement.spacedBy(CinemaSpacing.x6),
+    ) {
+        repeat(3) {
+            Column(verticalArrangement = Arrangement.spacedBy(CinemaSpacing.x3)) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .padding(horizontal = CinemaSpacing.x4)
+                        .width(160.dp)
+                        .height(22.dp),
+                    corner = 6.dp,
+                )
+                Row(
+                    modifier = Modifier.padding(horizontal = CinemaSpacing.x4),
+                    horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x3),
+                ) {
+                    repeat(5) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .width(132.dp)
+                                .aspectRatio(2f / 3f),
+                            corner = 10.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Appears under a load that has outlived a normal wait. */
+@Composable
+fun SlowLoadNotice(
+    onRetry: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(6_000)
+        visible = true
+    }
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(tween(200)),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = CinemaColors.SurfaceElevated.copy(alpha = 0.92f),
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    start = CinemaSpacing.x4,
+                    end = if (onRetry != null) CinemaSpacing.x2 else CinemaSpacing.x4,
+                    top = CinemaSpacing.x2,
+                    bottom = CinemaSpacing.x2,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x2),
+            ) {
+                Text(
+                    text = stringResource(R.string.state_taking_longer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CinemaColors.TextSecondary,
+                )
+                if (onRetry != null) {
+                    TextButton(onClick = onRetry) {
+                        Text(stringResource(R.string.action_retry))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** True when the platform asks for no animation. */
+@Composable
+fun rememberReduceMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
+}

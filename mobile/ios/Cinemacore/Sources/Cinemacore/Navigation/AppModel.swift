@@ -23,6 +23,12 @@ final class AppModel {
     private(set) var enabledFeatures: Set<Feature> =
         Set(Feature.allCases.filter(\.isEnabledByDefault))
     private(set) var settings = LibrarySettings()
+    /// False until the stored preferences have been read.
+    ///
+    /// The root uses this, not `bootstrapped`, to decide between the launch mark
+    /// and the first screen: a local file read must not be confused with a
+    /// catalogue that has not answered.
+    private(set) var settingsLoaded = false
     /// Human-readable description of where catalog data came from.
     private(set) var sourceNote = ""
     private(set) var bootstrapped = false
@@ -47,6 +53,9 @@ final class AppModel {
     /// Screen view models capture the repository when they are constructed, so
     /// switching gateways has to invalidate them; the root view keys off this.
     private(set) var repositoryGeneration = 0
+
+    /// Whether the first-run walkthrough still has to be shown.
+    var hasCompletedOnboarding: Bool { settings.hasCompletedOnboarding }
 
     /// True while a source switch is resolving.
     ///
@@ -105,6 +114,7 @@ final class AppModel {
     func bootstrap() async {
         guard !bootstrapped else { return }
         settings = await library.settings()
+        settingsLoaded = true
         // Downloads used to open ungrouped, which scattered a show's episodes
         // down the screen. Existing documents stored that default, so treat
         // `.none` as the old default once and open on the show browser.
@@ -117,6 +127,10 @@ final class AppModel {
             }
         }
 
+        // The mode this resolve was started for. The onboarding walkthrough can
+        // finish while the first probe is still running, and installing the mode
+        // the viewer just replaced would undo their choice.
+        let mode = settings.sourceMode
         let resolution = await resolveCatalog()
         // A cancelled resolution reports the source as unavailable; committing
         // that would demote a live session for a launch already abandoned, so a
@@ -126,7 +140,7 @@ final class AppModel {
         // tail: `bootstrapped` gates the entire UI, so returning here without
         // setting it strands the app on a blank background with no way back.
         // The init-time `FixtureCatalogRepository` remains a working fallback.
-        if !Task.isCancelled {
+        if !Task.isCancelled, settings.sourceMode == mode {
             repository = resolution.repository
             sourceNote = resolution.note
             repositoryGeneration += 1
@@ -152,6 +166,36 @@ final class AppModel {
         return await resolver.resolve()
     }
 
+    /// How long a source switch may spend resolving.
+    ///
+    /// Built-in mode probes MovieBox's host pool before it commits, and a
+    /// network that drops every host turns that probe into a minute of
+    /// "Switching source…" with no way out. Past this the switch still lands —
+    /// it just reports that the source has not answered.
+    private static let switchResolveLimit: Duration = .seconds(10)
+
+    /// ``resolveCatalog()`` with a ceiling, for the switch path.
+    ///
+    /// Swift has no `withTimeout`, so the two candidates race: the resolution
+    /// and a sleeper. Whichever finishes first wins and the loser is cancelled,
+    /// which unwinds an in-flight probe instead of letting it hold the screen.
+    private func resolveCatalog(orAfter limit: Duration) async -> CatalogResolver.Resolution {
+        let unanswered = CatalogResolver.Resolution(
+            repository: FixtureCatalogRepository(),
+            note: "The new source did not answer in time."
+        )
+        return await withTaskGroup(of: CatalogResolver.Resolution.self) { group in
+            group.addTask { await self.resolveCatalog() }
+            group.addTask {
+                try? await Task.sleep(for: limit)
+                return unanswered
+            }
+            let first = await group.next() ?? unanswered
+            group.cancelAll()
+            return first
+        }
+    }
+
     /// Re-resolves the catalogue after a source change, without ever taking the
     /// UI away.
     ///
@@ -160,8 +204,14 @@ final class AppModel {
     /// bare background for the whole resolve — and if the new source was slow
     /// or unreachable, that blank screen was the app until it was relaunched.
     /// Now the previous catalogue stays mounted and usable, a progress state is
-    /// published, and a failure is reported rather than silently swapped for
-    /// demo data that looks like a broken provider.
+    /// published, and the new source is installed as soon as it answers.
+    ///
+    /// The switch always lands on the mode the viewer picked. An earlier guard
+    /// kept the previous repository whenever the new probe fell back to demo
+    /// data, which left Settings reading "MovieBox" while every screen still
+    /// served StreamHype — a switch that only a relaunch could complete. A
+    /// source that does not answer is reported instead, and the retry is one
+    /// tap away.
     private func switchSource(_ mutate: @Sendable (inout LibrarySettings) -> Void) async {
         guard !isSwitchingSource else { return }
         isSwitchingSource = true
@@ -169,29 +219,19 @@ final class AppModel {
         defer { isSwitchingSource = false }
 
         await updateSettings(mutate)
-        let resolution = await resolveCatalog()
+        let resolution = await resolveCatalog(orAfter: Self.switchResolveLimit)
         guard !Task.isCancelled else { return }
-
-        // A resolution that fell back to the bundled catalogue is a failure the
-        // viewer must see. Installing it silently is what made a dead gateway
-        // look like an app that had lost its library.
-        //
-        // `isLive` rather than a concrete cast: it is the protocol's own answer
-        // to "is this real catalog data", and it stays correct if another
-        // fallback is added later.
-        if !resolution.repository.isLive {
-            sourceSwitchError = resolution.note
-            // The previous source is still installed and still works, so it
-            // stays: a failed switch must not also break what was playing.
-            await recordSourceMode(failed: true)
-            return
-        }
 
         repository = resolution.repository
         sourceNote = resolution.note
         repositoryGeneration += 1
         await refreshWatchlistIDs()
-        await recordSourceMode(failed: false)
+        // `isLive` rather than a concrete cast: it is the protocol's own answer
+        // to "is this real catalog data", and it stays correct if another
+        // fallback is added later.
+        let live = resolution.repository.isLive
+        sourceSwitchError = live ? nil : resolution.note
+        await recordSourceMode(failed: !live)
     }
 
     /// Records the source the app actually settled on.
@@ -254,6 +294,18 @@ final class AppModel {
     /// Retries a source switch that failed, without changing the settings.
     func retrySourceSwitch() async {
         await switchSource { _ in }
+    }
+
+    /// Ends the first-run walkthrough, applying the catalogue it landed on.
+    ///
+    /// The flag is persisted first: a source that is slow or unreachable must
+    /// not bring the walkthrough back on the next launch. A failed resolve is
+    /// then reported where the switch lives, with a retry, rather than as a
+    /// reason to start over.
+    func completeOnboarding(sourceMode: CatalogResolver.SourceMode) async {
+        await updateSettings { $0.hasCompletedOnboarding = true }
+        guard settings.sourceMode != sourceMode else { return }
+        await switchSource { $0.catalogSourceMode = sourceMode.rawValue }
     }
 
     /// The live gateway's reported build version, or `nil` when it is not

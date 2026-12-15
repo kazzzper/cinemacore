@@ -16,10 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.cinemacore.app.R
 import com.cinemacore.app.ui.components.CinemacoreMark
@@ -31,31 +30,18 @@ import kotlinx.coroutines.delay
  *
  * Android 12+ owns the launch screen; before that the theme's window background
  * is the only one. This overlay keeps the seam invisible: the same mark sits in
- * the same place, on the same background, and leaves as soon as the catalogue
- * can render. It is a floor, not a display slot — no wordmark, tagline or
- * choreography, all of which only delayed the first screen.
+ * the same place, on the same background, and leaves on its own timing.
+ *
+ * A floor, not a display slot, and not a gate: the catalogue and the first-run
+ * walkthrough resolve behind the mark, so a slow network can never hold it up.
  */
 @Composable
-fun SplashOverlay(
-    isLoading: Boolean,
-    content: @Composable () -> Unit,
-) {
+fun SplashOverlay(content: @Composable () -> Unit) {
     var visible by rememberSaveable { mutableStateOf(true) }
-    var minimumElapsed by rememberSaveable { mutableStateOf(false) }
     val label = stringResource(R.string.app_name)
 
     LaunchedEffect(Unit) {
-        delay(MIN_VISIBLE_MS)
-        minimumElapsed = true
-    }
-    LaunchedEffect(isLoading, minimumElapsed) {
-        if (!isLoading && minimumElapsed) {
-            delay(FADE_LEAD_MS)
-            visible = false
-        }
-    }
-    LaunchedEffect(Unit) {
-        delay(MAX_VISIBLE_MS)
+        delay(SHOW_MS)
         visible = false
     }
 
@@ -63,13 +49,13 @@ fun SplashOverlay(
         content()
         AnimatedVisibility(
             visible = visible,
-            exit = fadeOut(animationSpec = tween(220)),
+            exit = fadeOut(animationSpec = tween(FADE_MS)),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    // The catalogue boots behind the mark; without this, a
-                    // launch tap would land on a screen the user cannot see.
+                    // A launch tap must not land on a screen the viewer cannot
+                    // see yet.
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {
@@ -91,6 +77,5 @@ fun SplashOverlay(
     }
 }
 
-private const val MIN_VISIBLE_MS = 220L
-private const val MAX_VISIBLE_MS = 4_000L
-private const val FADE_LEAD_MS = 60L
+private const val SHOW_MS = 320L
+private const val FADE_MS = 220

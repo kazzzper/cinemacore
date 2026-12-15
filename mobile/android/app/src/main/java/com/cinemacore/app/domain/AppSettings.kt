@@ -120,6 +120,13 @@ data class AppSettings(
      * because the viewer chose it.
      */
     val downloadGroupingMigrated: Boolean = false,
+    /**
+     * Whether the first-run walkthrough has been seen through (or skipped).
+     *
+     * Stored rather than inferred from an empty library: a viewer can clear
+     * their watchlist without wanting the tour again.
+     */
+    val hasCompletedOnboarding: Boolean = false,
 ) {
     val effectiveGatewayUrl: String
         get() = gatewayUrl.trim().ifEmpty { DEFAULT_GATEWAY }

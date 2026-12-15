@@ -27,9 +27,18 @@ struct StateView<Value: Sendable, Content: View>: View {
     var body: some View {
         switch state {
         case .idle, .loading:
-            switch loading {
-            case .spinner: LoadingView()
-            case .homeSkeleton: HomeSkeleton()
+            ZStack(alignment: .bottom) {
+                switch loading {
+                case .spinner: LoadingView()
+                case .homeSkeleton: HomeSkeleton()
+                }
+                // A dead connection is indistinguishable from a slow one until
+                // something says so, and 20 s of shimmer with no words is the
+                // wait the viewer cannot judge. After six seconds the screen
+                // offers the same retry the failure state would.
+                SlowLoadNotice(retry: retry)
+                    .padding(.horizontal, Layout.spacing4)
+                    .padding(.bottom, Layout.spacing6)
             }
 
         case .empty:
@@ -52,9 +61,9 @@ struct StateView<Value: Sendable, Content: View>: View {
         case .failed(let error):
             terminal {
                 EditorialEmptyPanel(
-                    title: "Something went wrong",
+                    title: Self.failureTitle(for: error),
                     message: error.userMessage,
-                    systemImage: "exclamationmark.triangle"
+                    systemImage: Self.failureIcon(for: error)
                 ) {
                     if error.isRetryable, let retry {
                         Button("Try Again") { Task { await retry() } }
@@ -89,6 +98,24 @@ struct StateView<Value: Sendable, Content: View>: View {
                 NoticeBanner(text: notice)
                 content(value)
             }
+        }
+    }
+
+    /// "Something went wrong" tells the viewer nothing they can act on. The two
+    /// failures with an obvious cause get their own headline and symbol.
+    static func failureTitle(for error: CinemacoreError) -> String {
+        switch error {
+        case .offline: "No connection"
+        case .timedOut: "The server is slow"
+        default: "Something went wrong"
+        }
+    }
+
+    static func failureIcon(for error: CinemacoreError) -> String {
+        switch error {
+        case .offline: "wifi.exclamationmark"
+        case .timedOut: "clock.arrow.circlepath"
+        default: "exclamationmark.triangle"
         }
     }
 
@@ -177,5 +204,48 @@ struct DemoSourceBanner: View {
         .background(theme.surface.color(opacity: 0.6))
         .accessibilityElement()
         .accessibilityLabel(isLive ? "Live data source: \(note)" : "Offline demo data: \(note)")
+    }
+}
+
+
+/// Appears under a load that has outlived a normal wait.
+///
+/// Deliberately delayed: NN/g's thresholds put the point where a viewer starts
+/// to wonder at about one second, but an indicator that appears immediately
+/// makes every fast screen flash. Six seconds is past "this is usually instant"
+/// and before "this is broken".
+struct SlowLoadNotice: View {
+    var retry: (() async -> Void)?
+
+    @Environment(\.theme) private var theme
+    @State private var visible = false
+
+    var body: some View {
+        Group {
+            if visible {
+                HStack(spacing: Layout.spacing3) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .foregroundStyle(theme.textSecondary.color)
+                    Text("Taking longer than usual. Check your connection.")
+                        .font(Typography.metadata)
+                        .foregroundStyle(theme.textSecondary.color)
+                    Spacer(minLength: 0)
+                    if let retry {
+                        Button("Retry") { Task { await retry() } }
+                            .font(Typography.button)
+                            .tint(theme.textPrimary.color)
+                    }
+                }
+                .padding(.horizontal, Layout.spacing4)
+                .padding(.vertical, Layout.spacing3)
+                .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+                .transition(.opacity)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(6))
+            withAnimation(.easeInOut(duration: 0.2)) { visible = true }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
