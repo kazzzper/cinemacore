@@ -89,6 +89,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -268,31 +269,28 @@ fun PlayerScreen(
 
                     else -> {
                         if (!state.inPip) {
-                            if (state.controlsVisible) {
-                                // The tap target sits under the chrome so the
-                                // buttons win, and the chrome fades rather than
-                                // popping between two layouts.
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .playerTapGestures(viewModel),
-                                )
-                                val chromeAlpha by animateFloatAsState(
-                                    targetValue = if (state.controlsVisible) 1f else 0f,
-                                    animationSpec = tween(CONTROLS_FADE_MS),
-                                    label = "player-chrome",
-                                )
-                                if (chromeAlpha > 0.01f) {
-                                    Box(Modifier.fillMaxSize().alpha(chromeAlpha)) {
-                                        PlayerControls(
-                                            state = state,
-                                            viewModel = viewModel,
-                                            onBack = onBack,
-                                            onDownload = { showDownloadQuality = true },
-                                            onOpenOptions = { showOptions = true },
-                                            autoHide = !showOptions && !showDownloadQuality,
-                                        )
-                                    }
+                            // Keep the tap detector mounted even when controls are hidden so
+                            // a tap always brings the HUD back.
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .playerTapGestures(viewModel),
+                            )
+                            val chromeAlpha by animateFloatAsState(
+                                targetValue = if (state.controlsVisible) 1f else 0f,
+                                animationSpec = tween(CONTROLS_FADE_MS),
+                                label = "player-chrome",
+                            )
+                            if (chromeAlpha > 0.01f) {
+                                Box(Modifier.fillMaxSize().graphicsLayer { alpha = chromeAlpha }) {
+                                    PlayerControls(
+                                        state = state,
+                                        viewModel = viewModel,
+                                        onBack = onBack,
+                                        onDownload = { showDownloadQuality = true },
+                                        onOpenOptions = { showOptions = true },
+                                        autoHide = !showOptions && !showDownloadQuality,
+                                    )
                                 }
                             }
                             if (
@@ -424,8 +422,8 @@ private fun PlayerSurface(
         factory = { playerView },
         modifier = modifier,
         update = { view ->
-            view.useController = false
-            view.resizeMode = resizeMode
+            if (view.useController) view.useController = false
+            if (view.resizeMode != resizeMode) view.resizeMode = resizeMode
             if (view.player != viewModel.player) view.player = viewModel.player
         },
     )
@@ -844,8 +842,7 @@ private fun PlayerControls(
                         Color.Black.copy(alpha = 0.82f),
                     ),
                 ),
-            )
-            .playerTapGestures(viewModel),
+            ),
     ) {
         val safeArea = if (state.fullscreen) {
             WindowInsets.safeDrawing
