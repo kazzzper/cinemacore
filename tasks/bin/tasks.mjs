@@ -91,13 +91,17 @@ function done(o) {
 function add(o) {
   const r = load();
   const title = o._.join(' ') || o.title;
-  if (!title) (console.error('add "title" [--module m] [--accept "..."]'), process.exit(1));
+  if (!title) (console.error('add "title" [--module m] [--accept "..."] [--owner a] [--deps T-1,T-2]'), process.exit(1));
   const n = r.tasks.reduce((m, t) => Math.max(m, parseInt(t.id.slice(2), 10) || 0), 0) + 1;
   const id = `T-${String(n).padStart(3, '0')}`;
-  r.tasks.push({ id, title, status: 'todo', module: o.module || null, owner: null, deps: [], acceptance: o.accept || null, updatedAt: now(), links: [] });
+  // Owner and deps are set at creation so a handoff can queue work without
+  // claiming it: claim() flips the status to doing, which misreports a backlog.
+  const owner = o.owner || null;
+  const deps = o.deps ? String(o.deps).split(',').map((d) => d.trim()).filter(Boolean) : [];
+  r.tasks.push({ id, title, status: 'todo', module: o.module || null, owner, deps, acceptance: o.accept || null, updatedAt: now(), links: [] });
   save(r);
   render(load());
-  console.log(`added ${id}: ${title}`);
+  console.log(`added ${id}${owner ? ` (owner ${owner})` : ''}: ${title}`);
 }
 
 const cell = (t) => `\`${t.id}\` ${t.title}${t.owner ? ` _(${t.owner})_` : ''}`;
@@ -133,7 +137,7 @@ const HELP = `Cinemacore task CLI
   claim    <id> --agent <name>
   update   <id> [-m msg] [--status todo|doing|review|blocked|done] [--agent name]
   done     <id> [-m msg] [--agent name]
-  add      "title" [--module m] [--accept "criteria"]
+  add      "title" [--module m] [--accept "criteria"] [--owner a] [--deps T-1,T-2]
   status
   board`;
 

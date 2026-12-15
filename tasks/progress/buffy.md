@@ -518,3 +518,29 @@ Known exceptions / unverified:
 - 2026-12-12T11:32:25.279Z — claimed T-057 — Phase 3 — rankings + hot searches
 - 2026-12-12T11:32:25.342Z — updated T-057: Gateway half landed: core/models Ranking+RankingCategory; moviebox Rankings (ranking-list?tabId=1&categoryType&page&perPage=20, tolerant decode of items/list/rankings) and HotSearches (search-rank, reuses wireSuggest); catalog Rankinger/Trendinger capabilities + Catalog.Rankings/HotSearches fallthrough; server GET /v1/rankings and GET /v1/search/trending; contract paths additive; Android client regenerated; fixtures from the documented shape, not live captures; go test ./core ./server -race green. Remaining: iOS/Android repository methods, Ranking screen with category chips, trending chips in Search, PARITY row. Android :app:assembleDebug is currently red inside another agent's untracked StreamingBlocks.kt (subject.posterUrl), not from this change
 - 2026-12-12T12:16:55.633Z — updated T-057: Screens landed on both surfaces. iOS: Ranking+RingCategory models, CatalogRepository rankings/hotSearches with defaults, Remote + MovieBox impls, RankingViewModel (stale-chip guard), RankingScreen with chips and ghost numerals, trending chips and a Top today entry in Search idle, Route.rankings. Android: domain Ranking, repository defaults, MovieBoxWire.rankings decoder, direct + gateway impls, RankingViewModel, RankingScreen, AppRoute.Rankings, trending chips + entry in Search idle, strings. Tests: RankingTests (4) on iOS, MovieBoxWireTest (+2) on Android, Go ranking/trending tests. Checks: swift test 490 green, xtool dev build green, Gradle unit+assemble green, go test ./core ./server -race green. Not checked on a device; fixtures are plan-shaped, not live captures.
+- 2026-12-12T12:17:58.226Z — done T-057
+
+## Handoff — sibling-repo backlog (2026-12-12)
+
+Twelve tasks are registered and owned by `buffy` without being claimed, so the queue is
+visible but nothing is reported as in-flight: **T-061 → T-072**. Read
+[`docs/PLAN-sibling-repo-backlog.md`](../../docs/PLAN-sibling-repo-backlog.md) before
+claiming one; it carries the per-task evidence, the files to open in each sibling repo, the
+acceptance text and the sequence.
+
+- Sources (all outside this repo): `~/Desktop/Projects/mov/Genga-World` (AnyFilm — providers,
+  Live TV, OTT hub, Cast, download concurrency), `moviebox-tui` (Stremio addons, IPTV/EPG,
+  batch downloader), `moviebox-internal-api` (discovery feed, caption search, tab verticals),
+  `cinemacore-backend` (bootstrap/flags/ads/plans — not registered here).
+- Start with **T-061**, the probe gate: no provider adapter work until Castle/AniFam/MX Player
+  are proven live. Everything else is independent of it except T-066.
+- Queue: T-061 → T-062, T-063 → T-064 (deps T-065) → T-065 → T-066 → T-067 → T-068 (deps T-056)
+  → T-069 → T-070 → T-071 → T-072. T-071 can run any time.
+- Live TV probe data is already in hand (2026-12-12, live): 145 countries, US 616 channels /
+  62 pages, GB 0, `hasMore` gates paging (not `nextPage`), segments are TS for US/IN and
+  **fMP4 for NHK**, and playlists fetch with **no MovieBox headers**. The throwaway probe
+  lived at `/tmp/opencode/probe-live` and is not part of the repo.
+- Not registered on purpose: BDIX/Dramachi/4KHDHub, the Rust TUI, accent themes (ADR 0003),
+  and the SDUI/flags/ads/plans work (another agent's untracked plans).
+- `tasks.mjs add` now takes `--owner` and `--deps`, so assignments do not have to go through
+  `claim` (which would flip the status to `doing`).

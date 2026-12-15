@@ -698,12 +698,12 @@
     {
       "id": "T-057",
       "title": "Phase 3 — rankings + hot searches",
-      "status": "doing",
+      "status": "done",
       "module": "mobile",
       "owner": "buffy",
       "deps": [],
       "acceptance": "Ranking screen shows a chip and 20 entries; Search empty state shows hot words; a hot word runs the existing search path",
-      "updatedAt": "2026-12-12T12:16:55.633Z",
+      "updatedAt": "2026-12-12T12:17:58.225Z",
       "links": []
     },
     {
@@ -737,6 +737,144 @@
       "deps": [],
       "acceptance": "A viewer can nudge a caption track ±0.1s and the correction survives relaunch, keyed per title/language/source; two nudges at least 60s apart offer a drift rate within 0.90–1.10; a preferred caption language ranks the community listing, and a lock starts with captions off rather than another language; the community picker can ask for more tracks in that language; Android draws cues itself so timing is real; shared timing vectors pass on both platforms",
       "updatedAt": "2026-12-12T11:26:35.207Z",
+      "links": []
+    },
+    {
+      "id": "T-061",
+      "title": "Probe Castle, AniFam and MX Player before any adapter work",
+      "status": "todo",
+      "module": "providers",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "A throwaway probe outside the repo records, per provider: session bootstrap, one catalog page, one play-info with streams, caption availability, and whether a signed request is buildable from public code; docs/PLAN-provider-expansion.md states build/deny per provider with the evidence; no app code",
+      "updatedAt": "2026-12-15T08:20:41.632Z",
+      "links": []
+    },
+    {
+      "id": "T-062",
+      "title": "Discovery feed from the provider's get_discovery list",
+      "status": "todo",
+      "module": "browse",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "GET /v1/discovery returns the live 20-item list; Home renders one rail, hidden on an empty list; Go, Swift and Kotlin decoders pinned by one shared fixture; a provider without discovery yields no rail and no error",
+      "updatedAt": "2026-12-15T08:20:41.884Z",
+      "links": []
+    },
+    {
+      "id": "T-063",
+      "title": "Provider caption search in the subtitle picker",
+      "status": "todo",
+      "module": "subtitles",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "A query at subject-api/subtitle-search?q= lists provider captions beside community ones; picking one downloads and plays with the existing timing controls; an empty or failing search hides the field; all three suites share one fixture",
+      "updatedAt": "2026-12-15T08:20:42.188Z",
+      "links": []
+    },
+    {
+      "id": "T-064",
+      "title": "Download a whole season in one action",
+      "status": "todo",
+      "module": "downloads",
+      "owner": "buffy",
+      "deps": [
+        "T-065"
+      ],
+      "acceptance": "The season sheet offers Download season; queued episodes obey the concurrency cap; the season row shows aggregate progress; cancelling stops the rest without deleting finished files",
+      "updatedAt": "2026-12-15T08:20:42.417Z",
+      "links": []
+    },
+    {
+      "id": "T-065",
+      "title": "Configurable download concurrency and segmented connections",
+      "status": "todo",
+      "module": "downloads",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Settings exposes simultaneous downloads 1-10 (default 3) and connections per file 1-32 (default 10); the engine honours both, a low cap parks work instead of failing, both surfaces persist the choice; parity rows and tests",
+      "updatedAt": "2026-12-15T08:20:42.585Z",
+      "links": []
+    },
+    {
+      "id": "T-066",
+      "title": "Region setting and honest region lock-out",
+      "status": "todo",
+      "module": "providers",
+      "owner": "buffy",
+      "deps": [
+        "T-061"
+      ],
+      "acceptance": "Settings offers a region picker; header, X-Client-Info and timezone carry one value; a provider 403/451 reads as Not available in <region> with a Change region action, not Retry; the decoy still reads as no source; golden tests pin the classifier",
+      "updatedAt": "2026-12-15T08:20:42.823Z",
+      "links": []
+    },
+    {
+      "id": "T-067",
+      "title": "Browse filters and person pages from filter-items",
+      "status": "todo",
+      "module": "browse",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Filter chips (genre/year) narrow the catalogue; tapping a cast member opens a person page; an unmapped filter value is skipped rather than failing; fixtures for both",
+      "updatedAt": "2026-12-15T08:20:43.019Z",
+      "links": []
+    },
+    {
+      "id": "T-068",
+      "title": "OTT hub with one row per streaming service",
+      "status": "todo",
+      "module": "browse",
+      "owner": "buffy",
+      "deps": [
+        "T-056"
+      ],
+      "acceptance": "A hub renders one row per service the catalogue exposes; a service with no titles is hidden; tapping a card opens the existing detail route; one upstream change cannot break the screen",
+      "updatedAt": "2026-12-15T08:20:43.291Z",
+      "links": []
+    },
+    {
+      "id": "T-069",
+      "title": "Stremio addon support: manifests, catalogs and stream resolution",
+      "status": "todo",
+      "module": "addons",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "An installed addon manifest lists its catalogs; browsing renders cards, selecting a title lists labelled streams, playback uses the existing player; addon traffic stays on the device (no gateway); a broken addon is skipped, not fatal",
+      "updatedAt": "2026-12-15T08:20:43.449Z",
+      "links": []
+    },
+    {
+      "id": "T-070",
+      "title": "Add-on B - Live TV country and channel browser with HLS playback",
+      "status": "todo",
+      "module": "addons",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Flag on: Live tab lists 145 countries, US pages 10 at a time through 62 pages, GB shows Not available in this region with no toast; playback is plain HLS with no MovieBox headers; flag off issues zero requests (asserted); delete list in the PR body",
+      "updatedAt": "2026-12-15T08:20:43.666Z",
+      "links": []
+    },
+    {
+      "id": "T-071",
+      "title": "Add-on A - playback-v2 shadow spike and ADR gate",
+      "status": "todo",
+      "module": "addons",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "CINEMACORE_ADDONS=playback-v2 logs v1-versus-v2 counts and resolutions without changing responses; an ADR records whether v2 yields extra streams where v1 returns one; the add-on is deleted if not",
+      "updatedAt": "2026-12-15T08:20:43.819Z",
+      "links": []
+    },
+    {
+      "id": "T-072",
+      "title": "Cast and DLNA playback to a discovered receiver",
+      "status": "todo",
+      "module": "player",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Player shows a cast affordance only when a receiver is discovered; connecting hands the stream URL and headers to the receiver and pauses local playback; disconnecting resumes; PiP and chrome unchanged; receiver-state unit tests and one device pass",
+      "updatedAt": "2026-12-15T08:20:43.945Z",
       "links": []
     }
   ]
