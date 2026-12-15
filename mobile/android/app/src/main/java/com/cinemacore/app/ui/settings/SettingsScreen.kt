@@ -91,6 +91,8 @@ fun SettingsScreen(
     onOpenDocs: () -> Unit,
     onOpenLab: () -> Unit,
     onOpenFeatureTracking: () -> Unit,
+    onOpenServerHub: () -> Unit = {},
+    onOpenPlaybackPreferences: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -216,6 +218,72 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = CinemaColors.TextSecondary,
                 )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CinemaSpacing.screenHorizontal, vertical = CinemaSpacing.x2),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                onClick = onOpenServerHub,
+                shape = RoundedCornerShape(14.dp),
+                color = CinemaColors.Surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Source & Server Hub",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = CinemaColors.TextPrimary,
+                        )
+                        Text(
+                            text = app.sourceNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CinemaColors.TextSecondary,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = CinemaColors.TextSecondary,
+                    )
+                }
+            }
+            Surface(
+                onClick = onOpenPlaybackPreferences,
+                shape = RoundedCornerShape(14.dp),
+                color = CinemaColors.Surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Playback & Subtitles",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = CinemaColors.TextPrimary,
+                        )
+                        Text(
+                            text = "Quality, playback speed & subtitle pills",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CinemaColors.TextSecondary,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = CinemaColors.TextSecondary,
+                    )
+                }
             }
         }
 

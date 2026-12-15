@@ -39,74 +39,25 @@ struct SettingsScreen: View {
                 }
 
                 Section {
-                    Picker("Catalog source", selection: sourceBinding) {
-                        Text("Built-in (direct)").tag(CatalogResolver.SourceMode.builtIn)
-                        Text("StreamHype (web)").tag(CatalogResolver.SourceMode.streamHype)
-                        Text("Gateway server").tag(CatalogResolver.SourceMode.gateway)
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-
-                    LabeledContent("Status") {
-                        HStack(spacing: 6) {
-                            if app.isSwitchingSource {
-                                ProgressView().controlSize(.mini)
-                            } else {
+                    NavigationLink(value: Route.serverHub) {
+                        LabeledContent {
+                            HStack(spacing: 6) {
                                 Circle()
-                                    .fill(app.isLive ? Color.green : theme.accent.color)
+                                    .fill(app.isLive ? theme.accent.color : theme.brand.color)
                                     .frame(width: 8, height: 8)
+                                Text(app.isLive ? "Live" : "Offline")
+                                    .font(Typography.metadata)
+                                    .foregroundStyle(theme.textSecondary.color)
                             }
-                            Text(app.isSwitchingSource ? "Switching source…" : app.sourceNote)
-                                .foregroundStyle(theme.textSecondary.color)
+                        } label: {
+                            Label("Source & Server Hub", systemImage: "server.rack")
                         }
                     }
-                    .accessibilityLabel("Data source status")
-                    .accessibilityValue(app.isSwitchingSource ? "Switching source" : app.sourceNote)
-
-                    if let failure = app.sourceSwitchError {
-                        VStack(alignment: .leading, spacing: Layout.spacing2) {
-                            Label(failure, systemImage: "exclamationmark.triangle")
-                                .font(Typography.metadata)
-                                .foregroundStyle(theme.accent.color)
-                            Text("The previous source is still in use.")
-                                .font(Typography.metadata)
-                                .foregroundStyle(theme.textSecondary.color)
-                            Button {
-                                Task { await app.retrySourceSwitch() }
-                            } label: {
-                                Label("Try again", systemImage: "arrow.clockwise")
-                                    .font(Typography.button)
-                            }
-                            .buttonStyle(.borderless)
-                            .frame(minHeight: Layout.minimumTarget)
-                        }
+                    NavigationLink(value: Route.playbackPreferences) {
+                        Label("Playback & Subtitles", systemImage: "slider.horizontal.3")
                     }
                 } header: {
-                    Text("Data source")
-                } footer: {
-                    Text(sourceFooter)
-                }
-
-                if app.settings.sourceMode == .gateway {
-                    Section {
-                        TextField("http://192.168.1.20:8080", text: $gatewayDraft)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-
-                        Button("Apply and reconnect") {
-                            Task {
-                                await app.setGatewayURL(
-                                    gatewayDraft.isEmpty ? nil : gatewayDraft
-                                )
-                            }
-                        }
-                        .disabled(gatewayDraft == (app.settings.gatewayURL ?? ""))
-                    } header: {
-                        Text("Gateway")
-                    } footer: {
-                        Text("Use your machine's LAN address; 127.0.0.1 on the phone is the phone itself.")
-                    }
+                    Text("Manage")
                 }
 
                 Section {
@@ -138,76 +89,6 @@ struct SettingsScreen: View {
                     Text("Library")
                 } footer: {
                     Text("Clearing history removes every Continue watching position on this device.")
-                }
-
-                Section {
-                    Toggle(
-                        "Autoplay next episode",
-                        isOn: Binding(
-                            get: { app.settings.autoPlayNext },
-                            set: { value in
-                                Task { await app.updateSettings { $0.autoPlayNext = value } }
-                            }
-                        )
-                    )
-                    .tint(theme.brand.color)
-
-                    Picker(
-                        "Video quality",
-                        selection: Binding(
-                            get: { app.settings.videoQuality },
-                            set: { value in
-                                Task { await app.updateSettings { $0.videoQuality = value } }
-                            }
-                        )
-                    ) {
-                        ForEach(VideoQualityPreference.allCases) { preference in
-                            Text(preference.label).tag(preference)
-                        }
-                    }
-                    .tint(theme.brand.color)
-                } header: {
-                    Text("Playback")
-                } footer: {
-                    Text("The quality a title starts on. A source that does not offer it falls back to the next best rendition. Takes effect on the next playback.")
-                }
-
-                Section {
-                    Picker(
-                        "Language",
-                        selection: Binding(
-                            get: { app.settings.preferredLanguage ?? "" },
-                            set: { value in
-                                Task {
-                                    await app.updateSettings {
-                                        $0.preferredLanguage = value.isEmpty ? nil : value
-                                    }
-                                }
-                            }
-                        )
-                    ) {
-                        Text("Any").tag("")
-                        ForEach(SubtitleLanguages.all) { language in
-                            Text(language.name).tag(language.code)
-                        }
-                    }
-                    .tint(theme.brand.color)
-
-                    Toggle(
-                        "Always start on this language",
-                        isOn: Binding(
-                            get: { app.settings.lockSubtitleLanguage },
-                            set: { value in
-                                Task { await app.updateSettings { $0.lockSubtitleLanguage = value } }
-                            }
-                        )
-                    )
-                    .tint(theme.brand.color)
-                    .disabled((app.settings.preferredLanguage ?? "").isEmpty)
-                } header: {
-                    Text("Subtitles")
-                } footer: {
-                    Text("Ranks community subtitles in the language you read. With the lock on, a title with no track in that language starts with subtitles off instead of another language.")
                 }
 
                 Section("About") {
