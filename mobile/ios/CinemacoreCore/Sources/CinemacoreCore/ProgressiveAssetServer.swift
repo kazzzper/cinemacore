@@ -21,6 +21,8 @@ public actor ProgressiveAssetServer {
     private var baseURL: URL?
     private var channel: Channel?
     private var group: MultiThreadedEventLoopGroup?
+    private var threadPool: NIOThreadPool?
+    private var fileIO: NonBlockingFileIO?
     private var token: String?
     /// An actor is re-entrant across `await`, so the `channel == nil` guard alone
     /// lets two concurrent callers bind two listeners. Sharing the in-flight
@@ -48,6 +50,13 @@ public actor ProgressiveAssetServer {
 
     private func bind() async throws {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+        // File bodies are read off the event loop: `sendfile` is refused by the
+        // app sandbox (SIGSYS), and a plain blocking read of a growing file on
+        // the loop would stall every other request. One thread is enough for a
+        // single local player's sequential ranges.
+        let threadPool = NIOThreadPool(numberOfThreads: 1)
+        threadPool.start()
+        let fileIO = NonBlockingFileIO(threadPool: threadPool)
         let token = UUID().uuidString.lowercased()
         let store = self.store
 
@@ -56,7 +65,11 @@ public actor ProgressiveAssetServer {
             .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
             .childChannelInitializer { channel in
                 channel.pipeline.configureHTTPServerPipeline().flatMap {
-                    channel.pipeline.addHandler(ProgressiveAssetHTTPHandler(store: store, token: token))
+                    channel.pipeline.addHandler(ProgressiveAssetHTTPHandler(
+                        store: store,
+                        token: token,
+                        fileIO: fileIO
+                    ))
                 }
             }
 
@@ -71,12 +84,15 @@ public actor ProgressiveAssetServer {
             }
             self.channel = channel
             self.group = group
+            self.threadPool = threadPool
+            self.fileIO = fileIO
             self.token = token
             self.baseURL = baseURL
         } catch {
             // A failed start must not leave the listener or its event loop behind.
             if let bound { try? await bound.close().get() }
             try? await group.shutdownGracefully()
+            try? await threadPool.shutdownGracefully()
             throw error
         }
     }
@@ -84,16 +100,21 @@ public actor ProgressiveAssetServer {
     public func stop() async {
         let channel = self.channel
         let group = self.group
+        let threadPool = self.threadPool
 
         // Clear first: a caller asking for a URL while shutdown awaits must see
         // the server as stopped, and the actor is re-entrant across the awaits.
         self.channel = nil
         self.group = nil
+        self.threadPool = nil
+        self.fileIO = nil
         self.token = nil
         self.baseURL = nil
 
         if let channel { try? await channel.close().get() }
         if let group { try? await group.shutdownGracefully() }
+        // After the channel: a pending read holds the pool until it returns.
+        if let threadPool { try? await threadPool.shutdownGracefully() }
     }
 
     /// The URL the player should hand to `AVURLAsset`. `nil` until the server
@@ -118,14 +139,16 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
 
     private let store: ProgressiveAssetStore
     private let token: String
+    private let fileIO: NonBlockingFileIO
     private var pendingHead: HTTPRequestHead?
     /// Keeps pipelined responses in request order. The store call itself may
     /// finish out of order, but the writes are chained.
     private var lastWrite: EventLoopFuture<Void>?
 
-    init(store: ProgressiveAssetStore, token: String) {
+    init(store: ProgressiveAssetStore, token: String, fileIO: NonBlockingFileIO) {
         self.store = store
         self.token = token
+        self.fileIO = fileIO
     }
 
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
@@ -142,6 +165,7 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
             let eventLoop = context.eventLoop
             let store = self.store
             let token = self.token
+            let fileIO = self.fileIO
             let method = head.method.rawValue
             let uri = head.uri
             let rangeHeader = head.headers.first(name: "Range")
@@ -160,7 +184,7 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
                 .always { _ in }
                 .flatMap { _ in response }
                 .flatMap { response in
-                    Self.write(response, to: channel)
+                    Self.write(response, to: channel, fileIO: fileIO)
                 }
             lastWrite = write
         }
@@ -205,60 +229,64 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
 
     private static func write(
         _ response: ProgressiveAssetResponse,
-        to channel: Channel
+        to channel: Channel,
+        fileIO: NonBlockingFileIO
     ) -> EventLoopFuture<Void> {
         var headers = HTTPHeaders()
         for (name, value) in response.headers {
             headers.add(name: name, value: value)
         }
         let httpStatus = HTTPResponseStatus(statusCode: response.status)
+        let head = HTTPServerResponsePart.head(HTTPResponseHead(
+            version: .http1_1,
+            status: httpStatus,
+            headers: headers
+        ))
 
         switch response.body {
         case .empty:
-            channel.write(HTTPServerResponsePart.head(HTTPResponseHead(
-                version: .http1_1,
-                status: httpStatus,
-                headers: headers
-            )), promise: nil)
+            channel.write(head, promise: nil)
             return channel.writeAndFlush(HTTPServerResponsePart.end(nil))
 
         case .bytes(let data):
             var buffer = channel.allocator.buffer(capacity: data.count)
             buffer.writeBytes(data)
-            channel.write(HTTPServerResponsePart.head(HTTPResponseHead(
-                version: .http1_1,
-                status: httpStatus,
-                headers: headers
-            )), promise: nil)
+            channel.write(head, promise: nil)
             channel.write(HTTPServerResponsePart.body(.byteBuffer(buffer)), promise: nil)
             return channel.writeAndFlush(HTTPServerResponsePart.end(nil))
 
         case .file(let url, let range):
-            // The store only produces a file body for bytes it has already
-            // counted, so an open failure is a race with a truncating writer.
-            guard range.start >= 0, range.end < Int64(Int.max) else {
-                return write(Self.retryResponse(), to: channel)
+            // The store counted these bytes a moment ago, but the file grows
+            // under it and a restart replaces it: open first and measure the
+            // descriptor itself. A range that no longer exists is retryable,
+            // never a crash or a short body under a full Content-Length.
+            guard range.start >= 0, range.start <= range.end, range.end < Int64(Int.max),
+                  let handle = openHandle(at: url)
+            else {
+                return write(retryResponse(), to: channel, fileIO: fileIO)
             }
-            guard let handle = openHandle(at: url) else {
-                return write(Self.retryResponse(), to: channel)
+            guard let size = fileSize(of: handle), size > range.end else {
+                try? handle.close()
+                return write(retryResponse(), to: channel, fileIO: fileIO)
             }
-
-            let region = FileRegion(
+            channel.write(head, promise: nil)
+            // Stream in chunks: the whole body is a film, so it must never be
+            // held in memory, and each chunk is only read after the previous
+            // one reached the socket.
+            let reading = fileIO.readChunked(
                 fileHandle: handle,
-                readerIndex: Int(range.start),
-                endIndex: Int(range.end) + 1
-            )
-            channel.write(HTTPServerResponsePart.head(HTTPResponseHead(
-                version: .http1_1,
-                status: httpStatus,
-                headers: headers
-            )), promise: nil)
-            channel.write(HTTPServerResponsePart.body(.fileRegion(region)), promise: nil)
-            let flushed = channel.writeAndFlush(HTTPServerResponsePart.end(nil))
-            // FileRegion does not own the descriptor's lifetime; the write must
-            // finish before the handle is closed.
-            flushed.whenComplete { _ in try? handle.close() }
-            return flushed
+                fromOffset: range.start,
+                byteCount: Int(range.length),
+                allocator: channel.allocator,
+                eventLoop: channel.eventLoop
+            ) { chunk in
+                channel.writeAndFlush(HTTPServerResponsePart.body(.byteBuffer(chunk)))
+            }
+            let finished = reading.flatMap {
+                channel.writeAndFlush(HTTPServerResponsePart.end(nil))
+            }
+            finished.whenComplete { _ in try? handle.close() }
+            return finished
         }
     }
 
@@ -266,6 +294,18 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
         let descriptor = open(url.path, O_RDONLY)
         guard descriptor >= 0 else { return nil }
         return NIOFileHandle(_deprecatedTakingOwnershipOfDescriptor: descriptor)
+    }
+
+    /// The open descriptor's own length, not the path's: a replaced file would
+    /// otherwise let the response promise bytes this handle cannot read.
+    private static func fileSize(of handle: NIOFileHandle) -> Int64? {
+        let size: Int64? = try? handle.withUnsafeFileDescriptor { descriptor in
+            var info = stat()
+            guard fstat(descriptor, &info) == 0 else { return -1 }
+            return Int64(info.st_size)
+        }
+        guard let size, size >= 0 else { return nil }
+        return size
     }
 
     private static func retryResponse() -> ProgressiveAssetResponse {
