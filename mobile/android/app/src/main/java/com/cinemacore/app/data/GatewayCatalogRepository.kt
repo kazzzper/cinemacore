@@ -20,6 +20,8 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -50,6 +52,7 @@ class GatewayCatalogRepository(
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
 
+    private val http = okHttpClient
     private val browse: BrowseApi = retrofit.create(BrowseApi::class.java)
     private val title: TitleApi = retrofit.create(TitleApi::class.java)
     private val system: SystemApi = retrofit.create(SystemApi::class.java)
@@ -90,6 +93,85 @@ class GatewayCatalogRepository(
 
     override suspend fun hotSearches(): List<String> =
         call { browse.trendingSearches() }.items
+
+    override suspend fun discovery(): List<Subject> = rawGet<SubjectItems>("/v1/discovery").items
+
+    override suspend fun searchSubtitles(query: String): List<com.cinemacore.app.domain.CaptionHit> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        return rawGet<CaptionItems>("/v1/subtitles/search?q=$encoded").items
+    }
+
+    override suspend fun filters(subjectType: Int): List<com.cinemacore.app.domain.FilterGroup> =
+        rawGet<FilterGroups>("/v1/filters?subjectType=$subjectType").groups
+
+    override suspend fun browse(selection: com.cinemacore.app.domain.FilterSelection): List<Subject> {
+        val parts = buildList {
+            if (selection.genre.isNotEmpty()) add("genre=" + java.net.URLEncoder.encode(selection.genre, "UTF-8"))
+            if (selection.year.isNotEmpty()) add("year=" + java.net.URLEncoder.encode(selection.year, "UTF-8"))
+        }
+        val query = if (parts.isEmpty()) "" else "?" + parts.joinToString("&")
+        return rawGet<SubjectItems>("/v1/browse$query").items
+    }
+
+    override suspend fun person(name: String): com.cinemacore.app.domain.Person {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return com.cinemacore.app.domain.Person(name = name)
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        return rawGet("/v1/person?name=$encoded")
+    }
+
+    @Serializable
+    private data class SubjectItems(val items: List<Subject> = emptyList())
+
+    @Serializable
+    private data class CaptionItems(val items: List<com.cinemacore.app.domain.CaptionHit> = emptyList())
+
+    @Serializable
+    private data class FilterGroups(val groups: List<com.cinemacore.app.domain.FilterGroup> = emptyList())
+
+    override suspend fun liveCountries(): List<com.cinemacore.app.domain.LiveCountry> =
+        rawGet<LiveCountries>("/v1/addons/live/countries").items
+
+    override suspend fun liveChannels(
+        countryCode: String,
+        page: Int,
+    ): com.cinemacore.app.domain.LiveChannelPage {
+        val encoded = java.net.URLEncoder.encode(countryCode.trim().uppercase(), "UTF-8")
+        return rawGet("/v1/addons/live/channels?country=$encoded&page=$page")
+    }
+
+    @Serializable
+    private data class LiveCountries(val items: List<com.cinemacore.app.domain.LiveCountry> = emptyList())
+
+    private suspend inline fun <reified T> rawGet(path: String): T = withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val request = okhttp3.Request.Builder().url(normalizedBase.trimEnd('/') + path).build()
+        try {
+            http.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val message = runCatching { json.parseToJsonElement(body).jsonObject }
+                        .getOrNull()?.get("message")?.jsonPrimitive?.contentOrNull
+                    if (response.code == 403 || response.code == 451) {
+                        throw CinemacoreError.Locked(message ?: "Not available in this region")
+                    }
+                    throw CinemacoreError.Http(response.code, null, message)
+                }
+                json.decodeFromString<T>(body)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: CinemacoreError) {
+            throw error
+        } catch (error: SocketTimeoutException) {
+            throw CinemacoreError.TimedOut
+        } catch (error: IOException) {
+            throw CinemacoreError.Offline
+        } catch (error: Exception) {
+            throw CinemacoreError.Decoding(error.message)
+        }
+    }
 
     override suspend fun play(
         subjectId: String,

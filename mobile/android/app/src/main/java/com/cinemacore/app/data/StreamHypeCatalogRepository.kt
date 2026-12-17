@@ -147,11 +147,46 @@ class StreamHypeCatalogRepository(
         )
     }
 
-    private suspend fun list(media: MediaType, path: String): List<Subject> {
-        val page: TmdbList<TmdbEntry> = get(path)
+    private suspend fun list(
+        media: MediaType,
+        path: String,
+        extra: Map<String, String> = emptyMap(),
+    ): List<Subject> {
+        val page: TmdbList<TmdbEntry> = get(path, extra)
         return page.results
             .filter { it.mediaTypeRaw == null || it.mediaTypeOrNull == media }
             .map { media.subject(it) }
+    }
+
+    /**
+     * T-068 OTT hub: one row per service. Each service is two TMDB discover
+     * queries (movie + TV). A failed query is skipped and an empty service is
+     * hidden, so one upstream change cannot break the hub.
+     */
+    override suspend fun ott(): List<com.cinemacore.app.domain.Section> {
+        val services = listOf(
+            "Netflix" to 8,
+            "Prime Video" to 119,
+            "Disney+" to 337,
+            "Apple TV+" to 350,
+            "HBO Max" to 1899,
+            "Crunchyroll" to 283,
+            "Hulu" to 15,
+            "MX Player" to 449,
+        )
+        return services.mapNotNull { (name, provider) ->
+            val filters = mapOf(
+                "with_watch_providers" to provider.toString(),
+                "watch_region" to "US",
+                "with_watch_monetization_types" to "flatrate",
+                "page" to "1",
+            )
+            val items = mutableListOf<Subject>()
+            runCatching { list(MediaType.MOVIE, "/discover/movie", filters) }.getOrNull()?.let { items += it }
+            runCatching { list(MediaType.TV, "/discover/tv", filters) }.getOrNull()?.let { items += it }
+            val unique = items.distinctBy { it.id }
+            if (unique.isEmpty()) null else com.cinemacore.app.domain.Section(name, unique)
+        }
     }
 
     private suspend inline fun <reified T> get(

@@ -93,6 +93,8 @@ fun SettingsScreen(
     onOpenFeatureTracking: () -> Unit,
     onOpenServerHub: () -> Unit = {},
     onOpenPlaybackPreferences: () -> Unit = {},
+    onOpenStremio: () -> Unit = {},
+    onOpenOttHub: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -211,6 +213,54 @@ fun SettingsScreen(
                 .padding(horizontal = CinemaSpacing.screenHorizontal, vertical = CinemaSpacing.x2),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Surface(
+                onClick = onOpenOttHub,
+                shape = RoundedCornerShape(14.dp),
+                color = CinemaColors.Surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "OTT Hub",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = CinemaColors.TextPrimary,
+                        )
+                        Text(
+                            text = "One row per streaming service",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CinemaColors.TextSecondary,
+                        )
+                    }
+                }
+            }
+            Surface(
+                onClick = onOpenStremio,
+                shape = RoundedCornerShape(14.dp),
+                color = CinemaColors.Surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Stremio add-ons",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = CinemaColors.TextPrimary,
+                        )
+                        Text(
+                            text = "Device-side catalogs and streams",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CinemaColors.TextSecondary,
+                        )
+                    }
+                }
+            }
             Surface(
                 onClick = onOpenServerHub,
                 shape = RoundedCornerShape(14.dp),
@@ -954,6 +1004,7 @@ private fun speedLabel(speed: Float): String = stringResource(
 private fun qualityLabel(preference: VideoQualityPreference): Int = when (preference) {
     VideoQualityPreference.AUTO -> R.string.settings_quality_auto
     VideoQualityPreference.H264_FIRST -> R.string.settings_quality_h264
+    VideoQualityPreference.RES_2160 -> R.string.settings_quality_2160
     VideoQualityPreference.RES_1080 -> R.string.settings_quality_1080
     VideoQualityPreference.RES_720 -> R.string.settings_quality_720
     VideoQualityPreference.RES_480 -> R.string.settings_quality_480

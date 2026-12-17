@@ -2,6 +2,7 @@ package com.cinemacore.app.data.direct
 
 import java.io.IOException
 import java.io.InterruptedIOException
+import com.cinemacore.app.domain.ProviderRegion
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -11,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
@@ -66,24 +68,26 @@ class MovieBoxSession(
     timeoutMillis: Long = 20_000,
     private val cacheTtlMillis: Long = 300_000,
     private val deviceId: String = DeviceId.generate(),
+    region: String = ProviderRegion.DEFAULT_CODE,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
 
     private data class Identity(
         val userAgent: String = "MovieBox/4.0.02 (Android 14; Pixel 6)",
         val appId: String = "4U01pxRu278GqCZKY9",
-        val region: String = "IN",
+        val region: String,
+        val timezone: String,
         val lang: String = "en",
         val os: String = "android",
         val appVersion: String = "4.0.02",
         val signVersion: String = "2.0",
         // `device_id` must be a 32-hex Android id: the gateway answers 406
         // "find no content" on content endpoints for IMEI-shaped 15-digit ids.
-        val clientInfo: String = "",
+        val clientInfo: String,
     ) {
         companion object {
-            fun clientInfo(deviceId: String): String =
-                """{"device_id":"$deviceId","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"IN"}"""
+            fun clientInfo(deviceId: String, region: String, timezone: String): String =
+                """{"device_id":"$deviceId","device_type":"android","device_brand":"google","device_model":"Pixel 6","os_version":"14","app_version":"4.0.02","lang":"en","region":"$region","timezone":"$timezone"}"""
         }
     }
 
@@ -100,7 +104,14 @@ class MovieBoxSession(
 
     private data class CacheEntry(val expiresAt: Long, val data: ByteArray)
 
-    private val identity = Identity(clientInfo = Identity.clientInfo(deviceId))
+    private val identity = (ProviderRegion.resolve(region) ?: ProviderRegion.resolve(ProviderRegion.DEFAULT_CODE)!!)
+        .let { resolved ->
+            Identity(
+                region = resolved.code,
+                timezone = resolved.timezone,
+                clientInfo = Identity.clientInfo(deviceId, resolved.code, resolved.timezone),
+            )
+        }
     private val client = http.newBuilder()
         .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .build()
@@ -109,8 +120,13 @@ class MovieBoxSession(
     private val loginLock = Mutex()
 
     private var token = ""
+    private var webToken = ""
+    private val webDeviceId: String = deviceId
     private var hostIndex = 0
     private val cache = LinkedHashMap<String, CacheEntry>()
+
+    /** The validated region this session stamps on the header and client info. */
+    val regionCode: String get() = identity.region
 
     /** The current bearer token, or `""` before a guest login. */
     fun currentToken(): String = synchronized(stateLock) { token }
@@ -161,6 +177,157 @@ class MovieBoxSession(
             setToken(fresh)
             fresh
         }
+    }
+
+    /**
+     * Resolves streams through the web H5 play endpoint.
+     *
+     * The native `play-info` endpoint answers every guest identity with the
+     * 23-second update decoy, and the UGC/resource rungs are empty too. The
+     * web domains still return the real signed MP4s with the current
+     * `mbox.in` identity, a bearer token from the bootstrap endpoint and the
+     * detail page slug. Returns null when the rung produced nothing, so the
+     * repository keeps its native ladder as the fallback.
+     */
+    suspend fun webPlayStreams(
+        subjectId: String,
+        season: Int?,
+        episode: Int?,
+        detailPath: String,
+    ): List<com.cinemacore.app.domain.StreamRendition>? {
+        if (detailPath.isEmpty()) return null
+        val se = (season ?: 0).coerceAtLeast(0)
+        val ep = (episode ?: 0).coerceAtLeast(0)
+        val encodedPath = java.net.URLEncoder.encode(detailPath, Charsets.UTF_8.name())
+        val token = webToken() ?: return null
+        for (domain in WEB_PLAY_DOMAINS) {
+            val url = "$domain/wefeed-h5api-bff/subject/play?subjectId=$subjectId&se=$se&ep=$ep" +
+                "&detailPath=$encodedPath&streamSignType=1&supportCodecs%5Bhevc%5D=1&supportCodecs%5Bh264%5D=1"
+            val request = try {
+                Request.Builder()
+                    .url(url)
+                    .header("User-Agent", WEB_USER_AGENT)
+                    .header("Referer", "$domain/movies/$detailPath?id=$subjectId&type=/movie/detail&detailSe=&detailEp=&lang=en")
+                    .header("Accept", "application/json")
+                    .header("X-Client-Info", "{\"timezone\":\"Asia/Calcutta\"}")
+                    .header("X-Request-Lang", "en")
+                    .header("X-Vip-Restrict", "0")
+                    .header("X-No-High-Risk-Restrict", "0")
+                    .header("X-Source", "moviebox")
+                    .header("Authorization", "Bearer $token")
+                    .get()
+                    .build()
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            val response = try {
+                execute(request)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                continue
+            }
+            if (response.status != 200) continue
+            val streams = parseWebStreams(response.data, "$domain/")
+            if (streams.isNotEmpty()) return streams
+        }
+        return null
+    }
+
+    private suspend fun webToken(): String? {
+        synchronized(stateLock) { webToken }.takeIf { it.isNotEmpty() }?.let { return it }
+        val url = "https://apig.inmoviebox.com/wefeed-mobile-bff/tab/ranking-list" +
+            "?categoryType=4516404531735022304&host=apig.inmoviebox.com&page=1&perPage=1&tabId=0"
+        val ts = now()
+        val signed = MovieBoxSigning.headers(method = "GET", url = url, body = "", tsMillis = ts)
+        val stamp = "${ts / 1000}${(ts % 1000).toString().padStart(3, '0')}000${(0..999).random()}"
+        val buildTag = stamp + "." + MovieBoxSigning.md5Hex(WEB_BUILD_CERT + "oneroom" + stamp)
+        val info = "{\"package_name\":\"com.community.mbox.in\",\"version_name\":\"4.0.03.0920.03\"," +
+            "\"version_code\":50020130,\"os\":\"android\",\"os_version\":\"14\"," +
+            "\"device_id\":\"$webDeviceId\",\"install_store\":\"official\"," +
+            "\"gaid\":\"1b2212c1-dadf-43c3-a0c8-bd6ce48ae22d\",\"brand\":\"Google\",\"model\":\"Pixel 8\"," +
+            "\"system_language\":\"en\",\"net\":\"NETWORK_WIFI\",\"region\":\"IN\"," +
+            "\"timezone\":\"Asia/Calcutta\",\"sp_code\":\"\",\"X-Client-Build\":\"$buildTag\"}"
+        val request = try {
+            Request.Builder()
+                .url(url)
+                .header("user-agent", WEB_NATIVE_USER_AGENT)
+                .header("accept", signed.accept)
+                .header("content-type", signed.contentType)
+                .header("connection", "keep-alive")
+                .header("x-client-token", signed.clientToken)
+                .header("x-tr-signature", signed.trSignature)
+                .header("x-client-info", info)
+                .header("x-client-status", "0")
+                .header("x-client-build", buildTag)
+                .header("x-timestamp", ts.toString())
+                .header("x-m-version", "4.0.03.0920.03")
+                .header("x-sign-version", "2.0")
+                .header("x-play-mode", "2")
+                .header("appid", "4U01pxRu278GqCZKY9")
+                .header("region", "IN")
+                .header("lang", "en")
+                .header("os", "android")
+                .header("referer", "https://apig.inmoviebox.com/")
+                .get()
+                .build()
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        val response = try {
+            execute(request)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return null
+        }
+        if (response.status != 200) return null
+        val token = response.userHeader?.let { raw ->
+            try {
+                Json.parseToJsonElement(raw).jsonObject["token"]?.jsonPrimitive?.contentOrNull
+            } catch (_: Exception) {
+                null
+            }
+        }?.takeIf { it.isNotEmpty() } ?: return null
+        synchronized(stateLock) { webToken = token }
+        return token
+    }
+
+    private fun parseWebStreams(
+        data: ByteArray,
+        referer: String,
+    ): List<com.cinemacore.app.domain.StreamRendition> {
+        val root = try {
+            Json.parseToJsonElement(data.decodeToString()).jsonObject
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val raw = try {
+            root["data"]?.jsonObject?.get("streams")?.jsonArray
+        } catch (_: Exception) {
+            null
+        } ?: return emptyList()
+        val out = mutableListOf<com.cinemacore.app.domain.StreamRendition>()
+        val seen = mutableSetOf<String>()
+        for (element in raw) {
+            val item = try { element.jsonObject } catch (_: Exception) { continue }
+            val url = item["url"]?.jsonPrimitive?.contentOrNull?.takeIf { MovieBoxRecovery.isUsable(it) } ?: continue
+            val duration = item["duration"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+            if (duration != null && duration in 1..89) continue
+            val resolutions = item["resolutions"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val height = Regex("\\d+").findAll(resolutions).mapNotNull { it.value.toIntOrNull() }.maxOrNull() ?: 0
+            val quality = if (height > 0) "${height}p" else "Auto"
+            if (!seen.add("$quality\u0000$url")) continue
+            out += com.cinemacore.app.domain.StreamRendition(
+                quality = quality,
+                url = url,
+                size = item["size"]?.jsonPrimitive?.contentOrNull,
+                cookie = item["signCookie"]?.jsonPrimitive?.contentOrNull,
+                codec = item["codecName"]?.jsonPrimitive?.contentOrNull,
+                referer = referer,
+            )
+        }
+        return out.sortedByDescending { MovieBoxRecovery.resolutionRank(it.quality) }
     }
 
     private suspend fun attempt(method: String, path: String, body: String?): Outcome {
@@ -374,6 +541,22 @@ class MovieBoxSession(
             "api.inmoviebox.com",
             "apig.inmoviebox.com",
         )
+
+        private val WEB_PLAY_DOMAINS = listOf(
+            "https://123moviesfree.club",
+            "https://movie-box.co",
+            "https://movieboxonline.net",
+            "https://sflix.film",
+            "https://h5-api.aoneroom.com",
+            "https://netnaija.film",
+            "https://movieboxhd.net",
+        )
+        private const val WEB_NATIVE_USER_AGENT =
+            "com.community.mbox.in/50020130 (Linux; U; Android 14; en_IN; Pixel 8; Build/UD1A.230803.041; Cronet/145.0.7582.0)"
+        private const val WEB_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36"
+        private const val WEB_BUILD_CERT =
+            "03d4b741632d136bc23e2de4c6adcdb7712f1980b619c183221801730bbd0410"
 
         private const val GUEST_LOGIN_PATH = "/wefeed-mobile-bff/user-api/visitor-login"
         private const val MAX_RESPONSE_BYTES = 8 shl 20

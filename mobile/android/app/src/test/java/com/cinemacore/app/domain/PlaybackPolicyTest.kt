@@ -153,6 +153,17 @@ class PlaybackPolicyTest {
     }
 
     @Test
+    fun `a 2160p preference opens the 4k rung first`() {
+        val streams = listOf(direct("1080p"), direct("2160p"), direct("720p"))
+
+        assertEquals(2160, VideoQualityPreference.RES_2160.resolution)
+        assertEquals(
+            listOf("2160p", "1080p", "720p"),
+            PlaybackPolicy.opening(streams, VideoQualityPreference.RES_2160).map { it.quality },
+        )
+    }
+
+    @Test
     fun `a preference never picks a web or empty stream`() {
         val streams = listOf(web(), direct("720p", " "), direct("480p"))
 

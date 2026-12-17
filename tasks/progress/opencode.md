@@ -462,3 +462,7 @@ Built the plan in `docs/PLAN-subtitle-timing.md`, both surfaces in one pass.
 - **Verified:** `swift test` (490), `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:compileDebugKotlin`,
   `./scripts/xtool dev build`. On-device pass **not** run in this session (no Android handset
   attached; iOS handset available but not installed to).
+- 2026-12-15T13:21:55.489Z — registered (opencode)
+- 2026-12-15T13:21:55.649Z — claimed T-076 — Publish beta tags as GitHub pre-releases, never as Latest
+- 2026-12-15T13:21:55.708Z — updated T-076: scripts/version --github now emits prerelease and make_latest from info.version.channel (not a hyphen in the string); release.yml passes make_latest to softprops/action-gh-release@v3; RELEASING.md documents it. Verified: node scripts/version --github prints prerelease=true/make_latest=false for 0.1.0-beta.2, YAML parses, action majors checked current (checkout v7, setup-java v6, upload-artifact v7, download-artifact v8, gradle/actions v6, setup-android v4, action-gh-release v3)
+- 2026-12-15T13:21:55.754Z — done T-076

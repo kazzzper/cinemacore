@@ -31,10 +31,15 @@ const getListBody = `{"categoryId":1,"page":1,"pageSize":24}`
 const homeTabID = "1"
 
 // Provider talks to the MovieBox BFF through a signed session.
-type Provider struct{ s *session.Client }
+type Provider struct {
+	s      *session.Client
+	region string
+}
 
 // New returns a MovieBox provider over the given session client.
-func New(s *session.Client) *Provider { return &Provider{s: s} }
+func New(s *session.Client) *Provider {
+	return &Provider{s: s, region: s.Region()}
+}
 
 // Name identifies this provider.
 func (p *Provider) Name() string { return "moviebox" }
@@ -221,12 +226,49 @@ func (p *Provider) Suggest(ctx context.Context, q string) ([]string, error) {
 	return terms, nil
 }
 
+// Discovery returns the provider's curated list (the reference server's
+// get_discovery). The route pages at nine items per request on the live
+// cluster even when a larger size is asked for, so the page size here is a
+// request hint, not a promise.
+func (p *Provider) Discovery(ctx context.Context) ([]models.Subject, error) {
+	var out itemsPage
+	if err := p.call(ctx, http.MethodPost, "/wefeed-mobile-bff/subject-api/daily-movie-rec", `{"page":1,"pageSize":20}`, &out); err != nil {
+		return nil, err
+	}
+	return mapSubjects(out.Items), nil
+}
+
+// SearchSubtitles queries the provider's caption search by free text.
+func (p *Provider) SearchSubtitles(ctx context.Context, q string) ([]models.CaptionHit, error) {
+	q = strings.TrimSpace(q)
+	if q == "" {
+		return nil, nil
+	}
+	var out wireSubtitleSearch
+	path := "/wefeed-mobile-bff/subject-api/subtitle-search?" + query("q", q)
+	if err := p.call(ctx, http.MethodGet, path, "", &out); err != nil {
+		return nil, err
+	}
+	return out.hits(), nil
+}
+
+// Filters returns the provider's filter schema (genre, year, country, ...).
+// subjectType 1 is movie; 0 lets the first type list answer.
+func (p *Provider) Filters(ctx context.Context, subjectType int) ([]models.FilterGroup, error) {
+	var out wireFilterSchema
+	path := "/wefeed-mobile-bff/subject-api/filter-items?" + query("page", "1", "pageSize", "24")
+	if err := p.call(ctx, http.MethodGet, path, "", &out); err != nil {
+		return nil, err
+	}
+	return out.groups(subjectType), nil
+}
+
 // call performs one signed gateway request and unwraps the {code,message,data}
 // envelope into out.
 func (p *Provider) call(ctx context.Context, method, path, body string, out any) error {
 	raw, err := p.s.Do(ctx, method, path, body)
 	if err != nil {
-		return err
+		return classifyError(err, p.region)
 	}
 	var env struct {
 		Code    int             `json:"code"`
@@ -237,7 +279,11 @@ func (p *Provider) call(ctx context.Context, method, path, body string, out any)
 		return fmt.Errorf("moviebox: decode envelope: %w", err)
 	}
 	if env.Code != 0 {
-		return fmt.Errorf("moviebox: upstream code %d: %s", env.Code, env.Message)
+		err := fmt.Errorf("moviebox: upstream code %d: %s", env.Code, env.Message)
+		if lock := ClassifyLockout(0, env.Message, p.region); lock != nil {
+			return lock
+		}
+		return err
 	}
 	if len(env.Data) == 0 || string(env.Data) == "null" {
 		return errNoData
@@ -528,6 +574,93 @@ type wireSuggest struct {
 	Items []struct {
 		Word string `json:"word"`
 	} `json:"items"`
+}
+
+// wireSubtitleSearch accepts both containers the reference server reads
+// (items and list) and the field aliases the BFF uses across builds.
+type wireSubtitleSearch struct {
+	Items       []wireSubtitleHit `json:"items"`
+	List        []wireSubtitleHit `json:"list"`
+	ExtCaptions []wireCaption     `json:"extCaptions"`
+}
+
+type wireSubtitleHit struct {
+	Title        string `json:"title"`
+	Release      string `json:"release"`
+	ReleaseName  string `json:"releaseName"`
+	Lang         string `json:"lang"`
+	Lan          string `json:"lan"`
+	Language     string `json:"language"`
+	LanName      string `json:"lanName"`
+	LanguageName string `json:"languageName"`
+	Name         string `json:"name"`
+	URL          string `json:"url"`
+	Link         string `json:"link"`
+	Format       string `json:"format"`
+}
+
+func (w wireSubtitleSearch) hits() []models.CaptionHit {
+	rows := w.Items
+	if len(rows) == 0 {
+		rows = w.List
+	}
+	out := make([]models.CaptionHit, 0, len(rows)+len(w.ExtCaptions))
+	for _, h := range rows {
+		u := firstNonEmpty(h.URL, h.Link)
+		if u == "" {
+			continue
+		}
+		lang := firstNonEmpty(h.Lang, h.Lan, h.Language)
+		name := firstNonEmpty(h.LanName, h.LanguageName, h.Name)
+		out = append(out, models.CaptionHit{
+			Title:   firstNonEmpty(h.Title, h.Name),
+			Lang:    lang,
+			Name:    name,
+			URL:     u,
+			Format:  firstNonEmpty(h.Format, captionFormat(u)),
+			Release: firstNonEmpty(h.Release, h.ReleaseName),
+		})
+	}
+	for _, c := range w.ExtCaptions {
+		if c.URL == "" {
+			continue
+		}
+		out = append(out, models.CaptionHit{
+			Lang: c.lang(), URL: c.URL, Format: captionFormat(c.URL),
+		})
+	}
+	return out
+}
+
+type wireFilterSchema struct {
+	TypeList []struct {
+		SubjectType int `json:"subjectType"`
+		Items       []struct {
+			FilterType string   `json:"filterType"`
+			FilterVals []string `json:"filterVals"`
+			Title      string   `json:"title"`
+		} `json:"items"`
+	} `json:"typeList"`
+}
+
+func (w wireFilterSchema) groups(subjectType int) []models.FilterGroup {
+	var out []models.FilterGroup
+	for _, tl := range w.TypeList {
+		if subjectType > 0 && tl.SubjectType != subjectType {
+			continue
+		}
+		for _, it := range tl.Items {
+			if it.FilterType == "" || len(it.FilterVals) == 0 {
+				continue
+			}
+			title := it.Title
+			if title == "" {
+				title = it.FilterType
+			}
+			out = append(out, models.FilterGroup{Key: it.FilterType, Title: title, Values: it.FilterVals})
+		}
+	}
+	return out
 }
 
 // --- mapping ---

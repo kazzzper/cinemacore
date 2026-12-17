@@ -20,9 +20,11 @@ import com.cinemacore.app.domain.DownloadItem
 import com.cinemacore.app.domain.DownloadQueueOutcome
 import com.cinemacore.app.domain.DownloadSortKey
 import com.cinemacore.app.domain.DownloadTarget
+import com.cinemacore.app.domain.DownloadTuning
 import com.cinemacore.app.domain.LibraryData
 import com.cinemacore.app.domain.LibraryEntry
 import com.cinemacore.app.domain.PlaybackPolicy
+import com.cinemacore.app.domain.ProviderRegion
 import com.cinemacore.app.domain.PlaybackRequest
 import com.cinemacore.app.domain.ResumePoint
 import com.cinemacore.app.domain.SourceMode
@@ -194,6 +196,18 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
+     * Changing the region invalidates the guest token (it is region-bound), so
+     * it re-resolves through the same switch path as a source change.
+     */
+    fun setProviderRegion(code: String) {
+        val resolved = ProviderRegion.resolve(code) ?: return
+        if (resolved.code == container.settings.value.providerRegionCode) return
+        switchSource {
+            container.settings.update { it.copy(providerRegion = resolved.code) }
+        }
+    }
+
+    /**
      * Ends the first-run walkthrough, applying the catalogue it landed on.
      *
      * The flag is persisted first: a source that is slow or unreachable must
@@ -264,6 +278,14 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun removeFromWatchlist(subjectId: String) =
         container.library.removeFromWatchlist(subjectId)
 
+    suspend fun setWatchlistCategory(subjectId: String, category: String?) =
+        container.library.setWatchlistCategory(subjectId, category)
+
+    suspend fun moveWatchlistItem(subjectId: String, delta: Int) {
+        container.library.moveWatchlistItem(subjectId, delta)
+        updateSettings { it.copy(watchlistSortKey = com.cinemacore.app.domain.WatchlistSortKey.CUSTOM) }
+    }
+
     suspend fun clearWatchlist() {
         container.library.clearWatchlist()
     }
@@ -299,12 +321,25 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun clearHistory() = container.library.clearHistory()
 
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings) {
-        container.settings.update(transform)
+        val next = container.settings.update(transform)
+        container.downloads.configure(next.downloadTuning)
     }
 
     suspend fun setPlaybackSpeed(speed: Float) = updateSettings { it.copy(playbackSpeed = speed) }
 
     suspend fun setAutoPlayNext(enabled: Boolean) = updateSettings { it.copy(autoPlayNext = enabled) }
+
+    suspend fun setLiveTvEnabled(enabled: Boolean) =
+        updateSettings { it.copy(liveTvEnabled = enabled) }
+
+    suspend fun setOttHubEnabled(enabled: Boolean) =
+        updateSettings { it.copy(ottHubEnabled = enabled) }
+
+    suspend fun setMaxConcurrentDownloads(value: Int) =
+        updateSettings { it.copy(maxConcurrentDownloads = DownloadTuning.clampConcurrent(value)) }
+
+    suspend fun setConnectionsPerFile(value: Int) =
+        updateSettings { it.copy(connectionsPerFile = DownloadTuning.clampConnections(value)) }
 
     suspend fun setVideoQuality(preference: VideoQualityPreference) =
         updateSettings { it.copy(videoQuality = preference) }

@@ -49,6 +49,15 @@ struct SettingsScreen: View {
                     NavigationLink(value: Route.playbackPreferences) {
                         Label("Playback & Subtitles", systemImage: "slider.horizontal.3")
                     }
+                    NavigationLink(value: Route.stremio) {
+                        Label("Stremio add-ons", systemImage: "puzzlepiece.extension")
+                    }
+                    NavigationLink(value: Route.ottHub) {
+                        Label("OTT Hub", systemImage: "tv.inset.filled")
+                    }
+                    NavigationLink(value: Route.liveTV) {
+                        Label("Live TV", systemImage: "tv")
+                    }
                 } header: {
                     Text("Manage")
                 }

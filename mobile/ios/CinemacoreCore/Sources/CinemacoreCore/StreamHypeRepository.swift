@@ -370,11 +370,53 @@ public struct StreamHypeCatalogRepository: CatalogRepository, @unchecked Sendabl
 
     /// `list` reads one fixed-type endpoint: rows are untyped on the wire, so
     /// the endpoint's own kind stands in for the absent `media_type`.
-    private func list(media: TMDBMediaType, _ path: String) async throws(CinemacoreError) -> [Subject] {
-        let page: TMDBList<TMDBEntry> = try await get(path: path)
+    private func list(
+        media: TMDBMediaType,
+        _ path: String,
+        extra: [String: String]? = nil
+    ) async throws(CinemacoreError) -> [Subject] {
+        let page: TMDBList<TMDBEntry> = try await get(path: path, extra)
         return page.results
             .filter { entry in entry.mediaTypeRaw == nil || entry.mediaType == media }
             .map { entry in media.subject(id: entry.id, entry: entry) }
+    }
+
+    /// T-068 OTT hub: one row per service. Each service is two TMDB discover
+    /// queries (movie + TV). A failed query is skipped and an empty service is
+    /// hidden, so one upstream change cannot break the hub.
+    public func ott() async throws(CinemacoreError) -> [Section] {
+        let services: [(name: String, provider: Int)] = [
+            ("Netflix", 8),
+            ("Prime Video", 119),
+            ("Disney+", 337),
+            ("Apple TV+", 350),
+            ("HBO Max", 1899),
+            ("Crunchyroll", 283),
+            ("Hulu", 15),
+            ("MX Player", 449),
+        ]
+        var rows: [Section] = []
+        for service in services {
+            let filters = [
+                "with_watch_providers": String(service.provider),
+                "watch_region": "US",
+                "with_watch_monetization_types": "flatrate",
+                "page": "1",
+            ]
+            var items: [Subject] = []
+            if let movies = try? await list(media: .movie, "/discover/movie", extra: filters) {
+                items.append(contentsOf: movies)
+            }
+            if let shows = try? await list(media: .tv, "/discover/tv", extra: filters) {
+                items.append(contentsOf: shows)
+            }
+            var seen = Set<String>()
+            let unique = items.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
+            if !unique.isEmpty {
+                rows.append(Section(title: service.name, items: unique))
+            }
+        }
+        return rows
     }
 
     private func get<Result: Decodable>(

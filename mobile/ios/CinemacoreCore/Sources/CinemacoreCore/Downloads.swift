@@ -46,6 +46,8 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
     public let quality: String
     public let remoteURL: URL
     public let cookie: String?
+    /// Referer some H5 CDN streams require; nil for provider streams.
+    public let referer: String?
     /// What the URL points at. A manifest is not a file; the engine must route
     /// HLS and DASH to a container downloader rather than renaming a playlist.
     public let container: MediaContainer
@@ -85,6 +87,7 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
         quality: String,
         remoteURL: URL,
         cookie: String? = nil,
+        referer: String? = nil,
         container: MediaContainer = .mp4,
         layoutVersion: Int = 2,
         transferEpoch: UUID? = nil,
@@ -108,6 +111,7 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
         self.quality = quality
         self.remoteURL = remoteURL
         self.cookie = cookie
+        self.referer = referer
         self.container = container
         self.layoutVersion = layoutVersion
         self.transferEpoch = transferEpoch
@@ -124,7 +128,7 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, subjectID, title, poster, season, episode, episodeTitle, quality,
-             remoteURL, cookie, container, layoutVersion, transferEpoch, status, totalBytes,
+             remoteURL, cookie, referer, container, layoutVersion, transferEpoch, status, totalBytes,
              bytesWritten, attempts, failure, createdAt, updatedAt, localFileName, subtitles
     }
 
@@ -144,6 +148,7 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
         quality = try container.decodeIfPresent(String.self, forKey: .quality) ?? ""
         remoteURL = try container.decode(URL.self, forKey: .remoteURL)
         cookie = try container.decodeIfPresent(String.self, forKey: .cookie)
+        referer = try container.decodeIfPresent(String.self, forKey: .referer)
         self.container = try container.decodeIfPresent(MediaContainer.self, forKey: .container)
             ?? MediaContainer.classify(url: remoteURL)
         layoutVersion = try container.decodeIfPresent(Int.self, forKey: .layoutVersion) ?? 1
@@ -432,9 +437,30 @@ public protocol DownloadTransport: Sendable {
     ) async throws(CinemacoreError) -> AsyncThrowingStream<Data, any Error>
 }
 
+/// User-adjustable queue limits (T-065). Clamped so an edited defaults file
+/// can never make the queue fail.
+public struct DownloadTuning: Sendable, Equatable {
+    public static let minConcurrent = 1
+    public static let maxConcurrent = 10
+    public static let defaultConcurrent = 3
+    public static let minConnections = 1
+    public static let maxConnections = 32
+    public static let defaultConnections = 10
+
+    public var maxConcurrent: Int
+    public var connectionsPerFile: Int
+
+    public init(maxConcurrent: Int = defaultConcurrent, connectionsPerFile: Int = defaultConnections) {
+        self.maxConcurrent = min(max(maxConcurrent, Self.minConcurrent), Self.maxConcurrent)
+        self.connectionsPerFile = min(max(connectionsPerFile, Self.minConnections), Self.maxConnections)
+    }
+}
+
 public struct DownloadConfiguration: Sendable {
     /// Items allowed to be `.downloading` at once.
     public var maxConcurrent: Int
+    /// Parallel HTTP Range transfers per item (1...32).
+    public var connectionsPerFile: Int
     /// Attempts per item before it is marked `.failed`.
     public var maxAttempts: Int
     /// First retry delay; doubles per attempt up to `maxBackoff`.
@@ -446,12 +472,17 @@ public struct DownloadConfiguration: Sendable {
 
     public init(
         maxConcurrent: Int = 3,
+        connectionsPerFile: Int = DownloadTuning.defaultConnections,
         maxAttempts: Int = 5,
         initialBackoff: TimeInterval = 1.0,
         maxBackoff: TimeInterval = 30,
         progressFlushBytes: Int64 = 1 << 20
     ) {
         self.maxConcurrent = maxConcurrent
+        self.connectionsPerFile = min(
+            max(connectionsPerFile, DownloadTuning.minConnections),
+            DownloadTuning.maxConnections
+        )
         self.maxAttempts = maxAttempts
         self.initialBackoff = initialBackoff
         self.maxBackoff = maxBackoff
@@ -468,9 +499,11 @@ public struct DownloadConfiguration: Sendable {
 public actor DownloadEngine {
     private let directory: URL
     private let transport: any DownloadTransport
-    private let configuration: DownloadConfiguration
+    private var configuration: DownloadConfiguration
+    private nonisolated let initialBackoff: TimeInterval
+    private nonisolated let maxBackoff: TimeInterval
     private let transfer: (any BackgroundTransferring)?
-    private let backgroundConfiguration: BackgroundTransferConfiguration
+    private var backgroundConfiguration: BackgroundTransferConfiguration
     private let fileManager = FileManager.default
     /// Resolves the caption tracks a finished item should keep. Injected by the
     /// app because it needs the catalog repository, which the queue has no
@@ -491,6 +524,9 @@ public actor DownloadEngine {
     /// Runtime hint only, never persisted: a server that cannot resume would
     /// otherwise be re-probed — and re-downloaded from zero — on every attempt.
     private var rangeSupport: [String: Bool] = [:]
+    /// Consecutive ranged requests answered with a whole-file body. One
+    /// transient answer must not throw away a large committed prefix.
+    private var rangeIgnoredStrikes: [String: Int] = [:]
     /// Items a relaunch demoted from `.downloading`. They are the only paused
     /// rows whose still-running daemon tasks should be reattached.
     private var interrupted: Set<String> = []
@@ -511,6 +547,8 @@ public actor DownloadEngine {
         self.directory = directory
         self.transport = transport
         self.configuration = configuration
+        self.initialBackoff = configuration.initialBackoff
+        self.maxBackoff = configuration.maxBackoff
         self.transfer = transfer
         self.backgroundConfiguration = backgroundConfiguration
     }
@@ -602,6 +640,17 @@ public actor DownloadEngine {
         emit()
         schedule()
         return added
+    }
+
+    /// Applies Settings changes at run time. A raised cap promotes parked
+    /// items on the next schedule pass; a lowered cap lets running items finish
+    /// and keeps the rest queued instead of failing them.
+    public func applyTuning(_ tuning: DownloadTuning) {
+        ensureLoaded()
+        configuration.maxConcurrent = tuning.maxConcurrent
+        configuration.connectionsPerFile = tuning.connectionsPerFile
+        backgroundConfiguration.maxInflight = tuning.connectionsPerFile
+        schedule()
     }
 
     /// Begins, or restarts, the scheduler. Calling it twice is a no-op for items
@@ -706,6 +755,7 @@ public actor DownloadEngine {
         guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
         guard queue[index].status != .completed, queue[index].status != .downloading else { return }
         interrupted.remove(id)
+        rangeIgnoredStrikes[id] = nil
         queue[index].attempts = 0
         queue[index].failure = nil
         queue[index].status = .queued
@@ -726,6 +776,7 @@ public actor DownloadEngine {
         interrupted.remove(id)
         try? fileManager.removeItem(at: partialURL(for: queue[index]))
         rangeSupport[id] = nil
+        rangeIgnoredStrikes[id] = nil
         // A fresh epoch makes every event still in flight from the old
         // generation unrecognisable, so a late chunk cannot land in a new run.
         queue[index].transferEpoch = UUID()
@@ -762,6 +813,7 @@ public actor DownloadEngine {
         try? fileManager.removeItem(at: fileURL(for: item))
         removeSubtitleFiles(for: item)
         rangeSupport[id] = nil
+        rangeIgnoredStrikes[id] = nil
         persist()
         emit()
         if let transfer { await transfer.cancel(itemID: id) }
@@ -797,6 +849,7 @@ public actor DownloadEngine {
             removeSubtitleFiles(for: item)
         }
         rangeSupport.removeAll()
+        rangeIgnoredStrikes.removeAll()
         interrupted.removeAll()
         queue.removeAll()
         persist()
@@ -923,7 +976,10 @@ public actor DownloadEngine {
                 message: "The \(container.displayName) downloader is not enabled in this build."
             ))
         }
-        let headers = MediaRequest.headers(cookie: queue[index].cookie)
+        let headers = MediaRequest.headers(
+            cookie: queue[index].cookie,
+            referer: queue[index].referer
+        )
         let partial = partialURL(for: queue[index])
         let destination = fileURL(for: queue[index])
 
@@ -974,6 +1030,7 @@ public actor DownloadEngine {
             if Task.isCancelled { throw CancellationError() }
             throw attempted(error, from: offset)
         }
+        rangeIgnoredStrikes[id] = nil
 
         let handle: FileHandle
         do {
@@ -1306,7 +1363,10 @@ public actor DownloadEngine {
                 message: "The \(container.displayName) downloader is not enabled in this build."
             ))
         }
-        let headers = MediaRequest.headers(cookie: queue[index].cookie)
+        let headers = MediaRequest.headers(
+            cookie: queue[index].cookie,
+            referer: queue[index].referer
+        )
         let partial = partialURL(for: queue[index])
         let destination = fileURL(for: queue[index])
 
@@ -1333,7 +1393,10 @@ public actor DownloadEngine {
         }
 
         var offset = fileSize(partial)
-        queue[index].bytesWritten = offset
+        // The daemon may already hold staged chunks past the committed prefix,
+        // and progress counts them. Overwriting the value with the prefix alone
+        // made every retry rewind the bar to the last drained chunk.
+        queue[index].bytesWritten = max(queue[index].bytesWritten, offset)
 
         if rangeSupport[id] == nil, offset > 0 || queue[index].totalBytes <= 0 {
             let info: RemoteFileInfo
@@ -1532,6 +1595,7 @@ public actor DownloadEngine {
                     try? fileManager.removeItem(at: stagingURL)
                     staged[plan.index] = nil
                     offset = total
+                    rangeIgnoredStrikes[id] = nil
                     if let current = downloadingIndex(id) {
                         queue[current].bytesWritten = total
                     }
@@ -1550,6 +1614,7 @@ public actor DownloadEngine {
                     break events
                 }
                 staged[plan.index] = size
+                rangeIgnoredStrikes[id] = nil
 
                 do {
                     try drainBackgroundChunks(
@@ -1696,9 +1761,20 @@ public actor DownloadEngine {
         else { return false }
 
         if case .rangeIgnored = failure {
-            // The server answered a ranged request with the whole file. That is
-            // a protocol downgrade, not the item's fault: drop the prefix, note
-            // it so the next attempt does not ask again, and go again at once.
+            let strikes = (rangeIgnoredStrikes[id] ?? 0) + 1
+            rangeIgnoredStrikes[id] = strikes
+            // Retry the same range once before believing the server cannot
+            // resume. A single edge or proxy returning 200 must not erase a
+            // prefix that may be hundreds of megabytes.
+            if strikes < 2 {
+                queue[index].updatedAt = Date()
+                persist()
+                emit()
+                return true
+            }
+            // Confirmed: the server ignores ranges. Drop the prefix, note it so
+            // the next attempt does not ask again, and fetch the whole file.
+            rangeIgnoredStrikes[id] = nil
             try? restart(partialURL(for: queue[index]))
             rangeSupport[id] = false
             queue[index].bytesWritten = 0
@@ -1726,8 +1802,8 @@ public actor DownloadEngine {
     /// `initialBackoff * 2^(attempts-1)`, capped. `attempt` is 1 for the first
     /// retry, which waits exactly `initialBackoff`.
     nonisolated func backoff(afterAttempt attempt: Int) -> TimeInterval {
-        let initial = max(0, configuration.initialBackoff)
-        let ceiling = max(0, configuration.maxBackoff)
+        let initial = max(0, initialBackoff)
+        let ceiling = max(0, maxBackoff)
         guard attempt > 1 else { return min(initial, ceiling) }
         return min(initial * pow(2, Double(attempt - 1)), ceiling)
     }
@@ -2069,15 +2145,24 @@ public struct URLSessionDownloadTransport: DownloadTransport {
     }
 
     /// Reads the size and the range support out of a response. A `206` carries
-    /// the total in `Content-Range`; a `200` only has `Content-Length`, and
-    /// `Accept-Ranges` is the server's promise that a later request may resume.
+    /// the total in `Content-Range`; a `200` only has `Content-Length`.
+    ///
+    /// A missing `Accept-Ranges` header is **not** treated as proof that the
+    /// server cannot resume: many CDNs omit it on `HEAD` yet honour `Range`
+    /// on `GET`. Treating silence as refusal made every resume after a
+    /// pause, a network drop or a relaunch truncate the `.part` file and
+    /// start from zero — the "download starts afresh" bug. Only the explicit
+    /// `Accept-Ranges: none` (or a ranged request answered with `200`,
+    /// handled by the `rangeIgnored` recovery) counts as proof.
     static func fileInfo(from response: HTTPURLResponse) -> RemoteFileInfo {
         if let range = contentRange(response.value(forHTTPHeaderField: "Content-Range")) {
             return RemoteFileInfo(totalBytes: range.total, supportsRanges: true)
         }
         let length = Int64(response.value(forHTTPHeaderField: "Content-Length") ?? "") ?? 0
-        let accept = response.value(forHTTPHeaderField: "Accept-Ranges")?.lowercased() ?? ""
-        return RemoteFileInfo(totalBytes: max(length, 0), supportsRanges: accept.contains("bytes"))
+        let accept = response.value(forHTTPHeaderField: "Accept-Ranges")?
+            .trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        let explicitlyRefused = accept == "none"
+        return RemoteFileInfo(totalBytes: max(length, 0), supportsRanges: !explicitlyRefused)
     }
 
     /// Parses `Content-Range: bytes 100-999/1000`. A total of `*` becomes 0,

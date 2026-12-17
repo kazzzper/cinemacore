@@ -25,12 +25,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cinemacore.app.domain.DownloadTuning
+import com.cinemacore.app.domain.ProviderRegion
 import com.cinemacore.app.domain.SubtitleLanguages
 import com.cinemacore.app.domain.VideoQualityPreference
 import com.cinemacore.app.ui.CinemacoreViewModel
@@ -91,7 +98,7 @@ fun PlaybackPreferencesScreen(
             ) {
                 VideoQualityPreference.entries.forEach { pref ->
                     PillOption(
-                        label = pref.name.lowercase().replaceFirstChar { it.uppercase() },
+                        label = pref.label,
                         selected = app.settings.videoQuality == pref,
                         onClick = { scope.launch { app.setVideoQuality(pref) } },
                     )
@@ -173,7 +180,124 @@ fun PlaybackPreferencesScreen(
                 )
             }
             Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CinemaColors.Surface)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Live TV (add-on)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = CinemaColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = app.settings.liveTvEnabled,
+                    onCheckedChange = { enabled -> scope.launch { app.setLiveTvEnabled(enabled) } },
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CinemaColors.Surface)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "OTT Hub",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = CinemaColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = app.settings.ottHubEnabled,
+                    onCheckedChange = { enabled -> scope.launch { app.setOttHubEnabled(enabled) } },
+                )
+            }
+            RegionSection(app)
+            DownloadLimitsSection(app)
+            Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+@Composable
+private fun RegionSection(app: CinemacoreViewModel) {
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(CinemaSpacing.x3)) {
+        PrefHeader("PROVIDER REGION")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ProviderRegion.all.forEach { region ->
+                val selected = app.settings.providerRegionCode == region.code
+                PillOption(
+                    label = "${region.code} · ${region.name}",
+                    selected = selected,
+                    onClick = { app.setProviderRegion(region.code) },
+                )
+            }
+        }
+        Text(
+            text = "Used for the region header, client info and timezone. Changing it starts a fresh provider session.",
+            style = MaterialTheme.typography.bodySmall,
+            color = CinemaColors.TextSecondary,
+        )
+    }
+}
+
+@Composable
+private fun DownloadLimitsSection(app: CinemacoreViewModel) {
+    val scope = rememberCoroutineScope()
+    var concurrent by remember(app.settings.maxConcurrentDownloads) {
+        mutableFloatStateOf(app.settings.downloadTuning.maxConcurrent.toFloat())
+    }
+    var connections by remember(app.settings.connectionsPerFile) {
+        mutableFloatStateOf(app.settings.downloadTuning.connectionsPerFile.toFloat())
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(CinemaSpacing.x3)) {
+        PrefHeader("SIMULTANEOUS DOWNLOADS")
+        Text(
+            text = "${concurrent.toInt()} " + if (concurrent.toInt() == 1) "item" else "items",
+            style = MaterialTheme.typography.bodyMedium,
+            color = CinemaColors.TextPrimary,
+        )
+        Slider(
+            value = concurrent,
+            onValueChange = { concurrent = it },
+            valueRange = DownloadTuning.MIN_CONCURRENT.toFloat()..DownloadTuning.MAX_CONCURRENT.toFloat(),
+            steps = DownloadTuning.MAX_CONCURRENT - DownloadTuning.MIN_CONCURRENT - 1,
+            onValueChangeFinished = {
+                scope.launch { app.setMaxConcurrentDownloads(concurrent.toInt()) }
+            },
+        )
+
+        PrefHeader("CONNECTIONS PER FILE")
+        Text(
+            text = "${connections.toInt()} " +
+                if (connections.toInt() == 1) "connection" else "connections",
+            style = MaterialTheme.typography.bodyMedium,
+            color = CinemaColors.TextPrimary,
+        )
+        Slider(
+            value = connections,
+            onValueChange = { connections = it },
+            valueRange = DownloadTuning.MIN_CONNECTIONS.toFloat()..DownloadTuning.MAX_CONNECTIONS.toFloat(),
+            steps = DownloadTuning.MAX_CONNECTIONS - DownloadTuning.MIN_CONNECTIONS - 1,
+            onValueChangeFinished = {
+                scope.launch { app.setConnectionsPerFile(connections.toInt()) }
+            },
+        )
+        Text(
+            text = "Extra transfers stay queued until a slot is free. More connections can speed up large files on a fast link.",
+            style = MaterialTheme.typography.bodySmall,
+            color = CinemaColors.TextSecondary,
+        )
     }
 }
 

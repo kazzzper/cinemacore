@@ -28,6 +28,7 @@ import com.cinemacore.app.data.FeatureEvent
 import com.cinemacore.app.data.FreeSubtitleRequest
 import com.cinemacore.app.data.FreeSubtitles
 import com.cinemacore.app.data.GrowingFileDataSource
+import com.cinemacore.app.domain.CaptionHit
 import com.cinemacore.app.domain.CinemacoreError
 import com.cinemacore.app.domain.DownloadItem
 import com.cinemacore.app.domain.DownloadStatus
@@ -42,6 +43,7 @@ import com.cinemacore.app.domain.PlaybackRequest
 import com.cinemacore.app.domain.Season
 import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.Subject
+import com.cinemacore.app.domain.CaptionStatus
 import com.cinemacore.app.domain.SubtitleAvailability
 import com.cinemacore.app.domain.SubtitleDocument
 import com.cinemacore.app.domain.SubtitleProvider
@@ -91,6 +93,10 @@ data class PlayerUiState(
     val subtitleSyncSuggestion: SubtitleTiming? = null,
     /** What the community caption lookup has to offer, for the picker. */
     val subtitleAvailability: SubtitleAvailability = SubtitleAvailability.IDLE,
+    /** T-063 provider caption search hits and whether the field is hidden. */
+    val providerCaptionHits: List<CaptionHit> = emptyList(),
+    val providerCaptionSearchHidden: Boolean = false,
+    val providerCaptionSearching: Boolean = false,
     val speed: Float = 1f,
     val seasons: List<Season> = emptyList(),
     val dubs: List<Dub> = emptyList(),
@@ -110,7 +116,16 @@ data class PlayerUiState(
     val skipIndicator: SkipIndicator? = null,
     /** Bumped by every action that reveals the chrome, so auto-hide restarts. */
     val controlsEpoch: Int = 0,
-)
+) {
+    /** Overall CC state for the chrome: any track counts, not only community. */
+    val captionStatus: CaptionStatus
+        get() = when {
+            subtitles.isNotEmpty() -> CaptionStatus.AVAILABLE
+            subtitleAvailability == SubtitleAvailability.LOADING ||
+                subtitleAvailability == SubtitleAvailability.IDLE -> CaptionStatus.CHECKING
+            else -> CaptionStatus.NONE
+        }
+}
 
 /** The transient pill a double-tap skip leaves on the picture. */
 data class SkipIndicator(
@@ -480,6 +495,35 @@ class PlayerViewModel(
     fun selectSubtitle(track: SubtitleTrack?) {
         subtitleChosen = true
         applySubtitle(track)
+    }
+
+    /**
+     * T-063: searches the provider's caption index by text. An empty answer or a
+     * failing call hides the field instead of offering a dead search box.
+     */
+    fun searchProviderCaptions(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty() || state.providerCaptionSearching) return
+        if (state.webUrl != null) return
+        state = state.copy(providerCaptionSearching = true)
+        viewModelScope.launch {
+            try {
+                val hits = container.repository.searchSubtitles(trimmed)
+                state = state.copy(
+                    providerCaptionHits = hits,
+                    providerCaptionSearchHidden = hits.isEmpty(),
+                    providerCaptionSearching = false,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                state = state.copy(
+                    providerCaptionHits = emptyList(),
+                    providerCaptionSearchHidden = true,
+                    providerCaptionSearching = false,
+                )
+            }
+        }
     }
 
     /**
@@ -940,6 +984,26 @@ class PlayerViewModel(
             return
         }
 
+        // T-070/T-069: an add-on stream is a plain URL. It plays directly with
+        // no provider cookie or sign header, and skips catalogue resolution.
+        request.directUrl?.takeIf { it.isNotBlank() }?.let { direct ->
+            val rendition = StreamRendition(quality = "Auto", url = direct)
+            state = state.copy(
+                loadState = LoadState.Loaded(PlayInfo(streams = listOf(rendition))),
+                streams = listOf(rendition),
+                subtitles = emptyList(),
+                // Add-on streams do no caption lookup; do not claim checking.
+                subtitleAvailability = SubtitleAvailability.UNAVAILABLE,
+                webUrl = null,
+                rendition = rendition,
+                resumePositionMs = 0,
+                isBuffering = true,
+            )
+            prepare(Uri.parse(direct), rendition, 0, playWhenReady = true)
+            loadMetadata(request)
+            return
+        }
+
         // A running download whose metadata is already committed starts from
         // its prefix; the reader waits for the rest as it arrives.
         if (!ignoresProgressive) {
@@ -1270,9 +1334,15 @@ class PlayerViewModel(
         // PlayerScreen draws the cues from `subtitleDocument` instead.
 
         val baseDataSource = OkHttpDataSource.Factory(container.okHttp).apply {
-            rendition?.cookie
-                ?.takeIf { it.isNotBlank() }
-                ?.let { cookie -> setDefaultRequestProperties(mapOf("Cookie" to cookie)) }
+            val headers = buildMap {
+                rendition?.cookie
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { put("Cookie", it) }
+                rendition?.referer
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { put("Referer", it) }
+            }
+            if (headers.isNotEmpty()) setDefaultRequestProperties(headers)
         }
         // The container factory only knows HTTP. Downloads and side-loaded
         // subtitles are file URIs, so route through DefaultDataSource.

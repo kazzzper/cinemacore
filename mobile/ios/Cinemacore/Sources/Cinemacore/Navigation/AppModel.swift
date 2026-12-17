@@ -115,6 +115,10 @@ final class AppModel {
         guard !bootstrapped else { return }
         settings = await library.settings()
         settingsLoaded = true
+        await downloadsEngine.applyTuning(DownloadTuning(
+            maxConcurrent: settings.maxConcurrentDownloads,
+            connectionsPerFile: settings.connectionsPerFile
+        ))
         // Downloads used to open ungrouped, which scattered a show's episodes
         // down the screen. Existing documents stored that default, so treat
         // `.none` as the old default once and open on the show browser.
@@ -161,6 +165,7 @@ final class AppModel {
         let resolver = CatalogResolver(
             mode: settings.sourceMode,
             gatewayURL: settings.sourceMode == .gateway ? URL(string: gatewayConfigured) : nil,
+            region: settings.resolvedProviderRegion.code,
             fallback: { FixtureCatalogRepository() }
         )
         return await resolver.resolve()
@@ -287,6 +292,15 @@ final class AppModel {
     }
 
     /// Switches the catalog source (built-in or gateway) and re-resolves.
+    /// Changing the provider region invalidates the guest session (the token is
+    /// region-bound), so it re-resolves through the same switch path as a source
+    /// change: the old catalogue stays mounted until the new one answers.
+    func setProviderRegion(_ code: String) async {
+        guard let resolved = ProviderRegion.resolve(code) else { return }
+        guard resolved.code != settings.resolvedProviderRegion.code else { return }
+        await switchSource { $0.providerRegion = resolved.code }
+    }
+
     func setSourceMode(_ mode: CatalogResolver.SourceMode) async {
         await switchSource { $0.catalogSourceMode = mode.rawValue }
     }
@@ -379,6 +393,10 @@ final class AppModel {
     func updateSettings(_ transform: @Sendable (inout LibrarySettings) -> Void) async {
         await library.updateSettings(transform)
         settings = await library.settings()
+        await downloadsEngine.applyTuning(DownloadTuning(
+            maxConcurrent: settings.maxConcurrentDownloads,
+            connectionsPerFile: settings.connectionsPerFile
+        ))
     }
 
     // MARK: - Downloads
@@ -435,7 +453,7 @@ final class AppModel {
         let scope = item.season.map { "\($0):\(item.episode ?? 0)" }
         return await SubtitleArchive(directory: downloadsDirectory).store(
             tracks,
-            headers: MediaRequest.headers(cookie: item.cookie),
+            headers: MediaRequest.headers(cookie: item.cookie, referer: item.referer),
             scope: scope
         )
     }
@@ -538,25 +556,30 @@ final class AppModel {
     func resumeAll() async { await downloadsEngine.resumeAll() }
     func removeCompleted() async { await downloadsEngine.removeCompleted() }
 
-    /// The qualities a download may be queued at, best-first.
+    /// The qualities a download may be queued at, best-first, or the reason none
+    /// can be.
     ///
     /// Only rungs this build can actually keep are offered: a web embed is a
     /// player page, and a manifest has no downloader here, so listing either
-    /// would be a choice that fails after the tap. Resolved from the episode the
+    /// would be a choice that fails after the tap. The rejection names the
+    /// blocker (the source's own limitation, or the resolve error) rather than
+    /// claiming the provider offered nothing. Resolved from the episode the
     /// picker was opened on; the queue re-resolves every target so one episode's
     /// ladder is never assumed to match another's.
-    func downloadCandidates(
+    func downloadQualityOptions(
         subjectID: String,
         season: Int?,
         episode: Int?
-    ) async -> [StreamRendition] {
-        guard let info = try? await repository.playInfo(
-            subjectID: subjectID,
-            season: season,
-            episode: episode
-        ) else { return [] }
-        return PlaybackSourcePolicy.videoCandidates(info.streams).filter {
-            !$0.isWebEmbed && $0.urlValue != nil && $0.container.isDirectDownload
+    ) async -> DownloadQualityOptions {
+        do {
+            let info = try await repository.playInfo(
+                subjectID: subjectID,
+                season: season,
+                episode: episode
+            )
+            return PlaybackSourcePolicy.downloadOptions(info.streams)
+        } catch {
+            return DownloadQualityOptions(choices: [], rejection: error.userMessage)
         }
     }
 
@@ -713,6 +736,7 @@ final class AppModel {
             quality: rendition.quality,
             remoteURL: url,
             cookie: rendition.cookie,
+            referer: rendition.referer,
             container: container,
             status: .queued,
             totalBytes: 0,

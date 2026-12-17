@@ -11,6 +11,8 @@ import Observation
 @Observable
 public final class HomeViewModel {
     public private(set) var state: LoadState<Page> = .idle
+    /// Curated discovery list; empty hides its rail.
+    public private(set) var discovery: [Subject] = []
 
     private let repository: any CatalogRepository
     private var loadedOnce = false
@@ -35,6 +37,7 @@ public final class HomeViewModel {
         if state.value == nil { state = .loading }
         do {
             let page = try await repository.home()
+            discovery = (try? await repository.discovery()) ?? []
             loadedOnce = true
             state = page.isEmpty ? .empty : .loaded(page)
         } catch {
@@ -336,6 +339,16 @@ public final class WatchlistViewModel {
 
     public func remove(subjectID: String) async {
         await library.removeFromWatchlist(subjectID: subjectID)
+        await load()
+    }
+
+    public func setCategory(subjectID: String, category: String?) async {
+        await library.setWatchlistCategory(subjectID: subjectID, category: category)
+        await load()
+    }
+
+    public func move(fromOffsets: IndexSet, toOffset: Int) async {
+        await library.moveWatchlist(fromOffsets: fromOffsets, toOffset: toOffset)
         await load()
     }
 

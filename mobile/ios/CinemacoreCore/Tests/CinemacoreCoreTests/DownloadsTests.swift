@@ -747,9 +747,10 @@ struct DownloadEngineTransferTests {
         await engine.resume(item.id)
         #expect(await waitUntil { await engine.item(item.id)?.status == .completed })
 
-        // The first request asked to resume; the second asked for the whole file
-        // and the engine swapped the prefix for it rather than appending.
-        #expect(await transport.contentCalls.map(\.from) == [80 * 1024, 0])
+        // The first two requests asked to resume. The engine retried once before
+        // giving up on the prefix, then asked for the whole file and swapped it
+        // in rather than appending.
+        #expect(await transport.contentCalls.map(\.from) == [80 * 1024, 80 * 1024, 0])
         #expect(try Data(contentsOf: engine.fileURL(for: item)) == payload)
         let finished = await engine.item(item.id)
         #expect(finished?.attempts == 0)
@@ -1419,7 +1420,16 @@ struct URLSessionDownloadTransportTests {
             from: try response(status: 200, ["Content-Length": "1024"])
         )
         #expect(withoutRanges.totalBytes == 1024)
-        #expect(!withoutRanges.supportsRanges)
+        // A HEAD that omits Accept-Ranges is not a refusal: many CDNs omit it
+        // yet honour Range on GET. Only an explicit `none` may restart a
+        // resumed download from zero.
+        #expect(withoutRanges.supportsRanges)
+
+        let refused = URLSessionDownloadTransport.fileInfo(
+            from: try response(status: 200, ["Content-Length": "1024", "Accept-Ranges": "none"])
+        )
+        #expect(refused.totalBytes == 1024)
+        #expect(!refused.supportsRanges)
 
         // Header names are case-insensitive on the wire and in the parse.
         let uppercase = URLSessionDownloadTransport.fileInfo(
@@ -1446,7 +1456,7 @@ struct URLSessionDownloadTransportTests {
     func fileInfoWithoutLength() throws {
         let info = URLSessionDownloadTransport.fileInfo(from: try response(status: 200, [:]))
         #expect(info.totalBytes == 0)
-        #expect(!info.supportsRanges)
+        #expect(info.supportsRanges)
     }
 
     @Test("one ranged request asks for a bounded slice, and progress slices stay under 256 KB")

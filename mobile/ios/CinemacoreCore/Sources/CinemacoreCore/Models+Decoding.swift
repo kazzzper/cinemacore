@@ -159,7 +159,7 @@ extension Page {
 
 extension StreamRendition {
     public enum CodingKeys: String, CodingKey {
-        case quality, url, size, cookie, codec, kind
+        case quality, url, size, cookie, codec, kind, referer
     }
 
     public init(from decoder: any Decoder) throws {
@@ -170,6 +170,7 @@ extension StreamRendition {
         cookie = try container.decodeIfPresent(String.self, forKey: .cookie)
         codec = try container.decodeIfPresent(String.self, forKey: .codec)
         kind = try container.decodeIfPresent(String.self, forKey: .kind)
+        referer = try container.decodeIfPresent(String.self, forKey: .referer)
     }
 }
 

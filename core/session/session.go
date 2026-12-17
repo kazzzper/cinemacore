@@ -80,8 +80,19 @@ func New(cfg Config) *Client {
 	if cfg.AppID == "" {
 		cfg.AppID = "4U01pxRu278GqCZKY9"
 	}
-	if cfg.Region == "" {
+	explicitRegion := cfg.Region != ""
+	if r, err := ResolveRegion(cfg.Region); err == nil {
+		cfg.Region = r.Code
+	} else {
 		cfg.Region = "IN"
+	}
+	// Rewriting X-Client-Info is part of the region contract only when the
+	// caller set a region; existing callers that pass a bare test document keep
+	// it verbatim.
+	if explicitRegion && cfg.ClientInfo != "" {
+		if ci, err := WithRegion(cfg.ClientInfo, cfg.Region); err == nil {
+			cfg.ClientInfo = ci
+		}
 	}
 	if cfg.Lang == "" {
 		cfg.Lang = "en"
@@ -104,6 +115,9 @@ func New(cfg Config) *Client {
 
 // Hosts returns the configured host pool.
 func (c *Client) Hosts() []string { return c.cfg.Hosts }
+
+// Region returns the validated identity region sent on every request.
+func (c *Client) Region() string { return c.cfg.Region }
 
 // Do signs and sends one request, failing over across hosts on 403/429/5xx and
 // re-bootstrapping the guest session on a missing/expired token (441/401).
@@ -183,7 +197,10 @@ func (c *Client) attempt(ctx context.Context, method, path, body string) ([]byte
 			c.rotate()
 			continue
 		}
-		return nil, resp.StatusCode, lastErr
+		return nil, resp.StatusCode, &StatusError{Status: resp.StatusCode, Method: method, Path: path, Err: lastErr}
+	}
+	if lastStatus >= 400 && lastErr != nil {
+		return nil, lastStatus, &StatusError{Status: lastStatus, Method: method, Path: path, Err: lastErr}
 	}
 	return nil, lastStatus, lastErr
 }

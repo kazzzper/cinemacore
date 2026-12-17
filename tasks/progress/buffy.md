@@ -544,3 +544,114 @@ acceptance text and the sequence.
   and the SDUI/flags/ads/plans work (another agent's untracked plans).
 - `tasks.mjs add` now takes `--owner` and `--deps`, so assignments do not have to go through
   `claim` (which would flip the status to `doing`).
+- 2026-12-15T12:45:25.453Z — updated T-059: Verified: ArtworkStore/cache TTL tests and PlaybackSourcePolicy opening tests green in CinemacoreCore
+- 2026-12-15T12:45:25.500Z — done T-059
+- 2026-12-15T13:42:58.401Z — updated T-061: Probe complete: AniFam build (catalog+play+captions live), MX Player and Castle denied (play-info unproven); evidence in docs/PLAN-provider-expansion.md
+- 2026-12-15T13:42:58.454Z — done T-061
+- 2026-12-15T13:42:58.499Z — updated T-071: Gate failed: 9/9 live discovery subjects identical v1 vs v2 streams/resolutions; ADR-0008 records deletion of add-on
+- 2026-12-15T13:42:58.550Z — done T-071
+- 2026-12-15T14:03:50.512Z — updated T-062: Discovery feed: Go provider+catalog+GET /v1/discovery, contract, shared contracts/fixtures/discovery.json read by Go/Swift/Kotlin tests; Home rail on iOS+Android hidden when empty; providers without capability yield empty list
+- 2026-12-15T14:03:50.563Z — done T-062
+
+## 2026-12-15 — sibling backlog pass (Go gateway + shared fixtures; mobile partial)
+
+**Done and verified**
+- **T-059** verified and closed (ArtworkCache + PlaybackSourcePolicy opening tests green).
+- **T-061** probe complete: `docs/PLAN-provider-expansion.md` (live 2026-12-15). AniFam build
+  (public catalog + episode play HLS + subtitles); MX Player deny (`stream:null` anonymously);
+  Castle deny (catalog decrypts with public key+JNI suffix, play-info not proven).
+- **T-071** gate failed on live shadow: 9/9 discovery subjects had identical v1/v2 stream and
+  resolution sets; add-on deleted with route/contract tag/flag; `docs/adr/0008-playback-v2-shadow-gate.md`.
+- **T-062** discovery feed complete: Go provider `Discovery`, catalog `Discoverer`, `GET /v1/discovery`,
+  contract, `contracts/fixtures/discovery.json` read by Go, Swift (`DiscoveryExtrasTests`) and
+  Kotlin (`DiscoveryExtrasTest`); Home rail on iOS + Android hidden when empty.
+
+**Partial (claimed, still `doing`)**
+- **T-063**: Go `SearchSubtitles` + `GET /v1/subtitles/search`, shared `subtitle-search.json`,
+  Swift `searchSubtitles`/`CaptionHit`, Android `subtitleHits`/`CaptionHit` + tests. Remaining:
+  field in the iOS/Android subtitle picker; picking should call `SubtitleTrack` (already mapped).
+- **T-066**: Go `session.ResolveRegion`/`WithRegion` + `CINEMACORE_REGION`, `moviebox.ClassifyLockout`
+  (403/451/message; decoy still no-source), server 451 `region_locked` + tests; Android `CinemacoreError.Locked`
+  and 403/451 mapping; iOS `.locked` already existed. Remaining: Settings region picker on both,
+  wiring region into `MovieBoxSession.Identity` / `X-Client-Info` timezone, session re-bootstrap,
+  "Change region" action on the lock gate, golden classifier tests on mobile.
+- **T-067**: Go `Filters`/`Browse`/`Person` + `GET /v1/filters`, `/v1/browse`, `/v1/person`,
+  shared `filter-items.json`, Swift/Android `FilterMatcher`, decoders and repo methods + tests.
+  Remaining: filter chip UI and person screens on both surfaces.
+- **T-069**: `core/addons/stremio` protocol library + tests (manifest normalize, catalog, stream
+  labels, HTTP-only filter, broken manifest rejected). Remaining: on-device addon store + browse/stream UI
+  on iOS/Android (no gateway route by design).
+- **T-070**: `core/addons/livetv` (`Countries`, `Channels` with `hasMore`, `Channel`, `PrimaryHLS`),
+  `CINEMACORE_ADDONS=live-tv` gated `/v1/addons/live/{countries,channels,channels/{id}}`,
+  contract, shared fixtures (`tv-country-list.json` live 151 countries — was 145 on 2026-12-12,
+  `tv-channel-list-US.json` 10/page, `tv-channel-list-GB-empty.json`). Flag-off 404 test.
+  Remaining: flag-gated Live tab on iOS/Android (country list, US paging, GB empty state, HLS
+  playback with no MovieBox headers).
+
+**Done this session**
+- **T-063** subtitle-picker search UI both platforms; **T-064** whole-season aggregate progress
+  and "Cancel remaining" both; **T-065** download concurrency/connections tuning both (Android
+  segmented Range; iOS foreground single-stream/background connection cap); **T-066** region
+  picker, identity wiring, Locked message + Change region gate both; **T-067** filter chips and
+  person screens both.
+- **T-070 (done)**: default-off Live tab on both; gateway and built-in provider routes,
+  country list, US paging, GB empty state, plain-HLS playback with no MovieBox headers;
+  fixture decoders and flag-off tab test green.
+- **T-069 (done)**: on-device Stremio store (Cinemeta preinstalled), manifest/catalog/stream
+  protocol + shared fixtures, labels, broken addon skip, direct-URL playback; tests and builds green.
+- **T-068 (done)**: OTT hub on both via StreamHype TMDB discover, one row per service, empty
+  services hidden, failed queries skipped, cards open existing detail; compile/build green.
+
+**Not started** (still `todo`)
+- **T-072** Cast/DLNA (needs receiver discovery, handoff and a device pass; not started).
+- **T-056** Home verticals (owner opencode, still todo); T-068 shipped through the Settings
+  OTT Hub entry, not a Home vertical host.
+
+**Checks run**
+- `go build ./...`, `go test ./... -race`, `make check` — green.
+- `swift test` in `CinemacoreCore` — 494 tests / 75 suites green; `./scripts/xtool dev build` — green.
+- Android `:app:compileDebugKotlin` and full `:app:testDebugUnitTest` — green; lint/assemble not rerun.
+- 2026-12-15 session: iOS app build green after T-063/064/066/067/070 edits; Core focused suites green; Android compile + full unit tests green; no device run.
+- No device run for any mobile change.
+- 2026-12-15T14:08:12.393Z — updated T-063: Go provider+route+shared fixture; Swift/Android CaptionHit decoders+repo methods+tests green; picker search field UI still missing
+- 2026-12-15T14:08:12.444Z — updated T-066: Go region resolver+classifier+451 route+golden tests; Android Locked mapping; Swift locked existing; Settings region picker + identity wiring + Change region gate still missing
+- 2026-12-15T14:08:12.490Z — updated T-067: Go filters/browse/person routes + shared fixture; Swift/Kotlin matchers+decoders+repo methods+tests green; chip/person UI still missing
+- 2026-12-15T14:08:12.538Z — updated T-069: core/addons/stremio protocol lib + tests green (device-side design); no iOS/Android addon UI yet
+- 2026-12-15T14:08:12.587Z — updated T-070: Go livetv addon + gated routes + contract + fixtures + flag-off 404 test; Live tab UI not built
+- 2026-12-15T15:53:32.784Z — done T-063: Subtitle picker search UI wired on iOS and Android; provider hits become ordinary tracks. Android compile+tests green; iOS app build green.
+- 2026-12-15T15:53:32.836Z — done T-064: Whole-season downloads show aggregate progress and cancel remaining on iOS and Android; compile/build green.
+- 2026-12-15T15:53:32.880Z — done T-065: Download tuning 1-10/1-32 with defaults 3/10, settings sliders/steppers, dynamic scheduler and segmented Range (Android) / background connection cap (iOS); tests green.
+- 2026-12-15T15:53:32.938Z — done T-066: Single region resolver feeds header/client-info/timezone, Settings region picker, 403/451 Locked message + Change region gate on iOS and Android; tests + builds green.
+- 2026-12-15T15:53:32.985Z — done T-067: Filter chips and person pages wired on iOS and Android; unknown filter values skipped; person on cast tap; compile/build green.
+- 2026-12-15T15:53:33.031Z — updated T-070: Live tab (flag off by default) on iOS and Android with country list, US paging, GB empty state and direct-HLS playback via gateway routes; built-in provider direct mode not wired yet; compile/build green.
+- 2026-12-15T15:53:33.082Z — updated T-069: Direct URL playback path added for add-on streams on iOS and Android; on-device Stremio store/catalog/stream UI not built yet.
+- 2026-12-15T16:08:43.018Z — done T-070: Live tab default-off flag on iOS/Android with gateway and built-in provider streams; country list, US paging, GB empty state, direct HLS playback with no MovieBox headers; fixture decoders and flag-off tab tests green.
+- 2026-12-15T16:43:26.510Z — done T-069: On-device Stremio store, protocol decoders and browse/streams UI on iOS and Android; Cinemeta preinstalled, broken addons skipped, streams play via direct-URL path with no gateway traffic; shared fixtures + tests green; builds green.
+- 2026-12-15T16:43:26.559Z — done T-068: OTT hub on iOS and Android: one row per TMDB streaming service, empty services hidden, failed queries skipped, cards open existing detail route; StreamHype repository exposes rows; compile/build green (T-056 host still open).
+- 2026-12-15T16:43:26.609Z — updated T-072: Not started; needs receiver discovery, handoff, and a device pass.
+- 2026-12-17T14:21:32.317Z — claimed T-077 — iOS bug fixes (2160p, dubs, HEVC, progressive, resume), CC status and sortable watchlist
+
+## 2026-12-17 — bug report fixes, CC availability and sortable watchlist (T-077)
+
+**Bugs fixed**
+- **Downloads restarting after pause / network drop / relaunch:** `URLSessionDownloadTransport.fileInfo` treated a missing `Accept-Ranges` header on `HEAD` as "cannot resume", so every resume truncated `.part` and started from zero. Only an explicit `Accept-Ranges: none` (or a ranged `GET` answered `200`, handled by `rangeIgnored`) sets `supportsRanges = false` now. `DownloadsTests` updated for the probe rule; `rangeUnsupportedTruncatesAndRestarts` still pins the proven no-range path.
+- **Playback before the full download is ready:** `ProgressiveDownloads` marked an item as attempted forever before its moov probe ran, so one failed or moov-less probe locked the item to the 8 MiB threshold for good. A failed / moov-less probe is now retried up to 4 times with a growing delay (15 s → 120 s); success stays one-shot.
+- **Movie dubs missing:** `DetailScreen.playback` / `playbackRequest(for:)` built the request from the outer list/rail subject, which often carries no `dubOptions`. Both now use the loaded detail subject (`model.state.value?.subject ?? subject`). iOS `PlayerModel.load()` also resolves the catalogue detail once for stored-row playbacks (History/Downloads), matching Android's `loadMetadata`.
+- **HEVC `hev1` blank picture before reload:** `sourceInspected` now starts the lossless `hev1 → hvc1` repair as soon as inspection measures `hev1` on a direct file, instead of waiting up to 4 × 1.5 s for the picture watchdog. Manifest (.m3u8) streams still go through the watchdog because the MP4 rewriter cannot parse them.
+- **2160p availability:** added a `2160p` default-quality preference on both platforms (`VideoQualityPreference.p2160` / `RES_2160`); Auto still opens at or below 1080, an explicit 2160p pick keeps the 4K rung first. Android playback-preferences pills now use the enum's own labels instead of raw names.
+
+**Features**
+- **CC availability indicator:** new `CaptionStatus` (checking / available(count) / empty) on iOS and Android, computed across provider, community and downloaded tracks. The player chrome has a CC control with opacity/label for each state and a details chip while captions are off; tapping opens the options/subtitle sheet (iOS opens the Subtitles tab). Direct add-on streams set availability to unavailable so they do not show "checking" forever.
+- **Sortable watchlist:** `WatchlistSortKey` (date added, title, year, rating) plus ascending/descending, persisted in `LibrarySettings` (iOS, tolerant decode) / `AppSettings` (Android). Both stores sort through one total-order function with missing year/rating last and title → id tie-break. iOS adds a toolbar sort menu; Android adds a sort dropdown in the Watchlist header.
+
+**Checks**
+- iOS `CinemacoreCore` `swift test`: 508 tests / 76 suites green (new watchlist sort + persistence tests, 2160p preference test, probe tests).
+- Android `:app:testDebugUnitTest`: green (new `WatchlistSortTest`, 2160p policy test).
+- `./scripts/xtool dev build`: build complete, no errors.
+- Installed on iPhone `00008101-000530913442001E` with `./scripts/xtool dev run --usb` (exit 0).
+- **Not visually checked on the device.** CC chip/button placement, watchlist sort menu, 2160p playback and the HEVC/dub/progressive behaviour need a phone pass.
+- 2026-12-17T14:24:04.778Z — done T-077: downloads resume probe fix; progressive prefetch retry; movie/History dubs; proactive hev1 repair; 2160p preference; CC status in chrome; sortable watchlist with persisted sort; Core 508 tests, Android unit tests, xtool build green; installed on iPhone
+- 2026-12-17T17:14:05.106Z — claimed T-078 — Restore playback and downloads when play-info serves the update decoy
+- 2026-12-17T17:14:05.227Z — done T-078: H5 web-play rung on iOS and Android with CDN referer; Core 516 tests, Android unit tests, iOS build and USB deploy pass; live Swift playInfo returns real 1080p/480p/360p streams
+- 2026-12-17T17:58:21.117Z — claimed T-079 — iOS: play a download while it grows without 503 stalls or restarts
+- 2026-12-17T17:58:21.163Z — done T-079: Progressive playback waits for the committed prefix and keeps serving the completed file; background chunks 8 MiB; one ignored-range 200 retries before restarting; 517 Core tests and xtool build green; installed on iPhone

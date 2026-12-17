@@ -100,6 +100,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onPlay: (PlaybackRequest) -> Unit,
     onOpenRelated: (Subject) -> Unit,
+    onOpenPerson: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val model = remember(subject, initialSeason, app.repositoryGeneration) {
@@ -225,6 +226,7 @@ fun DetailScreen(
                 downloadsEnabled = app.isEnabled(Feature.DOWNLOADS),
                 related = model.related,
                 onOpenRelated = onOpenRelated,
+                onOpenPerson = onOpenPerson,
                 onPlaySelected = {
                     playbackFor(detail, model.selectedEpisode)?.let(onPlay)
                 },
@@ -437,6 +439,7 @@ private fun DetailContent(
     downloadsEnabled: Boolean,
     related: List<Subject>,
     onOpenRelated: (Subject) -> Unit,
+    onOpenPerson: (String) -> Unit,
     onPlaySelected: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onDownload: () -> Unit,
@@ -558,7 +561,7 @@ private fun DetailContent(
                 )
             }
             item(key = "cast") {
-                CastRow(cast = subject.cast)
+                CastRow(cast = subject.cast, onOpenPerson = onOpenPerson)
             }
         }
 
@@ -715,7 +718,7 @@ private fun Hero(subject: Subject) {
 }
 
 @Composable
-private fun CastRow(cast: List<CastMember>) {
+private fun CastRow(cast: List<CastMember>, onOpenPerson: (String) -> Unit) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = CinemaSpacing.screenHorizontal),
         horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x4),
@@ -725,7 +728,9 @@ private fun CastRow(cast: List<CastMember>) {
             key = { index, member -> "cast-$index-${member.name}" },
         ) { _, member ->
             Column(
-                modifier = Modifier.width(88.dp),
+                modifier = Modifier
+                    .width(88.dp)
+                    .clickable(enabled = member.name.isNotBlank()) { onOpenPerson(member.name) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(CinemaSpacing.x1),
             ) {
