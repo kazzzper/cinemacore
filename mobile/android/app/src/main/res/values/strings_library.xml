@@ -6,6 +6,9 @@
     <string name="library_watchlist_clear_title">Clear watchlist?</string>
     <string name="library_watchlist_clear_message">Every saved title is removed. This cannot be undone.</string>
     <string name="library_watchlist_clear_confirm">Clear watchlist</string>
+    <string name="library_watchlist_sort">Sort watchlist</string>
+    <string name="library_watchlist_sort_ascending">Ascending</string>
+    <string name="library_watchlist_sort_descending">Descending</string>
 
     <string name="library_history_title">History</string>
     <string name="library_history_empty_title">Nothing watched yet</string>

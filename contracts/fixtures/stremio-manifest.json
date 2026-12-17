@@ -1,0 +1,1 @@
+{"id":"org.cinemeta","version":"2.0.0","name":"Cinemeta","resources":["catalog","meta","stream"],"types":["movie","series"],"catalogs":[{"type":"movie","id":"top","name":"Popular Movies"}]}

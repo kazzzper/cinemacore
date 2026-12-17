@@ -14,10 +14,13 @@ public enum MediaRequest {
     public static let userAgent = "MovieBoxPro/16.2.1 (Android 14; com.community.mbox.in)"
 
     /// Headers for a media or subtitle fetch.
-    public static func headers(cookie: String? = nil) -> [String: String] {
+    public static func headers(cookie: String? = nil, referer: String? = nil) -> [String: String] {
         var headers = ["User-Agent": userAgent]
         if let cookie, !cookie.isEmpty {
             headers["Cookie"] = cookie
+        }
+        if let referer, !referer.isEmpty {
+            headers["Referer"] = referer
         }
         return headers
     }

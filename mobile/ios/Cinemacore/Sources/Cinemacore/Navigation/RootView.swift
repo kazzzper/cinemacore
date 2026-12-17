@@ -24,11 +24,23 @@ struct RootView: View {
             .onChange(of: app.enabledFeatures) { _, _ in
                 if !isVisible(selection) { selection = .home }
             }
+            // Live TV is a preference, not a Feature switch, so its tab and
+            // home pill need the same hand-back when the viewer turns it off.
+            .onChange(of: app.settings.liveTvEnabled) { _, _ in
+                if !isVisible(selection) { selection = .home }
+            }
             .overlay { fullScreenGate }
             // The dismissible gates are real presentations, so their detents and
             // presentation background take effect; an overlay ignores both.
             .sheet(item: sheetGate) { gate in
                 sheetContent(gate)
+            }
+            // A locked title's "Change region" action lands on the region
+            // picker instead of dead-ending on a retry that cannot pass.
+            .onReceive(NotificationCenter.default.publisher(for: .openRegionSettings)) { _ in
+                selection = .settings
+                settingsPath = NavigationPath()
+                settingsPath.append(Route.playbackPreferences)
             }
     }
 

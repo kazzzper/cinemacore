@@ -15,11 +15,17 @@ final class ProgressiveDownloads {
     private let store = ProgressiveAssetStore()
     private let server: ProgressiveAssetServer
     private var isRunning = false
-    /// One prefetch per item id, ever. A failed prefetch is not retried: the
-    /// player can still fall back to the CDN, and retrying every progress emit
-    /// would turn a metadata probe into a busy loop.
     private var prefetches: [String: Task<Void, Never>] = [:]
+    /// Item ids whose moov was found and installed. Only a success is final.
     private var attempted: Set<String> = []
+    /// A failed probe is retried a few times with a growing delay: a network
+    /// drop or a transient proxy error must not lock the item to the 8 MiB
+    /// threshold forever, but retrying on every progress emit would be a loop.
+    private var prefetchFailures: [String: Int] = [:]
+    private var retryNotBefore: [String: Date] = [:]
+    private static let maxPrefetchAttempts = 4
+    private static let retryBaseDelay: TimeInterval = 15
+    private static let retryMaxDelay: TimeInterval = 120
 
     private init(
         root: URL = CinemacoreApp.downloadsDirectory
@@ -68,14 +74,24 @@ final class ProgressiveDownloads {
         let existing = Dictionary(
             uniqueKeysWithValues: stored.map { ($0.id, $0) }
         )
+        // A file the player is already reading stays registered after it
+        // completes, so the loopback URL serves the finished copy instead of
+        // answering 404 at the moment the download renames `.part`.
+        let completedIDs = Set(items.filter {
+            $0.isFinished && $0.container.isDirectDownload && existing[$0.id] != nil
+        }.map(\.id))
+        let keepIDs = eligibleIDs.union(completedIDs)
 
-        for id in Set(existing.keys).subtracting(eligibleIDs) {
+        for id in Set(existing.keys).subtracting(keepIDs) {
             await store.remove(id)
             prefetches.removeValue(forKey: id)?.cancel()
+            attempted.remove(id)
+            prefetchFailures.removeValue(forKey: id)
+            retryNotBefore.removeValue(forKey: id)
         }
 
         var assets: [ProgressiveAsset] = []
-        assets.reserveCapacity(eligible.count)
+        assets.reserveCapacity(eligible.count + completedIDs.count)
         for item in eligible {
             // Preserve metadata a finished prefetch already installed; a later
             // queue emit must not erase the moov location it found.
@@ -91,12 +107,28 @@ final class ProgressiveDownloads {
                 readyThreshold: previous?.readyThreshold ?? Self.defaultThreshold(for: item.totalBytes)
             ))
         }
+        for item in items where completedIDs.contains(item.id) {
+            guard let previous = existing[item.id] else { continue }
+            assets.append(ProgressiveAsset(
+                id: item.id,
+                partialURL: partialURL(item),
+                completeURL: fileURL(item),
+                totalBytes: item.totalBytes,
+                contentType: previous.contentType,
+                moovRange: previous.moovRange,
+                moovURL: previous.moovURL,
+                readyThreshold: previous.readyThreshold
+            ))
+        }
         await store.register(assets)
 
+        let now = Date()
         for item in eligible where !attempted.contains(item.id) {
             // Metadata needs a total to prefetch a range out of; an item whose
             // probe has not answered yet waits for the next queue emit.
             guard item.totalBytes > 0 else { continue }
+            if (prefetchFailures[item.id] ?? 0) >= Self.maxPrefetchAttempts { continue }
+            if let notBefore = retryNotBefore[item.id], now < notBefore { continue }
             startPrefetch(for: item)
         }
     }
@@ -133,19 +165,23 @@ final class ProgressiveDownloads {
 
     private func startPrefetch(for item: DownloadItem) {
         guard prefetches[item.id] == nil, !attempted.contains(item.id) else { return }
-        attempted.insert(item.id)
 
         prefetches[item.id] = Task { [weak self] in
             guard let self else { return }
             defer { self.prefetches[item.id] = nil }
 
-            guard let metadata = try? await MP4Progressive.metadata(
+            let metadata = try? await MP4Progressive.metadata(
                 url: item.remoteURL,
-                headers: MediaRequest.headers(cookie: item.cookie),
+                headers: MediaRequest.headers(cookie: item.cookie, referer: item.referer),
                 totalBytes: item.totalBytes,
                 cacheDirectory: self.root
-            ) else { return }
+            )
             guard !Task.isCancelled else { return }
+
+            guard let metadata, metadata.moovRange != nil else {
+                self.recordPrefetchFailure(for: item.id)
+                return
+            }
 
             // The item may have completed or been removed while the probe ran;
             // the store's current entry is the authority on both.
@@ -160,6 +196,19 @@ final class ProgressiveDownloads {
                 moovURL: metadata.moovURL,
                 readyThreshold: metadata.readyThreshold
             ))
+            self.attempted.insert(item.id)
+            self.prefetchFailures.removeValue(forKey: item.id)
+            self.retryNotBefore.removeValue(forKey: item.id)
         }
+    }
+
+    private func recordPrefetchFailure(for id: String) {
+        let failures = (prefetchFailures[id] ?? 0) + 1
+        prefetchFailures[id] = failures
+        let delay = min(
+            Self.retryBaseDelay * pow(2, Double(failures - 1)),
+            Self.retryMaxDelay
+        )
+        retryNotBefore[id] = Date().addingTimeInterval(delay)
     }
 }

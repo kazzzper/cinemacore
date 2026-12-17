@@ -44,7 +44,8 @@ var defaultHosts = []string{
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
-	providers, err := buildProviders(log)
+	mbClient := newMovieboxClient(log)
+	providers, err := buildProviders(log, mbClient)
 	if err != nil {
 		log.Error("provider configuration failed", "err", err)
 		os.Exit(1)
@@ -55,6 +56,7 @@ func main() {
 		Version:  version,
 		SpecPath: envOr("CINEMACORE_SPEC", "contracts/openapi.yaml"),
 		Logger:   log,
+		Session:  mbClient,
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -79,7 +81,7 @@ func main() {
 // into the catalog's provider list. moviebox stays the default, so the
 // deployed gateway does not change shape unintentionally; "all" merges search
 // across both and falls through detail/stream in list order.
-func buildProviders(log *slog.Logger) ([]provider.Provider, error) {
+func buildProviders(log *slog.Logger, mbClient *session.Client) ([]provider.Provider, error) {
 	switch envOr("CINEMACORE_PROVIDER", "moviebox") {
 	case "streamhype":
 		key := os.Getenv("TMDB_API_KEY")
@@ -89,7 +91,7 @@ func buildProviders(log *slog.Logger) ([]provider.Provider, error) {
 		log.Info("catalog source: streamhype (TMDB + web embeds)")
 		return []provider.Provider{streamhype.New(key)}, nil
 	case "all":
-		list := []provider.Provider{moviebox.New(newMovieboxClient(log))}
+		list := []provider.Provider{moviebox.New(mbClient)}
 		if key := os.Getenv("TMDB_API_KEY"); key != "" {
 			log.Info("catalog source: moviebox + streamhype")
 			list = append(list, streamhype.New(key))
@@ -99,7 +101,7 @@ func buildProviders(log *slog.Logger) ([]provider.Provider, error) {
 		return list, nil
 	case "moviebox":
 		log.Info("catalog source: moviebox")
-		return []provider.Provider{moviebox.New(newMovieboxClient(log))}, nil
+		return []provider.Provider{moviebox.New(mbClient)}, nil
 	default:
 		return nil, fmt.Errorf("unknown CINEMACORE_PROVIDER %q: want moviebox, streamhype or all", os.Getenv("CINEMACORE_PROVIDER"))
 	}
@@ -109,9 +111,11 @@ func buildProviders(log *slog.Logger) ([]provider.Provider, error) {
 // session in the background; the gateway may be unreachable, so it must not
 // block startup.
 func newMovieboxClient(log *slog.Logger) *session.Client {
+	region := identityRegion(log)
 	client := session.New(session.Config{
 		Hosts:      hostList(),
-		ClientInfo: clientInfo(),
+		Region:     region.Code,
+		ClientInfo: clientInfo(region),
 		// Only sent once the reference stamp and certificate are configured;
 		// a guessed header is worse than no header.
 		ClientBuild: session.ClientBuild(
@@ -146,7 +150,16 @@ func hostList() []string {
 // filters on it, so the fields (and the region/MCC pair) matter. `device_id`
 // must be a 32-hex Android id: content endpoints (search, detail, play-info)
 // answer 406 "find no content" for the IMEI-shaped 15-digit id used before.
-func clientInfo() string {
+func identityRegion(log *slog.Logger) session.Region {
+	r, err := session.ResolveRegion(os.Getenv("CINEMACORE_REGION"))
+	if err != nil {
+		log.Warn("invalid CINEMACORE_REGION; using IN", "err", err)
+		r, _ = session.ResolveRegion("IN")
+	}
+	return r
+}
+
+func clientInfo(region session.Region) string {
 	info := map[string]any{
 		"package_name":    "com.community.oneroom",
 		"version_name":    "4.0.02",
@@ -161,8 +174,8 @@ func clientInfo() string {
 		"model":           "Pixel 6",
 		"system_language": "en",
 		"net":             "wifi",
-		"region":          "IN",
-		"timezone":        "Asia/Kolkata",
+		"region":          region.Code,
+		"timezone":        region.Timezone,
 		"sp_code":         "404",
 	}
 	b, _ := json.Marshal(info)

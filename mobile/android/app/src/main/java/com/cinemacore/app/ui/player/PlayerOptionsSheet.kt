@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -29,6 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,6 +65,7 @@ internal fun PlayerOptionsSheet(
     onSubtitle: (SubtitleTrack?) -> Unit,
     onRetryCommunitySubtitles: () -> Unit,
     onLoadMoreSubtitles: () -> Unit,
+    onSearchProviderCaptions: (String) -> Unit,
     onNudgeSubtitle: (Double) -> Unit,
     onApplySubtitleSync: () -> Unit,
     onResetSubtitleSync: () -> Unit,
@@ -185,6 +191,41 @@ internal fun PlayerOptionsSheet(
                     )
                     providerTracks.forEach { track ->
                         SubtitleRow(track = track, state = state, onSubtitle = onSubtitle, onDismiss = onDismiss)
+                    }
+                }
+
+                // T-063: provider caption search. Hidden after an empty or
+                // failing search so the picker never shows a dead field.
+                if (!state.providerCaptionSearchHidden) {
+                    var query by remember { mutableStateOf("") }
+                    SheetSectionTitle("Search provider captions")
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text("Search captions") },
+                        trailingIcon = {
+                            if (state.providerCaptionSearching) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = CinemaColors.TextSecondary,
+                                )
+                            } else {
+                                TextButton(onClick = { onSearchProviderCaptions(query) }) {
+                                    Text("Search")
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    state.providerCaptionHits.forEach { hit ->
+                        SubtitleRow(
+                            track = hit.subtitleTrack,
+                            state = state,
+                            onSubtitle = onSubtitle,
+                            onDismiss = onDismiss,
+                        )
                     }
                 }
 

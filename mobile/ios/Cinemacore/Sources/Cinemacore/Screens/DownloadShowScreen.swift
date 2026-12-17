@@ -51,6 +51,23 @@ struct DownloadShowScreen: View {
     private var totalBytes: Int64 { items.reduce(into: 0) { $0 += $1.totalBytes } }
     private var finishedCount: Int { items.filter(\.isFinished).count }
 
+    /// Aggregate progress for two or more episodes, used by the header bar and
+    /// the per-season chip. Finished files count as 100%; unknown totals do not
+    /// pretend to be complete.
+    private func aggregateProgress(_ members: [DownloadItem]) -> Double {
+        let total = members.reduce(into: Int64(0)) { $0 += $1.totalBytes }
+        guard total > 0 else {
+            let finished = members.filter(\.isFinished).count
+            return members.isEmpty ? 0 : Double(finished) / Double(members.count)
+        }
+        let written = members.reduce(into: Int64(0)) { $0 += min($1.bytesWritten, $1.totalBytes) }
+        return min(max(Double(written) / Double(total), 0), 1)
+    }
+
+    private var activeItems: [DownloadItem] {
+        items.filter { $0.isActive || $0.status == .queued }
+    }
+
     var body: some View {
         ZStack {
             CinemaAtmosphere()
@@ -132,6 +149,14 @@ struct DownloadShowScreen: View {
                 )
                 .font(Typography.metadata)
                 .foregroundStyle(theme.textSecondary.color)
+                if let season = activeSeason {
+                    let progress = aggregateProgress(items.filter { $0.season == season })
+                    if progress > 0, progress < 1 {
+                        ProgressView(value: progress)
+                            .tint(theme.brand.color)
+                            .accessibilityLabel("Season \(season) download progress")
+                    }
+                }
             }
 
             Spacer(minLength: 0)
@@ -150,7 +175,10 @@ struct DownloadShowScreen: View {
                             selectedSeason = season
                         }
                     } label: {
-                        Text("Season \(season)")
+                        Text("Season \(season)" + { () -> String in
+                            let progress = aggregateProgress(items.filter { $0.season == season })
+                            return progress > 0 && progress < 1 ? " · \(Int(progress * 100))%" : ""
+                        }())
                             .font(Typography.metadata.weight(.semibold))
                             .foregroundStyle(
                                 isSelected ? theme.background.color : theme.textSecondary.color
@@ -299,12 +327,12 @@ struct DownloadShowScreen: View {
                 }
                 Button {
                     Task {
-                        for item in items where item.isActive || item.status == .queued {
+                        for item in activeItems {
                             await app.pause(item.id)
                         }
                     }
                 } label: {
-                    Label("Pause Show", systemImage: "pause")
+                    Label("Cancel remaining", systemImage: "pause")
                 }
                 Divider()
                 Button(role: .destructive) {

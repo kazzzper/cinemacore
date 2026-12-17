@@ -10,12 +10,22 @@ struct PlaybackRequest: Hashable, Identifiable {
     let season: Int?
     let episode: Episode?
     let resourceId: String?
+    /// Plain HLS/direct URL from an add-on (Live TV, Stremio). No provider
+    /// headers are attached when this is set.
+    let directURL: String?
 
-    init(subject: Subject, season: Int? = nil, episode: Episode? = nil, resourceId: String? = nil) {
+    init(
+        subject: Subject,
+        season: Int? = nil,
+        episode: Episode? = nil,
+        resourceId: String? = nil,
+        directURL: String? = nil
+    ) {
         self.subject = subject
         self.season = season
         self.episode = episode
         self.resourceId = resourceId
+        self.directURL = directURL
     }
 
     /// A movie is "season 0, episode 0" in the provider's vocabulary.
@@ -101,6 +111,13 @@ enum Route: Hashable {
     case featureTracking
     case serverHub
     case playbackPreferences
+    /// T-067: one cast member and the catalogue titles that credit them.
+    case person(String)
+    /// T-069: device-side Stremio addon browser.
+    case stremio
+    /// T-068: one row per streaming service.
+    case ottHub
+    case liveTV
 }
 
 /// Maps a ``Route`` to its screen.
@@ -135,6 +152,14 @@ struct RouteDestination: View {
             ServerHubScreen(app: app)
         case .playbackPreferences:
             PlaybackPreferencesScreen(app: app)
+        case .person(let name):
+            PersonScreen(app: app, name: name)
+        case .stremio:
+            StremioScreen(app: app)
+        case .ottHub:
+            OttHubScreen(app: app)
+        case .liveTV:
+            LiveTVScreen(app: app)
         }
     }
 }

@@ -25,13 +25,13 @@
 	<!-- Concrete dev fallbacks: xtool does not expand $(BUILD_SETTINGS). CI
 	     regenerates Generated/Info.plist plus Version.xcconfig from the tag. -->
 	<key>CFBundleShortVersionString</key>
-	<string>0.0.0</string>
+	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>0</string>
+	<string>10032</string>
 	<key>AppFullVersion</key>
-	<string>0.0.0-dev</string>
+	<string>0.1.0-beta.2</string>
 	<key>AppCommit</key>
-	<string>local</string>
+	<string>7a7f450</string>
 
 	<!-- TMDB v3 API key for the StreamHype catalog source (Settings › Data
 	     source). Leave this empty to use StreamHype's published client key;

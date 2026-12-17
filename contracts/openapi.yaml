@@ -16,6 +16,8 @@ tags:
     description: "Browsing and discovery: landing rails, search and suggestions."
   - name: title
     description: Per-title detail, episode trees and playback resolution.
+  - name: addon-live-tv
+    description: Opt-in Live TV add-on routes (mounted only with CINEMACORE_ADDONS=live-tv).
 # Unauthenticated by design: this runs on localhost, and on the user's own
 # gateway in the app. Declared explicitly so the contract says so rather
 # than leaving the auth model undefined.
@@ -274,6 +276,174 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Upstream"
+  /v1/discovery:
+    get:
+      tags: [browse]
+      summary: Curated discovery list
+      operationId: discovery
+      responses:
+        "200":
+          description: Curated subjects; empty when the provider has no discovery feed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Subject" }
+        "502":
+          $ref: "#/components/responses/Upstream"
+  /v1/subtitles/search:
+    get:
+      tags: [title]
+      summary: Search provider captions by text
+      operationId: subtitleSearch
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Caption hits; empty items hide the picker field
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/CaptionHit" }
+        "502":
+          $ref: "#/components/responses/Upstream"
+  /v1/filters:
+    get:
+      tags: [browse]
+      summary: Filter chip schema
+      operationId: filters
+      parameters:
+        - name: subjectType
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Filter groups
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups:
+                    type: array
+                    items: { $ref: "#/components/schemas/FilterGroup" }
+        "502":
+          $ref: "#/components/responses/Upstream"
+  /v1/browse:
+    get:
+      tags: [browse]
+      summary: Narrow the catalogue by chip values
+      operationId: browse
+      parameters:
+        - name: genre
+          in: query
+          schema: { type: string }
+        - name: year
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Matching subjects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Subject" }
+        "502":
+          $ref: "#/components/responses/Upstream"
+  /v1/person:
+    get:
+      tags: [title]
+      summary: Cast member page
+      operationId: person
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Cast member with credited titles
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Person" }
+        "502":
+          $ref: "#/components/responses/Upstream"
+  /v1/addons/live/countries:
+    get:
+      tags: [addon-live-tv]
+      summary: Live TV countries (mounted only when enabled)
+      operationId: liveCountries
+      responses:
+        "200":
+          description: Countries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/LiveCountry" }
+        "502":
+          $ref: "#/components/responses/Upstream"
+  /v1/addons/live/channels:
+    get:
+      tags: [addon-live-tv]
+      summary: Live TV channels for a country
+      operationId: liveChannels
+      parameters:
+        - name: country
+          in: query
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+      responses:
+        "200":
+          description: One channel page; empty items is the designed region state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LiveChannelPage" }
+        "502":
+          $ref: "#/components/responses/Upstream"
+  /v1/addons/live/channels/{id}:
+    get:
+      tags: [addon-live-tv]
+      summary: Live TV channel detail
+      operationId: liveChannel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Channel with streams
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LiveChannel" }
+        "502":
+          $ref: "#/components/responses/Upstream"
 components:
   responses:
     Error:
@@ -403,6 +573,70 @@ components:
         languageName: { type: string }
         languageCode: { type: string }
         isOriginal: { type: boolean }
+    CaptionHit:
+      type: object
+      required: [lang, url]
+      properties:
+        title: { type: string }
+        lang: { type: string }
+        name: { type: string }
+        url: { type: string }
+        format: { type: string }
+        release: { type: string }
+    FilterGroup:
+      type: object
+      required: [key, title, values]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        values:
+          type: array
+          items: { type: string }
+    Person:
+      type: object
+      required: [name, titles]
+      properties:
+        name: { type: string }
+        role: { type: string }
+        avatar: { type: string }
+        titles:
+          type: array
+          items: { $ref: "#/components/schemas/Subject" }
+    LiveCountry:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        flag: { type: string }
+    LiveStream:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string }
+        type: { type: string }
+        name: { type: string }
+    LiveChannel:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        country: { type: string }
+        logo: { type: string }
+        streams:
+          type: array
+          items: { $ref: "#/components/schemas/LiveStream" }
+    LiveChannelPage:
+      type: object
+      required: [items, page, hasMore]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LiveChannel" }
+        page: { type: integer }
+        hasMore: { type: boolean }
+        total: { type: integer }
     ResourceDetector:
       type: object
       description: One provider playable mirror/upload resource for a title.

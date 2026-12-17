@@ -83,9 +83,13 @@ struct StateView<Value: Sendable, Content: View>: View {
                     message: error.userMessage,
                     systemImage: "lock"
                 ) {
+                    Button("Change region") {
+                        NotificationCenter.default.post(name: .openRegionSettings, object: nil)
+                    }
+                    .glassButton(prominent: true)
                     if let returnAction {
                         Button(returnTitle, action: returnAction)
-                            .glassButton(prominent: true)
+                            .glassButton()
                     }
                 }
             }
@@ -248,4 +252,11 @@ struct SlowLoadNotice: View {
         }
         .accessibilityElement(children: .combine)
     }
+}
+
+
+extension Notification.Name {
+    /// A locked screen asks the shell to open Settings so the viewer can pick a
+    /// different provider region instead of retrying a refusal that cannot pass.
+    static let openRegionSettings = Notification.Name("cinemacore.openRegionSettings")
 }

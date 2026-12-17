@@ -36,7 +36,11 @@ class CatalogResolver(
                 // is both the source probe and the first request; a phone with
                 // no route to the provider falls back to the honest demo note
                 // rather than showing an empty live catalog.
-                val session = MovieBoxSession(http = http, deviceId = deviceId)
+                val session = MovieBoxSession(
+                    http = http,
+                    deviceId = deviceId,
+                    region = settings.providerRegionCode,
+                )
                 val repository = DirectMovieBoxRepository(session)
                 try {
                     withTimeout(SOURCE_PROBE_MILLIS) { repository.warmUp() }

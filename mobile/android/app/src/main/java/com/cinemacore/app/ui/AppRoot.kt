@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -36,17 +37,22 @@ import com.cinemacore.app.ui.docs.LabScreen
 import com.cinemacore.app.ui.downloads.DownloadShowScreen
 import com.cinemacore.app.ui.downloads.DownloadsScreen
 import com.cinemacore.app.ui.home.HomeScreen
+import com.cinemacore.app.ui.live.LiveTvScreen
+import com.cinemacore.app.ui.ott.OttHubScreen
 import com.cinemacore.app.ui.library.HistoryScreen
 import com.cinemacore.app.ui.library.WatchlistScreen
 import com.cinemacore.app.ui.manage.ManageCategoriesScreen
+import com.cinemacore.app.ui.person.PersonScreen
 import com.cinemacore.app.ui.navigation.AppRoute
 import com.cinemacore.app.ui.navigation.AppTab
+import com.cinemacore.app.ui.navigation.tabsForShell
 import com.cinemacore.app.ui.ranking.RankingScreen
 import com.cinemacore.app.ui.search.SearchScreen
 import com.cinemacore.app.ui.settings.FeatureTrackingScreen
 import com.cinemacore.app.ui.settings.PlaybackPreferencesScreen
 import com.cinemacore.app.ui.settings.ServerHubScreen
 import com.cinemacore.app.ui.settings.SettingsScreen
+import com.cinemacore.app.ui.stremio.StremioScreen
 import com.cinemacore.app.ui.theme.CinemaBackground
 import com.cinemacore.app.ui.theme.CinemaColors
 
@@ -65,12 +71,8 @@ fun CinemacoreRoot(
     val stack = stacks.getValue(selectedTab)
     // An empty set means the flags have not been read yet; showing everything
     // for that instant is better than flashing a shell with no Search tab.
-    val visibleTabs = remember(app.enabledFeatures) {
-        if (app.enabledFeatures.isEmpty()) {
-            AppTab.entries
-        } else {
-            AppTab.entries.filter { it.feature == null || it.feature in app.enabledFeatures }
-        }
+    val visibleTabs = remember(app.enabledFeatures, app.settings.liveTvEnabled) {
+        tabsForShell(app.enabledFeatures, app.settings.liveTvEnabled)
     }
     LaunchedEffect(visibleTabs) {
         if (selectedTab !in visibleTabs) selectedTab = AppTab.HOME
@@ -86,6 +88,16 @@ fun CinemacoreRoot(
     }
 
     BackHandler(enabled = stack.isNotEmpty()) { pop() }
+
+    LaunchedEffect(Unit) {
+        com.cinemacore.app.ui.components.RegionSettingsRequest.events.collect {
+            selectedTab = AppTab.SETTINGS
+            stacks.getValue(AppTab.SETTINGS).apply {
+                clear()
+                add(AppRoute.PlaybackPreferences)
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         CinemaBackground()
@@ -120,6 +132,9 @@ fun CinemacoreRoot(
                         app = app,
                         onOpenDetail = { subject -> push(AppRoute.Detail(subject)) },
                         onPlay = onPlay,
+                        onOpenLiveTv = { push(AppRoute.LiveTV) },
+                        onOpenOttHub = { push(AppRoute.OttHub) },
+                        onOpenRankings = { push(AppRoute.Rankings) },
                     )
                     AppTab.SEARCH -> SearchScreen(
                         app = app,
@@ -139,6 +154,10 @@ fun CinemacoreRoot(
                         onOpenShow = { subjectId -> push(AppRoute.DownloadShow(subjectId)) },
                         onPlay = onPlay,
                     )
+                    AppTab.LIVE -> LiveTvScreen(
+                        app = app,
+                        onPlay = onPlay,
+                    )
                     AppTab.SETTINGS -> SettingsScreen(
                         app = app,
                         onOpenHistory = { push(AppRoute.History) },
@@ -148,6 +167,8 @@ fun CinemacoreRoot(
                         onOpenFeatureTracking = { push(AppRoute.FeatureTracking) },
                         onOpenServerHub = { push(AppRoute.ServerHub) },
                         onOpenPlaybackPreferences = { push(AppRoute.PlaybackPreferences) },
+                        onOpenStremio = { push(AppRoute.Stremio) },
+                        onOpenOttHub = { push(AppRoute.OttHub) },
                     )
                 }
             } else {
@@ -160,6 +181,7 @@ fun CinemacoreRoot(
                         onBack = ::pop,
                         onPlay = onPlay,
                         onOpenRelated = { subject -> push(AppRoute.Detail(subject)) },
+                        onOpenPerson = { name -> push(AppRoute.Person(name)) },
                     )
                     is AppRoute.Player -> LaunchedEffect(route.request) {
                         // PlayerActivity is the owner of playback; this route is
@@ -204,6 +226,26 @@ fun CinemacoreRoot(
                         onBack = ::pop,
                         onPlay = onPlay,
                     )
+                    is AppRoute.OttHub -> OttHubScreen(
+                        app = app,
+                        onBack = ::pop,
+                        onOpenDetail = { subject -> push(AppRoute.Detail(subject)) },
+                    )
+                    AppRoute.LiveTV -> LiveTvScreen(
+                        app = app,
+                        onPlay = onPlay,
+                    )
+                    is AppRoute.Stremio -> StremioScreen(
+                        app = app,
+                        onBack = ::pop,
+                        onPlay = onPlay,
+                    )
+                    is AppRoute.Person -> PersonScreen(
+                        app = app,
+                        name = route.name,
+                        onBack = ::pop,
+                        onOpenDetail = { subject -> push(AppRoute.Detail(subject)) },
+                    )
                 }
             }
         }
@@ -223,6 +265,7 @@ private fun AppNavigationBar(
         AppTab.WATCHLIST to Icons.Filled.Bookmark,
         AppTab.DOWNLOADS to Icons.Filled.Download,
         AppTab.SETTINGS to Icons.Filled.Settings,
+        AppTab.LIVE to Icons.Filled.Tv,
     )
     NavigationBar(
         containerColor = CinemaColors.Surface,

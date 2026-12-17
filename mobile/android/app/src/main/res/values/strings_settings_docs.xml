@@ -51,6 +51,7 @@
     <string name="settings_quality_detail">The rendition playback starts on. A source that does not offer it falls back to the next best copy.</string>
     <string name="settings_quality_auto">Auto</string>
     <string name="settings_quality_h264">H.264 first</string>
+    <string name="settings_quality_2160">2160p</string>
     <string name="settings_quality_1080">1080p</string>
     <string name="settings_quality_720">720p</string>
     <string name="settings_quality_480">480p</string>

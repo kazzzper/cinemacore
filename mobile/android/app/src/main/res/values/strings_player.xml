@@ -13,6 +13,12 @@
     <string name="player_download_loading">The available qualities are still loading.</string>
     <string name="player_downloaded">Downloaded</string>
     <string name="player_options">Playback options</string>
+    <string name="player_cc_checking">Checking captions</string>
+    <string name="player_cc_available">Captions available</string>
+    <string name="player_cc_none">No captions available</string>
+    <string name="player_cc_checking_chip">CC checking…</string>
+    <string name="player_cc_available_chip">CC available</string>
+    <string name="player_cc_none_chip">CC none</string>
     <string name="player_options_title">Playback options</string>
     <string name="player_retry">Try again</string>
     <string name="player_loading">Loading…</string>

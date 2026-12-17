@@ -49,6 +49,35 @@ class LibraryStore(directory: File) {
         }
     }
 
+    suspend fun setWatchlistCategory(subjectId: String, category: String?) {
+        val normalized = category?.trim()?.takeIf { it.isNotEmpty() }
+        store.update { current ->
+            current.copy(
+                watchlist = current.watchlist.map { entry ->
+                    if (entry.subject.id == subjectId) entry.copy(category = normalized) else entry
+                },
+            )
+        }
+    }
+
+    suspend fun moveWatchlistItem(subjectId: String, delta: Int) {
+        if (delta == 0) return
+        store.update { current ->
+            val ordered = current.watchlist.sortedWith(
+                compareBy<LibraryEntry> { it.orderIndex ?: Int.MAX_VALUE }
+                    .thenByDescending { it.addedAt },
+            ).toMutableList()
+            val idx = ordered.indexOfFirst { it.subject.id == subjectId }
+            if (idx < 0) return@update current
+            val target = (idx + delta).coerceIn(0, ordered.lastIndex)
+            if (target == idx) return@update current
+            val item = ordered.removeAt(idx)
+            ordered.add(target, item)
+            val reindexed = ordered.mapIndexed { i, entry -> entry.copy(orderIndex = i) }
+            current.copy(watchlist = reindexed)
+        }
+    }
+
     suspend fun recordResume(
         subject: Subject,
         season: Int?,

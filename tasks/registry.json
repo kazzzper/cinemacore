@@ -26,7 +26,7 @@
       "harness": "opencode",
       "model": null,
       "startedAt": "2026-10-17T21:31:24.602Z",
-      "lastSeen": "2026-12-15T11:13:16.333Z"
+      "lastSeen": "2026-12-15T13:21:55.488Z"
     },
     {
       "id": "dsh-player",
@@ -720,12 +720,12 @@
     {
       "id": "T-059",
       "title": "Playback opens on a trusted rung; artwork cache with TTL",
-      "status": "doing",
+      "status": "done",
       "module": "mobile",
       "owner": "buffy",
       "deps": [],
       "acceptance": "Auto opens at or below 1080 while fallback still walks up; 2160p-only still plays; artwork served from memory+disk until a 7-day TTL, then re-fetched; cache bounded and oldest-evicted; tests pin both",
-      "updatedAt": "2026-12-12T11:04:28.737Z",
+      "updatedAt": "2026-12-15T12:45:25.498Z",
       "links": []
     },
     {
@@ -742,128 +742,128 @@
     {
       "id": "T-061",
       "title": "Probe Castle, AniFam and MX Player before any adapter work",
-      "status": "todo",
+      "status": "done",
       "module": "providers",
       "owner": "buffy",
       "deps": [],
       "acceptance": "A throwaway probe outside the repo records, per provider: session bootstrap, one catalog page, one play-info with streams, caption availability, and whether a signed request is buildable from public code; docs/PLAN-provider-expansion.md states build/deny per provider with the evidence; no app code",
-      "updatedAt": "2026-12-15T08:20:41.632Z",
+      "updatedAt": "2026-12-15T13:42:58.453Z",
       "links": []
     },
     {
       "id": "T-062",
       "title": "Discovery feed from the provider's get_discovery list",
-      "status": "todo",
+      "status": "done",
       "module": "browse",
       "owner": "buffy",
       "deps": [],
       "acceptance": "GET /v1/discovery returns the live 20-item list; Home renders one rail, hidden on an empty list; Go, Swift and Kotlin decoders pinned by one shared fixture; a provider without discovery yields no rail and no error",
-      "updatedAt": "2026-12-15T08:20:41.884Z",
+      "updatedAt": "2026-12-15T14:03:50.561Z",
       "links": []
     },
     {
       "id": "T-063",
       "title": "Provider caption search in the subtitle picker",
-      "status": "todo",
+      "status": "done",
       "module": "subtitles",
       "owner": "buffy",
       "deps": [],
       "acceptance": "A query at subject-api/subtitle-search?q= lists provider captions beside community ones; picking one downloads and plays with the existing timing controls; an empty or failing search hides the field; all three suites share one fixture",
-      "updatedAt": "2026-12-15T08:20:42.188Z",
+      "updatedAt": "2026-12-15T15:53:32.783Z",
       "links": []
     },
     {
       "id": "T-064",
       "title": "Download a whole season in one action",
-      "status": "todo",
+      "status": "done",
       "module": "downloads",
       "owner": "buffy",
       "deps": [
         "T-065"
       ],
       "acceptance": "The season sheet offers Download season; queued episodes obey the concurrency cap; the season row shows aggregate progress; cancelling stops the rest without deleting finished files",
-      "updatedAt": "2026-12-15T08:20:42.417Z",
+      "updatedAt": "2026-12-15T15:53:32.835Z",
       "links": []
     },
     {
       "id": "T-065",
       "title": "Configurable download concurrency and segmented connections",
-      "status": "todo",
+      "status": "done",
       "module": "downloads",
       "owner": "buffy",
       "deps": [],
       "acceptance": "Settings exposes simultaneous downloads 1-10 (default 3) and connections per file 1-32 (default 10); the engine honours both, a low cap parks work instead of failing, both surfaces persist the choice; parity rows and tests",
-      "updatedAt": "2026-12-15T08:20:42.585Z",
+      "updatedAt": "2026-12-15T15:53:32.878Z",
       "links": []
     },
     {
       "id": "T-066",
       "title": "Region setting and honest region lock-out",
-      "status": "todo",
+      "status": "done",
       "module": "providers",
       "owner": "buffy",
       "deps": [
         "T-061"
       ],
       "acceptance": "Settings offers a region picker; header, X-Client-Info and timezone carry one value; a provider 403/451 reads as Not available in <region> with a Change region action, not Retry; the decoy still reads as no source; golden tests pin the classifier",
-      "updatedAt": "2026-12-15T08:20:42.823Z",
+      "updatedAt": "2026-12-15T15:53:32.937Z",
       "links": []
     },
     {
       "id": "T-067",
       "title": "Browse filters and person pages from filter-items",
-      "status": "todo",
+      "status": "done",
       "module": "browse",
       "owner": "buffy",
       "deps": [],
       "acceptance": "Filter chips (genre/year) narrow the catalogue; tapping a cast member opens a person page; an unmapped filter value is skipped rather than failing; fixtures for both",
-      "updatedAt": "2026-12-15T08:20:43.019Z",
+      "updatedAt": "2026-12-15T15:53:32.984Z",
       "links": []
     },
     {
       "id": "T-068",
       "title": "OTT hub with one row per streaming service",
-      "status": "todo",
+      "status": "done",
       "module": "browse",
       "owner": "buffy",
       "deps": [
         "T-056"
       ],
       "acceptance": "A hub renders one row per service the catalogue exposes; a service with no titles is hidden; tapping a card opens the existing detail route; one upstream change cannot break the screen",
-      "updatedAt": "2026-12-15T08:20:43.291Z",
+      "updatedAt": "2026-12-15T16:43:26.558Z",
       "links": []
     },
     {
       "id": "T-069",
       "title": "Stremio addon support: manifests, catalogs and stream resolution",
-      "status": "todo",
+      "status": "done",
       "module": "addons",
       "owner": "buffy",
       "deps": [],
       "acceptance": "An installed addon manifest lists its catalogs; browsing renders cards, selecting a title lists labelled streams, playback uses the existing player; addon traffic stays on the device (no gateway); a broken addon is skipped, not fatal",
-      "updatedAt": "2026-12-15T08:20:43.449Z",
+      "updatedAt": "2026-12-15T16:43:26.509Z",
       "links": []
     },
     {
       "id": "T-070",
       "title": "Add-on B - Live TV country and channel browser with HLS playback",
-      "status": "todo",
+      "status": "done",
       "module": "addons",
       "owner": "buffy",
       "deps": [],
       "acceptance": "Flag on: Live tab lists 145 countries, US pages 10 at a time through 62 pages, GB shows Not available in this region with no toast; playback is plain HLS with no MovieBox headers; flag off issues zero requests (asserted); delete list in the PR body",
-      "updatedAt": "2026-12-15T08:20:43.666Z",
+      "updatedAt": "2026-12-15T16:08:43.017Z",
       "links": []
     },
     {
       "id": "T-071",
       "title": "Add-on A - playback-v2 shadow spike and ADR gate",
-      "status": "todo",
+      "status": "done",
       "module": "addons",
       "owner": "buffy",
       "deps": [],
       "acceptance": "CINEMACORE_ADDONS=playback-v2 logs v1-versus-v2 counts and resolutions without changing responses; an ADR records whether v2 yields extra streams where v1 returns one; the add-on is deleted if not",
-      "updatedAt": "2026-12-15T08:20:43.819Z",
+      "updatedAt": "2026-12-15T13:42:58.549Z",
       "links": []
     },
     {
@@ -874,7 +874,7 @@
       "owner": "buffy",
       "deps": [],
       "acceptance": "Player shows a cast affordance only when a receiver is discovered; connecting hands the stream URL and headers to the receiver and pauses local playback; disconnecting resumes; PiP and chrome unchanged; receiver-state unit tests and one device pass",
-      "updatedAt": "2026-12-15T08:20:43.945Z",
+      "updatedAt": "2026-12-15T16:43:26.608Z",
       "links": []
     },
     {
@@ -908,6 +908,50 @@
       "deps": [],
       "acceptance": "A first launch shows a three-page walkthrough (clip, how it works, MovieBox Normal vs Stream Hype Web), is skippable, and never returns once finished; switching sources lands on the chosen mode in the same session on both platforms, with a failed resolve reported in Source & Server Hub instead of silently keeping the old catalogue; launch shows only the static mark",
       "updatedAt": "2026-12-15T11:13:26.710Z",
+      "links": []
+    },
+    {
+      "id": "T-076",
+      "title": "Publish beta tags as GitHub pre-releases, never as Latest",
+      "status": "done",
+      "module": "release",
+      "owner": "opencode",
+      "deps": [],
+      "acceptance": "A v* tag whose VERSION has an alpha/beta/rc channel is published with prerelease=true and make_latest=false; a stable tag keeps Latest; both flags are derived from the parsed channel and covered by RELEASING.md",
+      "updatedAt": "2026-12-15T13:21:55.753Z",
+      "links": []
+    },
+    {
+      "id": "T-077",
+      "title": "iOS bug fixes (2160p, dubs, HEVC, progressive, resume), CC status and sortable watchlist",
+      "status": "done",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "2160p is selectable as default quality; movie/History dubs resolve; hev1 repairs on inspection; progressive prefetch retries; resume after pause/drop keeps bytes; CC state shows in player chrome; watchlist sorts and persists on iOS+Android",
+      "updatedAt": "2026-12-17T14:24:04.777Z",
+      "links": []
+    },
+    {
+      "id": "T-078",
+      "title": "Restore playback and downloads when play-info serves the update decoy",
+      "status": "done",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "iOS and Android resolve real streams through the H5 web-play rung when native play-info returns the decoy, pass the CDN referer on playback and downloads, keep native recovery as fallback, and build/tests pass",
+      "updatedAt": "2026-12-17T17:14:05.226Z",
+      "links": []
+    },
+    {
+      "id": "T-079",
+      "title": "iOS: play a download while it grows without 503 stalls or restarts",
+      "status": "done",
+      "module": "mobile/ios",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Loopback server waits for the requested range; completed file stays served to a playing client; 8 MiB background chunks; a single ignored-range answer retries before wiping the prefix; Core tests and xtool build green",
+      "updatedAt": "2026-12-17T17:58:21.162Z",
       "links": []
     }
   ]

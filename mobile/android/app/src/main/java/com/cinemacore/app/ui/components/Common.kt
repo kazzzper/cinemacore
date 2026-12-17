@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import coil.compose.AsyncImage
@@ -402,6 +404,15 @@ fun EmptyView(
     )
 }
 
+/**
+ * A locked screen asks the shell to open the region picker. Kept as a tiny
+ * process-local stream so shared state views can offer "Change region" without
+ * threading a navigation callback through every screen.
+ */
+object RegionSettingsRequest {
+    val events = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+}
+
 @Composable
 fun ErrorView(
     error: CinemacoreError,
@@ -416,12 +427,18 @@ fun ErrorView(
         error == CinemacoreError.TimedOut -> stringResource(R.string.state_slow)
         else -> stringResource(R.string.state_load_failed)
     }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     EditorialEmptyPanel(
         title = title,
         message = error.userMessage,
         icon = Icons.Filled.Warning,
         modifier = modifier,
     ) {
+        if (error.requiresGate) {
+            TextButton(onClick = { scope.launch { RegionSettingsRequest.events.emit(Unit) } }) {
+                Text("Change region")
+            }
+        }
         if (onRetry != null && error.isRetryable) {
             TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
         }

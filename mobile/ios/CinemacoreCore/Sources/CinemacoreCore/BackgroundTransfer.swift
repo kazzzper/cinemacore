@@ -178,7 +178,7 @@ public struct BackgroundTransferConfiguration: Sendable {
     /// actual network concurrency.
     public var maxInflight: Int
 
-    public init(chunkBytes: Int64 = 32 << 20, maxInflight: Int = 512) {
+    public init(chunkBytes: Int64 = 8 << 20, maxInflight: Int = 512) {
         self.chunkBytes = max(1 << 20, chunkBytes)
         self.maxInflight = max(1, maxInflight)
     }

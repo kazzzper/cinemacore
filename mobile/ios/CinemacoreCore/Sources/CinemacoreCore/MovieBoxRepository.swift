@@ -100,6 +100,107 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
             .filter { !$0.isEmpty }
     }
 
+    public func discovery() async throws(CinemacoreError) -> [Subject] {
+        let out: Envelope<ItemsPage> = try await envelope(
+            "POST",
+            "/wefeed-mobile-bff/subject-api/daily-movie-rec",
+            body: #"{"page":1,"pageSize":20}"#
+        )
+        return (out.data?.items ?? []).map(\.subject)
+    }
+
+    public func searchSubtitles(query: String) async throws(CinemacoreError) -> [CaptionHit] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        let out: Envelope<SubtitleSearchWire> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/subject-api/subtitle-search?q=\(escaped(trimmed))"
+        )
+        return (out.data?.items ?? out.data?.list ?? []).compactMap { hit in
+            guard !hit.url.isEmpty else { return nil }
+            return CaptionHit(
+                title: hit.title,
+                lang: hit.lang ?? hit.lan ?? hit.language ?? "",
+                name: hit.lanName ?? hit.languageName ?? hit.name,
+                url: hit.url,
+                format: hit.format ?? captionFormat(hit.url),
+                release: hit.release ?? hit.releaseName
+            )
+        }
+    }
+
+    public func filters(subjectType: Int) async throws(CinemacoreError) -> [FilterGroup] {
+        let out: Envelope<FilterSchemaWire> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/subject-api/filter-items?page=1&pageSize=24"
+        )
+        var groups: [FilterGroup] = []
+        for typeList in out.data?.typeList ?? [] where subjectType == 0 || typeList.subjectType == subjectType {
+            for item in typeList.items ?? [] {
+                guard let key = item.filterType, !key.isEmpty, let values = item.filterVals, !values.isEmpty else { continue }
+                groups.append(FilterGroup(key: key, title: item.title ?? key, values: values))
+            }
+        }
+        return groups
+    }
+
+    public func browse(selection: FilterSelection) async throws(CinemacoreError) -> [Subject] {
+        let page = try await home()
+        var seen = Set<String>()
+        return page.sections.flatMap(\.items).filter { subject in
+            guard !subject.id.isEmpty, seen.insert(subject.id).inserted else { return false }
+            return FilterMatcher.matches(subject, selection: selection)
+        }.sorted { $0.title < $1.title }
+    }
+
+    public func liveCountries() async throws(CinemacoreError) -> [LiveCountry] {
+        let out: Envelope<LiveCountriesWire> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/live/tv-country-list"
+        )
+        return (out.data?.items ?? []).compactMap { item in
+            let code = (item.countryCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !code.isEmpty else { return nil }
+            return LiveCountry(code: code, name: item.countryName ?? "", flag: item.countryFlag)
+        }
+    }
+
+    public func liveChannels(country: String, page: Int) async throws(CinemacoreError) -> LiveChannelPage {
+        let code = country.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let safePage = min(max(page, 1), 200)
+        let out: Envelope<LiveChannelPageWire> = try await envelope(
+            "GET",
+            "/wefeed-mobile-bff/live/tv-channel-list-by-country?countryCode=\(code)&page=\(safePage)"
+        )
+        let items = (out.data?.items ?? []).compactMap(\.channel)
+        return LiveChannelPage(
+            items: items,
+            page: safePage,
+            hasMore: out.data?.pager?.hasMore ?? false,
+            total: nil
+        )
+    }
+
+    public func person(name: String) async throws(CinemacoreError) -> Person {
+        let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !wanted.isEmpty else { return Person(name: name) }
+        var titles: [Subject] = []
+        var seen = Set<String>()
+        var role: String?
+        var avatar: String?
+        let page = try await home()
+        var pool = page.sections.flatMap(\.items)
+        if let curated = try? await discovery() { pool.append(contentsOf: curated) }
+        for subject in pool where !subject.id.isEmpty && seen.insert(subject.id).inserted {
+            guard let member = subject.cast.first(where: { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }) else { continue }
+            titles.append(subject)
+            if role == nil { role = member.role }
+            if avatar == nil { avatar = member.avatar }
+        }
+        let unique = titles.sorted { $0.title < $1.title }
+        return Person(name: wanted, role: role, avatar: avatar, titles: unique)
+    }
+
     public func seasons(subjectID: String) async throws(CinemacoreError) -> [Season] {
         let info: Envelope<SeasonInfo> = try await envelope(
             "GET", "/wefeed-mobile-bff/subject-api/season-info?subjectId=\(subjectID)"
@@ -138,9 +239,41 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         if let season, season > 0 { path += "&se=\(season)" }
         if let episode, episode > 0 { path += "&ep=\(episode)" }
 
-        let info: Envelope<PlayInfoWire> = try await envelope("GET", path)
-        if let primary = primaryStreams(from: info.data) {
-            return await withCaptions(primary, subjectID: subjectID, season: season, episode: episode)
+        // A failed native call must not skip the H5 rung: the native ladder is
+        // a fallback, not a gate on the newer web play route.
+        var nativeStreamsEmpty = true
+        do {
+            let info: Envelope<PlayInfoWire> = try await envelope("GET", path)
+            nativeStreamsEmpty = info.data?.streams.isEmpty ?? true
+            if let primary = primaryStreams(from: info.data) {
+                return await withCaptions(primary, subjectID: subjectID, season: season, episode: episode)
+            }
+        } catch {
+            // The provider being unreachable must keep its own error. Only a
+            // provider-side gap (like the decoy or a 441) falls through to H5.
+            switch error {
+            case .offline, .timedOut, .cancelled, .locked:
+                throw error
+            default:
+                break
+            }
+        }
+        // The web H5 endpoint still returns real signed MP4s while play-info
+        // answers with the decoy. It needs the detail page slug, so look that
+        // up once and keep UGC/resource as the fallback if it misses.
+        if let detailPath = await detailPagePath(subjectID: subjectID),
+           let web = await session.webPlayStreams(
+               subjectID: subjectID,
+               season: season,
+               episode: episode,
+               detailPath: detailPath
+           ), !web.isEmpty {
+            return await withCaptions(
+                PlayInfo(streams: web, subtitles: []),
+                subjectID: subjectID,
+                season: season,
+                episode: episode
+            )
         }
         // Rung 3: the UGC download endpoints are the only recovery when
         // signCookie is empty (LocalMovieBoxServer.kt:835-940).
@@ -153,12 +286,27 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
            !resource.isEmpty {
             return await withCaptions(resource, subjectID: subjectID, season: season, episode: episode)
         }
-        // Never a decoy: an unplayable title fails honestly.
+        // Never a decoy: an unplayable title fails honestly. The placeholder
+        // clip is not evidence of a region lock (docs/PLAN-region-lockout.md
+        // §2.1) - only a provider 403/451 is, and `map` already reports that
+        // as `.locked` - so this stays a retryable source gap.
         throw CinemacoreError.upstream(
-            (info.data?.streams.isEmpty ?? true)
+            nativeStreamsEmpty
                 ? "No playback source for this title."
-                : "This title is not playable in your region."
+                : "The provider is not offering this title right now. Try again later."
         )
+    }
+
+    /// The last path segment of the title's web detail page, which the H5 play
+    /// endpoint requires alongside the subject id. Empty when the detail
+    /// payload carries no page link.
+    private func detailPagePath(subjectID: String) async -> String? {
+        struct DetailLink: Decodable { let detailUrl: String? }
+        guard let out: Envelope<DetailLink> = try? await envelope(
+            "GET", "/wefeed-mobile-bff/subject-api/get?subjectId=\(subjectID)"
+        ), let raw = out.data?.detailUrl, !raw.isEmpty else { return nil }
+        guard let slug = raw.split(separator: "/").last.map(String.init), !slug.isEmpty else { return nil }
+        return slug
     }
 
     /// Attaches the title's caption tracks to a resolved stream payload.
@@ -618,7 +766,7 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
             return .data(try await session.call(method, path, body: body))
         } catch {
             // `call` is typed-throws, so the binding is already a `SessionError`.
-            return .failed(Self.map(error))
+            return .failed(map(error))
         }
     }
 
@@ -640,14 +788,20 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         }
     }
 
-    static func map(_ error: MovieBoxSession.SessionError) -> CinemacoreError {
+    /// T-066: only a provider 403/451 is a region refusal; the decoy clip is
+    /// still handled by StreamRecovery as "no source", never as locked.
+    func map(_ error: MovieBoxSession.SessionError) -> CinemacoreError {
         switch error {
         case .noHosts:
             .offline
         case .transport(let code):
             .transport(code)
         case .http(let status, let body):
-            .http(status: status, code: nil, message: body)
+            if status == 403 || status == 451 {
+                .locked(reason: "Not available in \(session.regionCode). Change the region in Settings.")
+            } else {
+                .http(status: status, code: nil, message: body)
+            }
         case .badResponse:
             .upstream("The gateway returned an unreadable response.")
         }

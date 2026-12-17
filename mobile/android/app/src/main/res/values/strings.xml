@@ -32,4 +32,5 @@
     <string name="notification_downloads_many">%1$d downloads</string>
     <string name="notification_downloads_active">Downloading…</string>
     <string name="notification_downloads_overall">%1$d%% overall</string>
+    <string name="nav_live">Live</string>
 </resources>

@@ -121,6 +121,37 @@ struct LibraryStoreContractTests {
         #expect(entries.isEmpty)
     }
 
+    @Test("the watchlist sorts by the persisted key with missing values last", arguments: StoreKind.allCases)
+    func watchlistSortOrder(kind: StoreKind) async {
+        let (store, directory) = makeStore(kind)
+        defer { removeDirectory(directory) }
+
+        await store.toggleWatchlist(Subject(id: "1", title: "Bravo", year: 2020, rating: 7.0))
+        await store.toggleWatchlist(Subject(id: "2", title: "alpha", year: nil, rating: 9.0))
+        await store.toggleWatchlist(Subject(id: "3", title: "Charlie", year: 2010, rating: nil))
+
+        await store.updateSettings {
+            $0.watchlistSortKey = .title
+            $0.watchlistSortAscending = true
+        }
+        var entries = await store.watchlist()
+        #expect(entries.map(\.subject.id) == ["2", "1", "3"])
+
+        await store.updateSettings {
+            $0.watchlistSortKey = .year
+            $0.watchlistSortAscending = true
+        }
+        entries = await store.watchlist()
+        #expect(entries.map(\.subject.id) == ["3", "1", "2"])
+
+        await store.updateSettings {
+            $0.watchlistSortKey = .rating
+            $0.watchlistSortAscending = false
+        }
+        entries = await store.watchlist()
+        #expect(entries.map(\.subject.id) == ["2", "1", "3"])
+    }
+
     @Test("toggling the same subject twice removes it", arguments: StoreKind.allCases)
     func toggleTwiceRemoves(kind: StoreKind) async {
         let (store, directory) = makeStore(kind)
@@ -333,6 +364,23 @@ struct FileLibraryStoreDiskTests {
         let reader = FileLibraryStore(fileURL: fileURL)
         let reloaded = await reader.settings()
         #expect(reloaded == written)
+    }
+
+    @Test("watchlist sort settings survive a fresh FileLibraryStore")
+    func watchlistSortPersists() async {
+        let directory = uniqueDirectory()
+        defer { removeDirectory(directory) }
+
+        let writer = FileLibraryStore(directory: directory)
+        await writer.updateSettings {
+            $0.watchlistSortKey = .rating
+            $0.watchlistSortAscending = true
+        }
+
+        let reader = FileLibraryStore(directory: directory)
+        let settings = await reader.settings()
+        #expect(settings.watchlistSortKey == .rating)
+        #expect(settings.watchlistSortAscending)
     }
 
     @Test("watchlist and history survive a fresh FileLibraryStore")

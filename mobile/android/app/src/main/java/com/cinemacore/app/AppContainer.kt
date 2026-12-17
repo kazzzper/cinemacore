@@ -53,7 +53,9 @@ class AppContainer(context: Context) {
     val settings = SettingsStore(files)
     val library = LibraryStore(files)
     val features = FeatureTracker(files)
-    val downloads = DownloadEngine(downloadsDirectory, okHttp)
+    val downloads = DownloadEngine(downloadsDirectory, okHttp).also {
+        it.configure(settings.value.downloadTuning)
+    }
     val freeSubtitles = FreeSubtitles(okHttp)
 
     private val resolver = CatalogResolver(

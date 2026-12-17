@@ -12,6 +12,8 @@ struct PlayerScreen: View {
 
     @State private var model: PlayerModel
     @State private var showsOptions = false
+    /// When true, the options sheet opens on Subtitles (the CC button).
+    @State private var opensOptionsOnSubtitles = false
     @State private var scrubTarget: Double?
     @State private var downloadNotice: String?
     /// Set by the sheet's Download row, consumed when the sheet has finished
@@ -97,11 +99,15 @@ struct PlayerScreen: View {
         // indicator, which is why this is not just a status-bar flag.
         .statusBarHidden(model.isFullscreen)
         .persistentSystemOverlays(model.isFullscreen ? .hidden : .automatic)
-        .sheet(isPresented: $showsOptions, onDismiss: downloadAfterOptions) {
+        .sheet(isPresented: $showsOptions, onDismiss: {
+            opensOptionsOnSubtitles = false
+            downloadAfterOptions()
+        }) {
             PlayerOptionsSheet(
                 model: model,
                 fillsScreen: $fillsScreen,
                 avoidsNotch: $avoidsNotch,
+                initialTab: opensOptionsOnSubtitles ? .subtitles : nil,
                 download: { pendingDownload = true }
             )
         }
@@ -179,7 +185,11 @@ struct PlayerScreen: View {
                     if model.dubOptions.count > 1 { Chip(text: model.dubLabel) }
                     Chip(text: model.qualityLabel)
                     if model.speed != 1 { Chip(text: model.speedLabel) }
-                    if let subtitle = model.selectedSubtitle { Chip(text: subtitle.language) }
+                    if let subtitle = model.selectedSubtitle {
+                        Chip(text: subtitle.language)
+                    } else {
+                        captionStatusChip
+                    }
                 }
             }
             .scrollIndicators(.hidden)
@@ -646,6 +656,7 @@ struct PlayerScreen: View {
                 Chip(text: model.speedLabel, prominent: true)
                     .lineLimit(1)
             }
+            ccButton
             optionsButton
             iconButton(
                 model.isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
@@ -825,8 +836,59 @@ struct PlayerScreen: View {
     /// once and owns a stable hierarchy.
     private var optionsButton: some View {
         iconButton("ellipsis.circle.fill", label: "Playback options and source") {
+            opensOptionsOnSubtitles = false
             showsOptions = true
         }
+    }
+
+    /// A caption-status chip for the details row while CC is off: checking,
+    /// available, or none. Hidden once a track is selected, because then the
+    /// selected track's own chip says what is on.
+    @ViewBuilder
+    private var captionStatusChip: some View {
+        switch model.captionStatus {
+        case .checking:
+            Chip(text: "CC checking…")
+        case .available:
+            Chip(text: "CC available")
+        case .empty:
+            Chip(text: "CC none")
+        }
+    }
+
+    /// CC is always reachable from the chrome, and its fill and contrast say
+    /// whether captions exist without opening the sheet. Tapping opens the
+    /// subtitles tab directly.
+    private var ccButton: some View {
+        let status = model.captionStatus
+        let symbol: String
+        let label: String
+        let opacity: Double
+        switch status {
+        case .checking:
+            symbol = "captions.bubble"
+            label = "Checking captions"
+            opacity = 0.65
+        case .available(let count):
+            symbol = "captions.bubble.fill"
+            label = "Captions available: \(count) track\(count == 1 ? "" : "s")"
+            opacity = 1
+        case .empty:
+            symbol = "captions.bubble"
+            label = "No captions available"
+            opacity = 0.4
+        }
+        return Button {
+            opensOptionsOnSubtitles = true
+            showsOptions = true
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 20))
+                .foregroundStyle(theme.textPrimary.color)
+                .opacity(opacity)
+                .frame(width: Layout.minimumTarget, height: Layout.minimumTarget)
+        }
+        .accessibilityLabel(label)
     }
 
     private func iconButton(

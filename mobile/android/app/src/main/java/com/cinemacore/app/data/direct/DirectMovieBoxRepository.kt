@@ -12,6 +12,10 @@ import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.domain.SubtitleTrack
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The built-in source: MovieBox's own JSON API, signed on this device.
@@ -123,6 +127,79 @@ class DirectMovieBoxRepository(
     override suspend fun hotSearches(): List<String> = MovieBoxWire.suggestions(
         fetch("GET", "/wefeed-mobile-bff/subject-api/search-rank", null),
     )
+    override suspend fun discovery(): List<com.cinemacore.app.domain.Subject> = MovieBoxWire.searchItems(
+        fetch(
+            "POST",
+            "/wefeed-mobile-bff/subject-api/daily-movie-rec",
+            """{"page":1,"pageSize":20}""",
+        ),
+    )
+
+    override suspend fun searchSubtitles(query: String): List<com.cinemacore.app.domain.CaptionHit> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return subtitleHits(
+            fetch("GET", "/wefeed-mobile-bff/subject-api/subtitle-search?q=${encode(trimmed)}", null),
+        )
+    }
+
+    override suspend fun filters(subjectType: Int): List<com.cinemacore.app.domain.FilterGroup> =
+        filterGroups(
+            fetch("GET", "/wefeed-mobile-bff/subject-api/filter-items?page=1&pageSize=24", null),
+            subjectType,
+        )
+
+    override suspend fun browse(selection: com.cinemacore.app.domain.FilterSelection): List<com.cinemacore.app.domain.Subject> {
+        val pool = home().sections.flatMap { it.items }
+        val seen = HashSet<String>()
+        return pool
+            .filter {
+                it.id.isNotEmpty() && seen.add(it.id) &&
+                    com.cinemacore.app.domain.FilterMatcher.matches(it, selection)
+            }
+            .sortedBy { it.title }
+    }
+
+    override suspend fun liveCountries(): List<com.cinemacore.app.domain.LiveCountry> =
+        LiveTvWire.countries(fetch("GET", "/wefeed-mobile-bff/live/tv-country-list", null))
+
+    override suspend fun liveChannels(
+        countryCode: String,
+        page: Int,
+    ): com.cinemacore.app.domain.LiveChannelPage {
+        val code = encode(countryCode.trim().uppercase())
+        val safePage = page.coerceIn(1, 200)
+        return LiveTvWire.channels(
+            fetch(
+                "GET",
+                "/wefeed-mobile-bff/live/tv-channel-list-by-country?countryCode=$code&page=$safePage",
+                null,
+            ),
+            safePage,
+        )
+    }
+
+    override suspend fun person(name: String): com.cinemacore.app.domain.Person {
+        val wanted = name.trim()
+        if (wanted.isEmpty()) return com.cinemacore.app.domain.Person(name = name)
+        val pool = buildList {
+            addAll(home().sections.flatMap { it.items })
+            addAll(runCatching { discovery() }.getOrDefault(emptyList()))
+        }
+        val seen = HashSet<String>()
+        var role: String? = null
+        var avatar: String? = null
+        val titles = pool.filter { subject ->
+            if (subject.id.isEmpty() || !seen.add(subject.id)) return@filter false
+            val member = subject.cast.firstOrNull { it.name.equals(wanted, ignoreCase = true) }
+                ?: return@filter false
+            if (role == null) role = member.role
+            if (avatar == null) avatar = member.avatar
+            true
+        }.sortedBy { it.title }
+        return com.cinemacore.app.domain.Person(name = wanted, role = role, avatar = avatar, titles = titles)
+    }
+
 
     override suspend fun seasons(subjectId: String): List<Season> {
         val raw = fetch(
@@ -168,6 +245,25 @@ class DirectMovieBoxRepository(
             return withCaptions(primary, subjectId, season, episode)
         }
 
+        // The web H5 endpoint still returns real signed MP4s while play-info
+        // answers with the decoy. It needs the detail page slug, so look that
+        // up once and keep UGC/resource as the fallback if it misses.
+        val web = try {
+            detailPagePath(subjectId)?.let { session.webPlayStreams(subjectId, season, episode, it) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (!web.isNullOrEmpty()) {
+            return withCaptions(
+                PlayInfo(streams = web, subtitles = emptyList()),
+                subjectId,
+                season,
+                episode,
+            )
+        }
+
         val ugc = bestEffort { ugcBypass(subjectId, season, episode) }
         if (ugc != null && ugc.streams.isNotEmpty()) {
             return withCaptions(ugc, subjectId, season, episode)
@@ -178,11 +274,15 @@ class DirectMovieBoxRepository(
             return withCaptions(resources, subjectId, season, episode)
         }
 
+        // Never a decoy: an unplayable title fails honestly. The placeholder
+        // clip is not evidence of a region lock (docs/PLAN-region-lockout.md
+        // §2.1) - only a provider 403/451 is, and the error mapping already
+        // reports that as Locked - so this stays a retryable source gap.
         throw CinemacoreError.Upstream(
             if (rawStreams.isEmpty()) {
                 "No playback source for this title."
             } else {
-                "This title is not playable in your region."
+                "The provider is not offering this title right now. Try again later."
             },
         )
     }
@@ -233,6 +333,22 @@ class DirectMovieBoxRepository(
 
         if (resolvedURL == null) return null
         return PlayInfo(streams = rank(renditions), subtitles = emptyList())
+    }
+
+    /** Last path segment of the title's web detail page, required by H5 play. */
+    private suspend fun detailPagePath(subjectId: String): String? {
+        val raw = fetch(
+            "GET",
+            "/wefeed-mobile-bff/subject-api/get?subjectId=${encode(subjectId)}",
+            null,
+        )
+        val detailUrl = try {
+            Json.parseToJsonElement(raw).jsonObject["data"]?.jsonObject
+                ?.get("detailUrl")?.jsonPrimitive?.contentOrNull
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return detailUrl.substringAfterLast('/').takeIf { it.isNotEmpty() }
     }
 
     // MARK: - Rung 3: UGC
@@ -490,12 +606,15 @@ class DirectMovieBoxRepository(
         is MovieBoxSessionException.NoHosts -> CinemacoreError.Offline
         is MovieBoxSessionException.Transport ->
             if (timedOut) CinemacoreError.TimedOut else CinemacoreError.Offline
-        is MovieBoxSessionException.Http ->
-            if (status == 404) {
-                CinemacoreError.NotFound
-            } else {
-                CinemacoreError.Http(status, null, body)
-            }
+        is MovieBoxSessionException.Http -> when (status) {
+            404 -> CinemacoreError.NotFound
+            // T-066: a provider 403/451 is a region refusal. The decoy clip
+            // remains "no source" and never reaches this branch.
+            403, 451 -> CinemacoreError.Locked(
+                "Not available in ${session.regionCode}. Change the region in Settings.",
+            )
+            else -> CinemacoreError.Http(status, null, body)
+        }
         is MovieBoxSessionException.BadResponse ->
             CinemacoreError.Upstream("The provider returned an unreadable response.")
     }

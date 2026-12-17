@@ -8,6 +8,17 @@ struct PlaybackSourcePolicyTests {
         StreamRendition(quality: quality, url: url)
     }
 
+    @Test("only a catalogue file's empty track list proves there is no video")
+    func emptyTrackListEvidence() {
+        let hls = URL(string: "https://cdn.test/live/channel.m3u8")!
+        let mp4 = URL(string: "https://cdn.test/movie.mp4")!
+        // An HLS manifest comes back trackless from AVURLAsset while it draws.
+        #expect(!PlaybackSourcePolicy.emptyTrackListProvesNoVideo(url: hls, isDirectStream: false))
+        // A direct add-on stream skips the catalogue and is settled by the picture.
+        #expect(!PlaybackSourcePolicy.emptyTrackListProvesNoVideo(url: mp4, isDirectStream: true))
+        #expect(PlaybackSourcePolicy.emptyTrackListProvesNoVideo(url: mp4, isDirectStream: false))
+    }
+
     @Test("audio-only URL extensions are never video candidates")
     func audioExtensions() {
         let streams = [
@@ -166,6 +177,20 @@ struct PlaybackSourcePolicyTests {
         )
     }
 
+    @Test("a 2160p preference opens the 4K rung first")
+    func opens2160Preference() {
+        let streams = [
+            rendition("1080p", "https://cdn.test/1080.mp4"),
+            rendition("2160p", "https://cdn.test/2160.mp4"),
+            rendition("720p", "https://cdn.test/720.mp4"),
+        ]
+        #expect(VideoQualityPreference.p2160.resolution == 2160)
+        #expect(
+            PlaybackSourcePolicy.opening(streams, quality: .p2160).map(\.quality)
+                == ["2160p", "1080p", "720p"]
+        )
+    }
+
     @Test("H.264 first outranks a higher-resolution HEVC copy")
     func h264Preference() {
         // Both decode, so Auto's resolution-led order takes the 4K copy.
@@ -201,5 +226,57 @@ struct PlaybackSourcePolicyTests {
             rendition("Trailer", "https://cdn.test/trailer.m3u8"),
         ]
         #expect(PlaybackSourcePolicy.preferred(unlabelled, quality: .p720)?.quality == "Auto")
+    }
+
+    @Test("downloads offer direct files and skip manifests")
+    func downloadOptionsKeepsDirectFiles() {
+        let streams = [
+            rendition("1080p", "https://cdn.test/master.m3u8"),
+            rendition("720p", "https://cdn.test/episode.mp4"),
+        ]
+        let options = PlaybackSourcePolicy.downloadOptions(streams)
+        #expect(options.choices.map(\.quality) == ["720p"])
+        #expect(options.rejection == nil)
+        // A direct file is queued as-is; a manifest is refused with its own name.
+        #expect(PlaybackSourcePolicy.downloadRejection(streams[0])
+            == "The HLS downloader is not enabled in this build.")
+        #expect(PlaybackSourcePolicy.downloadRejection(streams[1]) == nil)
+    }
+
+    @Test("a manifest-only episode names the missing downloader")
+    func downloadOptionsManifestOnly() {
+        let options = PlaybackSourcePolicy.downloadOptions([
+            rendition("Auto", "https://cdn.test/dash/index.mpd"),
+        ])
+        #expect(options.choices.isEmpty)
+        #expect(options.rejection == "The DASH downloader is not enabled in this build.")
+    }
+
+    @Test("a web embed is a web-player limitation, not a provider failure")
+    func downloadOptionsWebEmbed() {
+        let web = StreamRendition(
+            quality: "Auto",
+            url: "https://cdn.test/embed/page",
+            kind: StreamRendition.webKind
+        )
+        let options = PlaybackSourcePolicy.downloadOptions([web])
+        #expect(options.choices.isEmpty)
+        #expect(options.rejection == "StreamHype titles play in the web player and cannot be downloaded.")
+    }
+
+    @Test("an audio-only payload says there is no video")
+    func downloadOptionsAudioOnly() {
+        let options = PlaybackSourcePolicy.downloadOptions([
+            rendition("Audio", "https://cdn.test/movie.mp4"),
+        ])
+        #expect(options.choices.isEmpty)
+        #expect(options.rejection == "The provider offered no video for that episode.")
+    }
+
+    @Test("an empty payload says the provider returned nothing")
+    func downloadOptionsEmpty() {
+        let options = PlaybackSourcePolicy.downloadOptions([])
+        #expect(options.choices.isEmpty)
+        #expect(options.rejection == "The provider returned no playable stream for that episode.")
     }
 }

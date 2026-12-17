@@ -142,6 +142,8 @@ data class StreamRendition(
     val kind: StreamKind = StreamKind.DIRECT,
     /** The provider's codec label, when the source names one (direct only). */
     val codec: String? = null,
+    /** CDN referer some H5 streams require; null for provider streams. */
+    val referer: String? = null,
 ) {
     val isWeb: Boolean
         get() = kind == StreamKind.WEB

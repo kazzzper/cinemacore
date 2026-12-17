@@ -26,9 +26,10 @@ private func makeSession() -> URLSession {
 /// needs a socket goes through here so no test can leak a listener.
 private func withRunningServer<T>(
     store: ProgressiveAssetStore,
+    waitTimeout: TimeInterval = 0,
     _ body: (ProgressiveAssetServer) async throws -> T
 ) async throws -> T {
-    let server = ProgressiveAssetServer(store: store)
+    let server = ProgressiveAssetServer(store: store, waitTimeout: waitTimeout)
     try await server.start()
     do {
         let value = try await body(server)
@@ -364,6 +365,38 @@ private func append(_ string: String, to url: URL) throws {
     }
 }
 
+@Test func aRangeAheadOfThePrefixWaitsForTheDownloadToGrow() async throws {
+    try await withTemporaryDirectory { directory in
+        let partial = directory.appendingPathComponent("growing.part")
+        try write("0123456789", to: partial)
+
+        let store = ProgressiveAssetStore()
+        await store.register(ProgressiveAsset(
+            id: "growing",
+            partialURL: partial,
+            completeURL: directory.appendingPathComponent("growing.mp4"),
+            totalBytes: 100
+        ))
+
+        try await withRunningServer(store: store, waitTimeout: 5) { server in
+            let session = makeSession()
+            defer { session.invalidateAndCancel() }
+            let url = try #require(await server.url(for: "growing"))
+
+            // Append the bytes while the player's request is parked on the
+            // committed end, as it would while the download catches up.
+            Task { [partial] in
+                try? await Task.sleep(for: .milliseconds(200))
+                try? append("abcdefghij", to: partial)
+            }
+            let (response, body) = try await request(url, range: "bytes=10-19", session: session)
+            #expect(response.statusCode == 206)
+            #expect(response.value(forHTTPHeaderField: "Content-Range") == "bytes 10-19/100")
+            #expect(body == Data("abcdefghij".utf8))
+        }
+    }
+}
+
 // MARK: - Readiness
 
 @Test func isReadyRespectsThresholdAndPrefetchedMoov() async throws {
@@ -423,6 +456,68 @@ private func append(_ string: String, to url: URL) throws {
 
         let unknown = await store.isReady("absent")
         #expect(!unknown)
+    }
+}
+
+// MARK: - File bodies
+
+@Test func aFileShorterThanItsRecordedTotalAsksThePlayerToRetry() async throws {
+    try await withTemporaryDirectory { directory in
+        // The store counts `totalBytes`, but a replaced or truncated file can
+        // hold fewer. Sending the promised range as a sendfile region would
+        // read past EOF (or trap); the server measures the open descriptor and
+        // answers retryably instead.
+        let complete = directory.appendingPathComponent("short.mp4")
+        try write("0123456789", to: complete)
+
+        let store = ProgressiveAssetStore()
+        await store.register(ProgressiveAsset(
+            id: "short",
+            partialURL: directory.appendingPathComponent("short.part"),
+            completeURL: complete,
+            totalBytes: 100
+        ))
+
+        try await withRunningServer(store: store) { server in
+            let session = makeSession()
+            defer { session.invalidateAndCancel() }
+            let url = try #require(await server.url(for: "short"))
+
+            let (response, body) = try await request(url, session: session)
+            #expect(response.statusCode == 503)
+            #expect(response.value(forHTTPHeaderField: "Retry-After") == "1")
+            #expect(body.isEmpty)
+        }
+    }
+}
+
+@Test func aRangeInsideTheOpenFileIsStreamedInChunks() async throws {
+    try await withTemporaryDirectory { directory in
+        // Larger than one read chunk, so the chunked reader is exercised more
+        // than once: the body must still be byte-exact and in order.
+        let payload = Data((0..<700_000).map { UInt8($0 % 251) })
+        let partial = directory.appendingPathComponent("large.part")
+        try payload.write(to: partial)
+
+        let store = ProgressiveAssetStore()
+        await store.register(ProgressiveAsset(
+            id: "large",
+            partialURL: partial,
+            completeURL: directory.appendingPathComponent("large.mp4"),
+            totalBytes: Int64(payload.count)
+        ))
+
+        try await withRunningServer(store: store) { server in
+            let session = makeSession()
+            defer { session.invalidateAndCancel() }
+            let url = try #require(await server.url(for: "large"))
+
+            let (response, body) = try await request(url, range: "bytes=0-699999", session: session)
+            #expect(response.statusCode == 206)
+            #expect(response.value(forHTTPHeaderField: "Content-Range")
+                == "bytes 0-699999/700000")
+            #expect(body == payload)
+        }
     }
 }
 

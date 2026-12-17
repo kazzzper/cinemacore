@@ -26,6 +26,9 @@ sealed class CinemacoreError(message: String? = null) : Exception(message) {
         detail?.takeIf { it.isNotBlank() } ?: "The response could not be read.",
     )
 
+    /** A provider region refusal: honest, non-retryable, offers Change region. */
+    data class Locked(val reason: String) : CinemacoreError(reason)
+
     data class Unknown(val detail: String? = null) : CinemacoreError(
         detail?.takeIf { it.isNotBlank() } ?: "Something went wrong.",
     )
@@ -44,6 +47,7 @@ sealed class CinemacoreError(message: String? = null) : Exception(message) {
                 in 500..599 -> "The provider is having trouble right now."
                 else -> "The server answered $status."
             }
+            is Locked -> reason
             is Upstream -> detail?.takeIf { it.isNotBlank() } ?: "The provider is unavailable."
             is Decoding -> "The server sent a response this app could not read."
             is Unknown -> detail?.takeIf { it.isNotBlank() } ?: "Something went wrong."
@@ -53,10 +57,11 @@ sealed class CinemacoreError(message: String? = null) : Exception(message) {
         get() = when (this) {
             Offline, TimedOut, Cancelled -> true
             is Http -> status == 408 || status == 429 || status >= 500
+            is Locked -> false
             is Upstream, is Unknown -> true
             else -> false
         }
 
     val requiresGate: Boolean
-        get() = this is Http && (status == 401 || status == 403)
+        get() = this is Locked || (this is Http && (status == 401 || status == 403 || status == 451))
 }

@@ -22,6 +22,10 @@ class HomeViewModel(private val repository: CatalogRepository) : ViewModel() {
     var state: LoadState<Page> by mutableStateOf(LoadState.Idle)
         private set
 
+    /** Curated discovery list; empty hides its rail. */
+    var discovery: List<com.cinemacore.app.domain.Subject> by mutableStateOf(emptyList())
+        private set
+
     /** The pull-to-refresh indicator; the loaded page stays on screen meanwhile. */
     var isRefreshing: Boolean by mutableStateOf(false)
         private set
@@ -48,6 +52,7 @@ class HomeViewModel(private val repository: CatalogRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val page = repository.home()
+                discovery = runCatching { repository.discovery() }.getOrDefault(emptyList())
                 loadedOnce = true
                 state = if (page.isEmpty) LoadState.Empty else LoadState.Loaded(page)
             } catch (cancelled: CancellationException) {

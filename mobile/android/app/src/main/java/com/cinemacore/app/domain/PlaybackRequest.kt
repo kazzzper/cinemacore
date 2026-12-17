@@ -19,6 +19,8 @@ data class PlaybackRequest(
     val resourceId: String? = null,
     val downloadId: String? = null,
     val localFilePath: String? = null,
+    /** Plain HLS/direct URL (Live TV, Stremio). No provider headers are attached. */
+    val directUrl: String? = null,
     val startPositionMs: Long? = null,
 ) {
     val isSeries: Boolean

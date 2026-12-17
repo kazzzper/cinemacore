@@ -61,6 +61,20 @@ enum SubtitleAvailability: Equatable {
     case unavailable
 }
 
+/// Whether CC can be turned on for the current item, from any caption source.
+///
+/// The picker's own status only describes the community lookup; the player
+/// chrome needs the overall answer, including provider tracks and captions
+/// saved with a download.
+enum CaptionStatus: Equatable {
+    /// A caption lookup is still running and no track has arrived yet.
+    case checking
+    /// At least one track is available, from any source.
+    case available(count: Int)
+    /// The lookup finished or does not apply, and no track exists.
+    case empty
+}
+
 /// Where the bytes for the current item come from.
 private enum MediaSource {
     /// The CDN, addressed by a resolved rendition.
@@ -169,6 +183,11 @@ final class PlayerModel {
     /// different subject upstream, not an audio track in the original file.
     private(set) var selectedDub: Dub?
     private(set) var selectedSubtitle: SubtitleTrack?
+    /// T-063 provider caption searches. The field hides after an empty or
+    /// failing search instead of offering a dead input.
+    private(set) var providerCaptionHits: [CaptionHit] = []
+    private(set) var providerCaptionSearchHidden = false
+    private(set) var providerCaptionSearching = false
     /// The viewer's correction for the selected caption file.
     private(set) var subtitleTiming: SubtitleTiming = .identity
     /// A drift correction the two recorded nudges imply, offered but not taken.
@@ -326,6 +345,21 @@ final class PlayerModel {
         PlaybackSourcePolicy.videoOptions(state.value?.streams ?? [])
     }
     var subtitleTracks: [SubtitleTrack] { state.value?.subtitles ?? [] }
+
+    /// Overall CC state for the chrome: any track means available, a running
+    /// lookup with none yet means checking, and everything else means none.
+    var captionStatus: CaptionStatus {
+        let tracks = subtitleTracks
+        if !tracks.isEmpty { return .available(count: tracks.count) }
+        switch subtitleAvailability {
+        case .loading, .idle:
+            return .checking
+        case .available:
+            return .empty
+        case .unavailable:
+            return .empty
+        }
+    }
 
     /// The sources this episode actually has tracks from, in picker order.
     ///
@@ -511,6 +545,11 @@ final class PlayerModel {
         subtitleAvailability = .idle
         defer { isReloading = false }
 
+        // A stored resume row carries only the identity fields. Re-resolve the
+        // full title once so dubs and resource ids are present when playback
+        // opens from History or Downloads, as Android already does.
+        await enrichSubjectIfNeeded()
+
         // A finished download outranks the network: it is the one source that
         // works with no connection at all, and it starts without a round trip.
         if !ignoresDownload, let download = downloadedItem() {
@@ -524,6 +563,36 @@ final class PlayerModel {
             return
         }
         await playStream(restartAt: restartAt)
+    }
+
+    /// Replaces the minimal subject of a stored request with the catalogue's
+    /// full record. Details fetched from the detail screen already carry dubs
+    /// and resource detectors, so this is a no-op for them.
+    private func enrichSubjectIfNeeded() async {
+        guard request.subject.dubOptions.isEmpty,
+              request.subject.resourceDetectors.isEmpty,
+              request.directURL == nil,
+              catalogSubject == nil
+        else { return }
+        guard let detail = try? await app.repository.detail(id: request.subject.id) else {
+            return
+        }
+        catalogSubject = detail
+        request = PlaybackRequest(
+            subject: detail,
+            season: request.season,
+            episode: request.episode,
+            resourceId: request.resourceId,
+            directURL: request.directURL
+        )
+        if selectedDub == nil {
+            selectedDub = detail.dubOptions.first { $0.isOriginal }
+        }
+        if selectedLanguage == nil {
+            selectedLanguage = detail.resourceDetectors
+                .first { $0.resourceId == request.resourceId }
+                ?? detail.resourceDetectors.first
+        }
     }
 
     /// The finished download for exactly this episode, if the user has one.
@@ -590,6 +659,19 @@ final class PlayerModel {
     }
 
     private func playStream(restartAt: Double?) async {
+        // T-069/T-070: add-on streams are plain URLs. Play directly with no
+        // provider cookie or sign header, skipping catalogue resolution.
+        if let direct = request.directURL, let url = URL(string: direct) {
+            let rendition = StreamRendition(quality: "Auto", url: direct, cookie: nil)
+            state = .loaded(PlayInfo(streams: [rendition], subtitles: []))
+            // Add-on streams carry no provider or community caption lookup, so
+            // the chrome must not claim captions are still being checked.
+            subtitleAvailability = .unavailable
+            selectedRendition = rendition
+            selectedSubtitle = nil
+            rebuild(.stream(rendition, url), startingAt: nil)
+            return
+        }
         // The bytes are the provider's again. Leaving the local flags set would
         // keep the "Downloaded" badge on a streamed title, blame the download in
         // an error message, and make `retry()` skip the download for good.
@@ -797,6 +879,34 @@ final class PlayerModel {
     func retryCommunitySubtitles() async {
         guard !stopped else { return }
         await hydrateFreeSubtitles()
+    }
+
+    /// T-063: searches the provider's caption index by text. Hits become
+    /// ordinary provider tracks, so picking one downloads through the existing
+    /// caption path and SubtitleTiming applies unchanged.
+    func searchProviderCaptions(_ query: String) async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !providerCaptionSearching, !stopped else { return }
+        providerCaptionSearching = true
+        defer { providerCaptionSearching = false }
+        do {
+            let hits = try await app.repository.searchSubtitles(query: trimmed)
+            providerCaptionHits = hits
+            providerCaptionSearchHidden = hits.isEmpty
+        } catch {
+            providerCaptionHits = []
+            providerCaptionSearchHidden = true
+        }
+    }
+
+    func selectProviderCaption(_ hit: CaptionHit) {
+        selectSubtitle(SubtitleTrack(
+            language: hit.lang.isEmpty ? "Caption" : hit.lang,
+            url: hit.url,
+            format: hit.format ?? "vtt",
+            source: hit.displayName.isEmpty ? hit.release : hit.displayName,
+            provider: .provider
+        ))
     }
 
     /// Asks the addon for more than the picker's default handful.
@@ -1067,7 +1177,7 @@ final class PlayerModel {
         switch source {
         case .stream(let rendition, let url):
             asset = AVURLAsset(url: url, options: [
-                Self.headerFieldsKey: MediaRequest.headers(cookie: rendition.cookie),
+                Self.headerFieldsKey: MediaRequest.headers(cookie: rendition.cookie, referer: rendition.referer),
             ])
         case .download(let fileURL):
             // A file has no request to sign or shape; attaching the CDN's cookie
@@ -1299,8 +1409,21 @@ final class PlayerModel {
     private func inspectCurrentSource() {
         guard !isInspectingSource, let item, let asset = urlAsset else { return }
         isInspectingSource = true
+        // AVURLAsset does not expose an HLS manifest's variant tracks the way
+        // it exposes a progressive file's: `loadTracks` can come back empty
+        // while AVPlayer is already drawing the picture. An empty list is
+        // therefore only proof of an audio-only file when the asset is a
+        // self-describing file, not a manifest or a direct add-on stream; the
+        // picture watchdog settles those once the layer has drawn or stayed black.
+        let canConcludeMissingVideo = PlaybackSourcePolicy.emptyTrackListProvesNoVideo(
+            url: asset.url,
+            isDirectStream: request.directURL != nil
+        )
         Task { [weak self] in
-            let inspection = await Self.inspect(asset)
+            let inspection = await Self.inspect(
+                asset,
+                canConcludeMissingVideo: canConcludeMissingVideo
+            )
             guard let self, self.item === item else { return }
             // A verdict about an item that has since been replaced must not
             // clear the flag for the inspection the new item just started.
@@ -1312,10 +1435,29 @@ final class PlayerModel {
     private func sourceInspected(_ inspection: SourceInspection, for item: AVPlayerItem) {
         measuredInspection = inspection
         // Only a *missing* video track, or audio no device codec can render, is
-        // proof of an unusable source. A `hev1` sample entry is not: the device
-        // may well decode it, and rejecting on the container would dead-end a
-        // title that plays. The picture watchdog is what catches the cases where
-        // it does not, once the layer has had its say.
+        // proof of an unusable source. A `hev1` sample entry is not proof on
+        // its own: the device may decode it. But waiting for the picture
+        // watchdog cost seconds of sound over a blank screen before a reload,
+        // so a measured `hev1` on a direct file is repaired at once. The
+        // repair is lossless and idempotent, and `repairedSourceURLs` stops a
+        // loop if the patched source still fails.
+        let isHEV1 = inspection.videoCodec?.lowercased() == "hev1"
+        if isHEV1, inspection.hasVideo, inspection.undecodableAudio == nil {
+            let isManifest: Bool
+            if case .stream(_, let url) = currentSource {
+                isManifest = MediaContainer.classify(url: url) == .hls
+            } else {
+                isManifest = false
+            }
+            if !isManifest {
+                Task { [weak self] in
+                    guard let self else { return }
+                    if await self.repairHEVCSource() { return }
+                    _ = await self.repairLocalHEVCSource()
+                }
+                return
+            }
+        }
         guard inspection.hasVideo, inspection.undecodableAudio == nil else {
             Task { [weak self] in
                 guard let self else { return }
@@ -1427,7 +1569,7 @@ final class PlayerModel {
         // different failure, and retrying the repair would loop.
         repairedSourceURLs.insert(PlaybackSourcePolicy.sourceKey(url))
         let restart = livePosition
-        let headers = MediaRequest.headers(cookie: rendition.cookie)
+        let headers = MediaRequest.headers(cookie: rendition.cookie, referer: rendition.referer)
 
         // Only the index is read here. The media bytes are fetched by the
         // resource loader as the player asks for them, so a multi-gigabyte
@@ -1507,7 +1649,10 @@ final class PlayerModel {
             .first { !tried.contains($0.subjectId) }
     }
 
-    private nonisolated static func inspect(_ asset: AVURLAsset) async -> SourceInspection {
+    private nonisolated static func inspect(
+        _ asset: AVURLAsset,
+        canConcludeMissingVideo: Bool
+    ) async -> SourceInspection {
         let video: [AVAssetTrack]
         do {
             video = try await asset.loadTracks(withMediaType: .video)
@@ -1517,7 +1662,11 @@ final class PlayerModel {
             return SourceInspection(hasVideo: true, videoCodec: nil, undecodableAudio: nil)
         }
         guard !video.isEmpty else {
-            return SourceInspection(hasVideo: false, videoCodec: nil, undecodableAudio: nil)
+            return SourceInspection(
+                hasVideo: !canConcludeMissingVideo,
+                videoCodec: nil,
+                undecodableAudio: nil
+            )
         }
 
         // HEVC in an `hev1` sample entry is commonly not rendered by
@@ -2316,7 +2465,7 @@ final class PlayerModel {
         reloadSubtitleTiming()
         guard let track = selectedSubtitle, let url = URL(string: track.url) else { return }
 
-        let headers = MediaRequest.headers(cookie: selectedRendition?.cookie)
+        let headers = MediaRequest.headers(cookie: selectedRendition?.cookie, referer: selectedRendition?.referer)
         // Captured before the task, so an episode switch mid-download cannot
         // write this episode's file under the next episode's key.
         let scope = subtitleScope

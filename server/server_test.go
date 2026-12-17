@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/solo12345689/cinemacore/core/catalog"
@@ -44,6 +45,27 @@ func (stubProvider) Subtitles(context.Context, string, int, int) ([]models.Subti
 func (stubProvider) Suggest(_ context.Context, q string) ([]string, error) {
 	return []string{q}, nil
 }
+func (stubProvider) Discovery(context.Context) ([]models.Subject, error) {
+	return []models.Subject{{ID: "d1", Title: "Discovery One"}}, nil
+}
+func (stubProvider) SearchSubtitles(_ context.Context, q string) ([]models.CaptionHit, error) {
+	return []models.CaptionHit{{Lang: "en", Name: "English", URL: "https://cdn.invalid/en.vtt", Title: q}}, nil
+}
+func (stubProvider) Filters(context.Context, int) ([]models.FilterGroup, error) {
+	return []models.FilterGroup{{Key: "genre", Title: "Genre", Values: []string{"All", "Drama"}}}, nil
+}
+
+type lockedProvider struct{ stubProvider }
+
+func (lockedProvider) Stream(context.Context, string, int, int) (models.Stream, error) {
+	return models.Stream{}, &regionLockedTestError{}
+}
+
+type regionLockedTestError struct{}
+
+func (*regionLockedTestError) Error() string        { return "moviebox: not available in IN" }
+func (*regionLockedTestError) RegionLocked() bool   { return true }
+func (*regionLockedTestError) LockedRegion() string { return "IN" }
 
 func newTestServer() http.Handler {
 	return New(Options{
@@ -100,6 +122,11 @@ func TestContractRoutes_EveryPathServed(t *testing.T) {
 		{"detail", "/v1/detail/1"},
 		{"detail_seasons", "/v1/detail/1/seasons"},
 		{"detail_related", "/v1/detail/1/related"},
+		{"discovery", "/v1/discovery"},
+		{"subtitle_search", "/v1/subtitles/search?q=avatar"},
+		{"filters", "/v1/filters?subjectType=1"},
+		{"browse", "/v1/browse?genre=Drama"},
+		{"person", "/v1/person?name=Dune"},
 		{"rankings", "/v1/rankings?category=all&page=1"},
 		{"trending", "/v1/search/trending"},
 		{"play", "/v1/play?subjectId=1&season=1&episode=2"},
@@ -206,5 +233,36 @@ func TestSuggestions_FromProvider(t *testing.T) {
 	}
 	if len(out.Items) != 1 || out.Items[0] != "dune" {
 		t.Fatalf("items = %v, want [dune]", out.Items)
+	}
+}
+
+func TestPlay_RegionLockoutIs451NotRetryable(t *testing.T) {
+	h := New(Options{Catalog: catalog.New(lockedProvider{}), Version: "test"}).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/play?subjectId=1", nil))
+	if rec.Code != http.StatusUnavailableForLegalReasons {
+		t.Fatalf("status = %d, want 451 (%s)", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Code != "region_locked" || !strings.Contains(body.Message, "IN") {
+		t.Fatalf("body = %+v", body)
+	}
+}
+
+func TestAddonRoutesAreUnmountedWhenFlagIsOff(t *testing.T) {
+	t.Setenv("CINEMACORE_ADDONS", "")
+	h := New(Options{Catalog: catalog.New(stubProvider{}), Version: "test"}).Handler()
+	for _, target := range []string{"/v1/addons/live/countries"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s status = %d with flag off, want 404", target, rec.Code)
+		}
 	}
 }
