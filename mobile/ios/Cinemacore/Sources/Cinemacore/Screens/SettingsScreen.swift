@@ -55,6 +55,9 @@ struct SettingsScreen: View {
                     NavigationLink(value: Route.ottHub) {
                         Label("OTT Hub", systemImage: "tv.inset.filled")
                     }
+                    NavigationLink(value: Route.liveTV) {
+                        Label("Live TV", systemImage: "tv")
+                    }
                 } header: {
                     Text("Manage")
                 }

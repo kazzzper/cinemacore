@@ -26,9 +26,10 @@ private func makeSession() -> URLSession {
 /// needs a socket goes through here so no test can leak a listener.
 private func withRunningServer<T>(
     store: ProgressiveAssetStore,
+    waitTimeout: TimeInterval = 0,
     _ body: (ProgressiveAssetServer) async throws -> T
 ) async throws -> T {
-    let server = ProgressiveAssetServer(store: store)
+    let server = ProgressiveAssetServer(store: store, waitTimeout: waitTimeout)
     try await server.start()
     do {
         let value = try await body(server)
@@ -361,6 +362,38 @@ private func append(_ string: String, to url: URL) throws {
         // Stopping twice stays a no-op.
         await server.stop()
         #expect(await server.url(for: "stop") == nil)
+    }
+}
+
+@Test func aRangeAheadOfThePrefixWaitsForTheDownloadToGrow() async throws {
+    try await withTemporaryDirectory { directory in
+        let partial = directory.appendingPathComponent("growing.part")
+        try write("0123456789", to: partial)
+
+        let store = ProgressiveAssetStore()
+        await store.register(ProgressiveAsset(
+            id: "growing",
+            partialURL: partial,
+            completeURL: directory.appendingPathComponent("growing.mp4"),
+            totalBytes: 100
+        ))
+
+        try await withRunningServer(store: store, waitTimeout: 5) { server in
+            let session = makeSession()
+            defer { session.invalidateAndCancel() }
+            let url = try #require(await server.url(for: "growing"))
+
+            // Append the bytes while the player's request is parked on the
+            // committed end, as it would while the download catches up.
+            Task { [partial] in
+                try? await Task.sleep(for: .milliseconds(200))
+                try? append("abcdefghij", to: partial)
+            }
+            let (response, body) = try await request(url, range: "bytes=10-19", session: session)
+            #expect(response.statusCode == 206)
+            #expect(response.value(forHTTPHeaderField: "Content-Range") == "bytes 10-19/100")
+            #expect(body == Data("abcdefghij".utf8))
+        }
     }
 }
 

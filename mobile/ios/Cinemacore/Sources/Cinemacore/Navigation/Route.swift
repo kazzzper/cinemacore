@@ -117,6 +117,7 @@ enum Route: Hashable {
     case stremio
     /// T-068: one row per streaming service.
     case ottHub
+    case liveTV
 }
 
 /// Maps a ``Route`` to its screen.
@@ -157,6 +158,8 @@ struct RouteDestination: View {
             StremioScreen(app: app)
         case .ottHub:
             OttHubScreen(app: app)
+        case .liveTV:
+            LiveTVScreen(app: app)
         }
     }
 }

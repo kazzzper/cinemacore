@@ -11,10 +11,9 @@ struct RootView: View {
     @State private var watchlistPath = NavigationPath()
     @State private var downloadsPath = NavigationPath()
     @State private var settingsPath = NavigationPath()
-    @State private var livePath = NavigationPath()
 
     enum TabID: Hashable {
-        case home, search, watchlist, downloads, settings, live
+        case home, search, watchlist, downloads, settings
     }
 
     var body: some View {
@@ -23,6 +22,11 @@ struct RootView: View {
             // A feature turned off while its tab is open must hand the view
             // back, or the app would keep showing a screen it no longer offers.
             .onChange(of: app.enabledFeatures) { _, _ in
+                if !isVisible(selection) { selection = .home }
+            }
+            // Live TV is a preference, not a Feature switch, so its tab and
+            // home pill need the same hand-back when the viewer turns it off.
+            .onChange(of: app.settings.liveTvEnabled) { _, _ in
                 if !isVisible(selection) { selection = .home }
             }
             .overlay { fullScreenGate }
@@ -58,9 +62,6 @@ struct RootView: View {
                         downloadsStack
                     }
                 }
-                if app.settings.liveTvEnabled {
-                    Tab("Live", systemImage: "tv.fill", value: TabID.live) { liveStack }
-                }
                 Tab("Settings", systemImage: "gearshape.fill", value: TabID.settings) { settingsStack }
             }
         } else {
@@ -80,10 +81,6 @@ struct RootView: View {
                     }
                     .tag(TabID.downloads)
                 }
-                if app.settings.liveTvEnabled {
-                    liveStack.tabItem { Label("Live", systemImage: "tv.fill") }
-                        .tag(TabID.live)
-                }
                 settingsStack.tabItem { Label("Settings", systemImage: "gearshape.fill") }
                     .tag(TabID.settings)
             }
@@ -95,7 +92,6 @@ struct RootView: View {
     private func isVisible(_ tab: TabID) -> Bool {
         switch tab {
         case .home, .settings: true
-        case .live: app.settings.liveTvEnabled
         case .search: app.isEnabled(.search)
         case .watchlist: app.isEnabled(.watchlist)
         case .downloads: app.isEnabled(.downloads)
@@ -113,9 +109,6 @@ struct RootView: View {
     }
     private var downloadsStack: some View {
         NavigationStack(path: $downloadsPath) { DownloadsScreen(app: app).appRoutes(app) }
-    }
-    private var liveStack: some View {
-        NavigationStack(path: $livePath) { LiveTVScreen(app: app).appRoutes(app) }
     }
     private var settingsStack: some View {
         NavigationStack(path: $settingsPath) { SettingsScreen(app: app).appRoutes(app) }

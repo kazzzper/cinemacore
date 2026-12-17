@@ -12,6 +12,7 @@ struct SearchScreen: View {
     /// Recent searches, newest first, one per line. Local to the device: a
     /// search is not something the catalogue needs to know about.
     @AppStorage("search.recent") private var recentRaw = ""
+    @FocusState private var isSearchFocused: Bool
     @Environment(\.theme) private var theme
 
     init(app: AppModel) {
@@ -43,6 +44,7 @@ struct SearchScreen: View {
                             PosterGrid(subjects: subjects)
                                 .padding(.top, Layout.spacing3)
                         }
+                        .scrollDismissesKeyboard(.interactively)
                     }
                 }
             }
@@ -59,6 +61,12 @@ struct SearchScreen: View {
         .task { await model.loadTrending() }
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { isSearchFocused = false }
+            }
+        }
         // A source switch changes which catalogue a query runs against. The
         // current results belong to the old one, so they are dropped and the
         // query is re-run rather than left pointing at a source no longer in use.
@@ -75,39 +83,63 @@ struct SearchScreen: View {
 
     private var searchBar: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(theme.textSecondary.color)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.textSecondary.color)
 
-            TextField("Movies, series, genres", text: $query)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .foregroundStyle(theme.textPrimary.color)
-                .onSubmit { run(query) }
+                TextField("Movies, series, genres", text: $query)
+                    .focused($isSearchFocused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .foregroundStyle(theme.textPrimary.color)
+                    .onSubmit {
+                        isSearchFocused = false
+                        run(query)
+                    }
 
-            if !query.isEmpty {
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(theme.textSecondary.color)
+                            .frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: Layout.minimumTarget)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(theme.surfaceElevated.color)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.75)
+            )
+
+            if isSearchFocused || !query.isEmpty {
                 Button {
+                    isSearchFocused = false
                     query = ""
+                    model.clear()
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(theme.textSecondary.color)
-                        .frame(width: 32, height: 32)
+                    Image(systemName: "xmark")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(theme.textPrimary.color)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(theme.surfaceElevated.color))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.1), lineWidth: 0.75))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
+                .accessibilityLabel("Close search")
             }
         }
-        .padding(.horizontal, 14)
-        .frame(minHeight: Layout.minimumTarget)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(theme.surfaceElevated.color)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.75)
-        )
         .padding(.horizontal, Layout.spacing4)
         .padding(.vertical, Layout.spacing2)
     }
@@ -188,6 +220,7 @@ struct SearchScreen: View {
             .padding(Layout.spacing4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     /// The ranked list had no door anywhere in the app; the idle search screen

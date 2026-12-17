@@ -18,6 +18,7 @@ import Darwin
 public actor ProgressiveAssetServer {
     private let store: ProgressiveAssetStore
     private let host: String
+    private let waitTimeout: TimeInterval
     private var baseURL: URL?
     private var channel: Channel?
     private var group: MultiThreadedEventLoopGroup?
@@ -29,9 +30,14 @@ public actor ProgressiveAssetServer {
     /// bind keeps `start()` idempotent for both sequential and concurrent calls.
     private var startTask: Task<Void, Error>?
 
-    public init(store: ProgressiveAssetStore, host: String = "127.0.0.1") {
+    public init(
+        store: ProgressiveAssetStore,
+        host: String = "127.0.0.1",
+        waitTimeout: TimeInterval = 60
+    ) {
         self.store = store
         self.host = host
+        self.waitTimeout = waitTimeout
     }
 
     /// Binds an ephemeral loopback port. Calling it twice is a no-op.
@@ -59,6 +65,7 @@ public actor ProgressiveAssetServer {
         let fileIO = NonBlockingFileIO(threadPool: threadPool)
         let token = UUID().uuidString.lowercased()
         let store = self.store
+        let waitTimeout = self.waitTimeout
 
         let bootstrap = ServerBootstrap(group: group)
             .serverChannelOption(ChannelOptions.backlog, value: 16)
@@ -68,7 +75,8 @@ public actor ProgressiveAssetServer {
                     channel.pipeline.addHandler(ProgressiveAssetHTTPHandler(
                         store: store,
                         token: token,
-                        fileIO: fileIO
+                        fileIO: fileIO,
+                        waitTimeout: waitTimeout
                     ))
                 }
             }
@@ -140,15 +148,22 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
     private let store: ProgressiveAssetStore
     private let token: String
     private let fileIO: NonBlockingFileIO
+    private let waitTimeout: TimeInterval
     private var pendingHead: HTTPRequestHead?
     /// Keeps pipelined responses in request order. The store call itself may
     /// finish out of order, but the writes are chained.
     private var lastWrite: EventLoopFuture<Void>?
 
-    init(store: ProgressiveAssetStore, token: String, fileIO: NonBlockingFileIO) {
+    init(
+        store: ProgressiveAssetStore,
+        token: String,
+        fileIO: NonBlockingFileIO,
+        waitTimeout: TimeInterval
+    ) {
         self.store = store
         self.token = token
         self.fileIO = fileIO
+        self.waitTimeout = waitTimeout
     }
 
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
@@ -166,6 +181,7 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
             let store = self.store
             let token = self.token
             let fileIO = self.fileIO
+            let waitTimeout = self.waitTimeout
             let method = head.method.rawValue
             let uri = head.uri
             let rangeHeader = head.headers.first(name: "Range")
@@ -176,7 +192,8 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
                     token: token,
                     method: method,
                     uri: uri,
-                    rangeHeader: rangeHeader
+                    rangeHeader: rangeHeader,
+                    waitTimeout: waitTimeout
                 )
             }
             let previous = lastWrite ?? eventLoop.makeSucceededVoidFuture()
@@ -195,7 +212,8 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
         token: String,
         method: String,
         uri: String,
-        rangeHeader: String?
+        rangeHeader: String?,
+        waitTimeout: TimeInterval
     ) async -> ProgressiveAssetResponse {
         guard method == "GET" || method == "HEAD" else {
             return ProgressiveAssetResponse(
@@ -209,7 +227,12 @@ private final class ProgressiveAssetHTTPHandler: ChannelInboundHandler, @uncheck
                 headers: ["Content-Length": "0", "Cache-Control": "no-store"]
             )
         }
-        return await store.response(for: assetID, method: method, rangeHeader: rangeHeader)
+        return await store.awaitingResponse(
+            for: assetID,
+            method: method,
+            rangeHeader: rangeHeader,
+            timeout: waitTimeout
+        )
     }
 
     /// `/asset/<token>/<assetID>`; anything else is indistinguishable from a

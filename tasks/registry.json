@@ -942,6 +942,17 @@
       "acceptance": "iOS and Android resolve real streams through the H5 web-play rung when native play-info returns the decoy, pass the CDN referer on playback and downloads, keep native recovery as fallback, and build/tests pass",
       "updatedAt": "2026-12-17T17:14:05.226Z",
       "links": []
+    },
+    {
+      "id": "T-079",
+      "title": "iOS: play a download while it grows without 503 stalls or restarts",
+      "status": "done",
+      "module": "mobile/ios",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Loopback server waits for the requested range; completed file stays served to a playing client; 8 MiB background chunks; a single ignored-range answer retries before wiping the prefix; Core tests and xtool build green",
+      "updatedAt": "2026-12-17T17:58:21.162Z",
+      "links": []
     }
   ]
 }

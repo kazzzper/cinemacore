@@ -74,8 +74,15 @@ final class ProgressiveDownloads {
         let existing = Dictionary(
             uniqueKeysWithValues: stored.map { ($0.id, $0) }
         )
+        // A file the player is already reading stays registered after it
+        // completes, so the loopback URL serves the finished copy instead of
+        // answering 404 at the moment the download renames `.part`.
+        let completedIDs = Set(items.filter {
+            $0.isFinished && $0.container.isDirectDownload && existing[$0.id] != nil
+        }.map(\.id))
+        let keepIDs = eligibleIDs.union(completedIDs)
 
-        for id in Set(existing.keys).subtracting(eligibleIDs) {
+        for id in Set(existing.keys).subtracting(keepIDs) {
             await store.remove(id)
             prefetches.removeValue(forKey: id)?.cancel()
             attempted.remove(id)
@@ -84,7 +91,7 @@ final class ProgressiveDownloads {
         }
 
         var assets: [ProgressiveAsset] = []
-        assets.reserveCapacity(eligible.count)
+        assets.reserveCapacity(eligible.count + completedIDs.count)
         for item in eligible {
             // Preserve metadata a finished prefetch already installed; a later
             // queue emit must not erase the moov location it found.
@@ -98,6 +105,19 @@ final class ProgressiveDownloads {
                 moovRange: previous?.moovRange,
                 moovURL: previous?.moovURL,
                 readyThreshold: previous?.readyThreshold ?? Self.defaultThreshold(for: item.totalBytes)
+            ))
+        }
+        for item in items where completedIDs.contains(item.id) {
+            guard let previous = existing[item.id] else { continue }
+            assets.append(ProgressiveAsset(
+                id: item.id,
+                partialURL: partialURL(item),
+                completeURL: fileURL(item),
+                totalBytes: item.totalBytes,
+                contentType: previous.contentType,
+                moovRange: previous.moovRange,
+                moovURL: previous.moovURL,
+                readyThreshold: previous.readyThreshold
             ))
         }
         await store.register(assets)

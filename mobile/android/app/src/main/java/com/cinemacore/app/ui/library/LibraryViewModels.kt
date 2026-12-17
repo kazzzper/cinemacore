@@ -37,7 +37,28 @@ class WatchlistViewModel(private val app: CinemacoreViewModel) {
         )
     }
 
+    val entriesState: LoadState<List<LibraryEntry>> by derivedStateOf {
+        val entries = app.library.watchlist
+        if (entries.isEmpty()) {
+            LoadState.Empty
+        } else {
+            LoadState.Loaded(
+                sortWatchlist(
+                    entries,
+                    app.settings.watchlistSortKey,
+                    app.settings.watchlistSortAscending,
+                ),
+            )
+        }
+    }
+
     suspend fun remove(subjectId: String) = write { app.removeFromWatchlist(subjectId) }
+
+    suspend fun setCategory(subjectId: String, category: String?) =
+        write { app.setWatchlistCategory(subjectId, category) }
+
+    suspend fun moveItem(subjectId: String, delta: Int) =
+        write { app.moveWatchlistItem(subjectId, delta) }
 
     suspend fun clear() = write { app.clearWatchlist() }
 
@@ -95,6 +116,14 @@ internal fun sortWatchlist(
     ascending: Boolean,
 ): List<LibraryEntry> = entries.sortedWith { lhs, rhs ->
     when (key) {
+        WatchlistSortKey.CUSTOM -> {
+            val left = lhs.orderIndex ?: Int.MAX_VALUE
+            val right = rhs.orderIndex ?: Int.MAX_VALUE
+            if (left != right) return@sortedWith left.compareTo(right)
+            val added = rhs.addedAt.compareTo(lhs.addedAt)
+            if (added != 0) return@sortedWith added
+        }
+
         WatchlistSortKey.DATE_ADDED -> {
             val order = lhs.addedAt.compareTo(rhs.addedAt)
             if (order != 0) return@sortedWith if (ascending) order else -order

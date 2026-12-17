@@ -58,6 +58,38 @@ struct PlaybackPreferencesScreen: View {
                     .fill(theme.surface.color)
             )
 
+            Toggle(
+                "Live TV",
+                isOn: Binding(
+                    get: { app.settings.liveTvEnabled },
+                    set: { value in
+                        Task { await app.updateSettings { $0.liveTvEnabled = value } }
+                    }
+                )
+            )
+            .tint(theme.brand.color)
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(theme.surface.color)
+            )
+
+            Toggle(
+                "OTT Hub",
+                isOn: Binding(
+                    get: { app.settings.ottHubEnabled },
+                    set: { value in
+                        Task { await app.updateSettings { $0.ottHubEnabled = value } }
+                    }
+                )
+            )
+            .tint(theme.brand.color)
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(theme.surface.color)
+            )
+
             Text("The quality a title starts on. A source that does not offer it falls back to the next best rendition.")
                 .font(.caption)
                 .foregroundStyle(theme.textSecondary.color)

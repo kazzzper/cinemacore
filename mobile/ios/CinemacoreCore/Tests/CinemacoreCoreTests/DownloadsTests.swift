@@ -747,9 +747,10 @@ struct DownloadEngineTransferTests {
         await engine.resume(item.id)
         #expect(await waitUntil { await engine.item(item.id)?.status == .completed })
 
-        // The first request asked to resume; the second asked for the whole file
-        // and the engine swapped the prefix for it rather than appending.
-        #expect(await transport.contentCalls.map(\.from) == [80 * 1024, 0])
+        // The first two requests asked to resume. The engine retried once before
+        // giving up on the prefix, then asked for the whole file and swapped it
+        // in rather than appending.
+        #expect(await transport.contentCalls.map(\.from) == [80 * 1024, 80 * 1024, 0])
         #expect(try Data(contentsOf: engine.fileURL(for: item)) == payload)
         let finished = await engine.item(item.id)
         #expect(finished?.attempts == 0)

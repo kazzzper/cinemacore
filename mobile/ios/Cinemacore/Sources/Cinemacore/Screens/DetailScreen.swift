@@ -145,18 +145,22 @@ struct DetailScreen: View {
         .sheet(
             isPresented: Binding(
                 get: { qualityTargets != nil },
-                set: { if !$0 { qualityTargets = nil } }
+                set: { if !$0 { qualityTargets = nil; isResolvingQuality = false } }
             )
         ) {
             DownloadQualitySheet(
                 choices: qualityChoices,
+                isLoading: isResolvingQuality,
                 onSelect: { choice in
                     guard let targets = qualityTargets else { return }
                     let picked = targets.map { $0.at(choice.quality) }
                     qualityTargets = nil
                     Task { await queue(picked) }
                 },
-                onCancel: { qualityTargets = nil }
+                onCancel: {
+                    qualityTargets = nil
+                    isResolvingQuality = false
+                }
             )
         }
         .alert("Download", isPresented: noticeIsPresented) {
@@ -317,6 +321,8 @@ struct DetailScreen: View {
         }
         guard !isResolvingQuality else { return }
         isResolvingQuality = true
+        qualityChoices = []
+        qualityTargets = targets
         Task {
             let options = await app.downloadQualityOptions(
                 subjectID: downloadSubject.id,
@@ -324,13 +330,14 @@ struct DetailScreen: View {
                 episode: episode?.number
             )
             isResolvingQuality = false
+            guard qualityTargets != nil else { return }
             guard !options.choices.isEmpty else {
+                qualityTargets = nil
                 downloadNotice = options.rejection
                     ?? "The provider offered no downloadable quality for that episode."
                 return
             }
             qualityChoices = options.choices
-            qualityTargets = targets
         }
     }
 
@@ -600,6 +607,7 @@ struct DetailScreen: View {
 /// the caller, so every row here is a download that will run.
 private struct DownloadQualitySheet: View {
     let choices: [StreamRendition]
+    let isLoading: Bool
     let onSelect: (StreamRendition) -> Void
     let onCancel: () -> Void
 
@@ -607,39 +615,60 @@ private struct DownloadQualitySheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: Layout.spacing2) {
-                    Text("The download keeps this quality. Playback can still pick another source later.")
-                        .font(Typography.metadata)
-                        .foregroundStyle(theme.textSecondary.color)
-                        .padding(.bottom, Layout.spacing2)
+            Group {
+                if isLoading && choices.isEmpty {
+                    VStack(spacing: Layout.spacing3) {
+                        ProgressView()
+                            .tint(theme.brand.color)
+                        Text("Loading available qualities…")
+                            .font(Typography.metadata)
+                            .foregroundStyle(theme.textSecondary.color)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: Layout.spacing2) {
+                            Text("The download keeps this quality. Playback can still pick another source later.")
+                                .font(Typography.metadata)
+                                .foregroundStyle(theme.textSecondary.color)
+                                .padding(.bottom, Layout.spacing2)
 
-                    ForEach(choices) { choice in
-                        Button { onSelect(choice) } label: {
-                            HStack(spacing: Layout.spacing2) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(qualityLabel(choice))
-                                        .font(Typography.body.weight(.medium))
-                                        .foregroundStyle(theme.textPrimary.color)
-                                    Text(detail(choice))
-                                        .font(Typography.metadata)
-                                        .foregroundStyle(theme.textSecondary.color)
+                            ForEach(choices) { choice in
+                                Button { onSelect(choice) } label: {
+                                    HStack(spacing: Layout.spacing2) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(qualityLabel(choice))
+                                                .font(Typography.body.weight(.medium))
+                                                .foregroundStyle(theme.textPrimary.color)
+                                            Text(detail(choice))
+                                                .font(Typography.metadata)
+                                                .foregroundStyle(theme.textSecondary.color)
+                                        }
+                                        Spacer(minLength: 0)
+                                        if let size = choice.formattedSize {
+                                            Text(size)
+                                                .font(Typography.metadata.weight(.semibold))
+                                                .foregroundStyle(theme.textPrimary.color)
+                                                .padding(.horizontal, 8)
+                                                .padding(.vertical, 4)
+                                                .background(theme.surface.color, in: Capsule())
+                                        }
+                                        Image(systemName: "arrow.down.circle")
+                                            .font(.system(size: 18))
+                                            .foregroundStyle(theme.brand.color)
+                                    }
+                                    .padding(Layout.spacing3)
+                                    .frame(maxWidth: .infinity, minHeight: Layout.minimumTarget, alignment: .leading)
+                                    .background(theme.surfaceElevated.color, in: RoundedRectangle(cornerRadius: 14))
                                 }
-                                Spacer(minLength: 0)
-                                Image(systemName: "arrow.down.circle")
-                                    .font(.system(size: 18))
-                                    .foregroundStyle(theme.brand.color)
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Download \(qualityLabel(choice))")
+                                .accessibilityHint(detail(choice))
                             }
-                            .padding(Layout.spacing3)
-                            .frame(maxWidth: .infinity, minHeight: Layout.minimumTarget, alignment: .leading)
-                            .background(theme.surfaceElevated.color, in: RoundedRectangle(cornerRadius: 14))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Download \(qualityLabel(choice))")
-                        .accessibilityHint(detail(choice))
+                        .padding(Layout.spacing4)
                     }
                 }
-                .padding(Layout.spacing4)
             }
             .background(theme.background.color)
             .navigationTitle("Download quality")
@@ -662,7 +691,7 @@ private struct DownloadQualitySheet: View {
     /// label can be an MP4 and an HLS rung, and only the former is downloadable.
     private func detail(_ choice: StreamRendition) -> String {
         var parts = [choice.container.displayName]
-        if let size = choice.size, !size.isEmpty { parts.append(size) }
+        if let size = choice.formattedSize { parts.append(size) }
         return parts.joined(separator: " · ")
     }
 }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -237,51 +239,69 @@ fun LiveTvScreen(
                     )
                 }
 
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = CinemaSpacing.screenHorizontal,
-                        end = CinemaSpacing.screenHorizontal,
-                        top = CinemaSpacing.x2,
-                        bottom = CinemaSpacing.x8,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(CinemaSpacing.x1),
-                ) {
-                    items(channels, key = { it.id }) { channel ->
-                        val url = channel.hlsUrl
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = url != null) {
-                                    if (url != null) {
-                                        onPlay(
-                                            PlaybackRequest(
-                                                subjectId = "live:${channel.id}",
-                                                title = channel.title,
-                                                poster = channel.logo,
-                                                directUrl = url,
-                                            ),
-                                        )
-                                    }
-                                }
-                                .padding(vertical = CinemaSpacing.x3),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = channel.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = CinemaColors.TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                else -> {
+                    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                    val shouldLoadMore = androidx.compose.runtime.remember {
+                        androidx.compose.runtime.derivedStateOf {
+                            val info = listState.layoutInfo
+                            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+                            info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 3
                         }
                     }
-                    if (hasMore) {
-                        item(key = "more") {
-                            TextButton(
-                                onClick = { scope.launch { loadChannels(country, page + 1, append = true) } },
-                                enabled = !loadingChannels,
+                    LaunchedEffect(shouldLoadMore.value, hasMore, loadingChannels, channels.size) {
+                        if (shouldLoadMore.value && hasMore && !loadingChannels) {
+                            loadChannels(country, page + 1, append = true)
+                        }
+                    }
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            start = CinemaSpacing.screenHorizontal,
+                            end = CinemaSpacing.screenHorizontal,
+                            top = CinemaSpacing.x2,
+                            bottom = CinemaSpacing.x8,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(CinemaSpacing.x1),
+                    ) {
+                        items(channels, key = { it.id }) { channel ->
+                            val url = channel.hlsUrl
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = url != null) {
+                                        if (url != null) {
+                                            onPlay(
+                                                PlaybackRequest(
+                                                    subjectId = "live:${channel.id}",
+                                                    title = channel.title,
+                                                    poster = channel.logo,
+                                                    directUrl = url,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    .padding(vertical = CinemaSpacing.x3),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(if (loadingChannels) "Loading…" else "Load more")
+                                Text(
+                                    text = channel.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = CinemaColors.TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (hasMore && loadingChannels) {
+                            item(key = "loading-more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = CinemaSpacing.x3),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                }
                             }
                         }
                     }

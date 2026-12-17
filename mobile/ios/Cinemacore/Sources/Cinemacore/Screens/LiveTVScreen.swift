@@ -26,7 +26,19 @@ struct LiveTVScreen: View {
         ZStack {
             CinemaAtmosphere()
             if !app.settings.liveTvEnabled {
-                EmptyView()
+                EditorialEmptyPanel(
+                    title: "Live TV is turned off",
+                    message: "Enable Live TV to browse live channels by country.",
+                    systemImage: "tv"
+                ) {
+                    Button("Enable Live TV") {
+                        Task {
+                            await app.updateSettings { $0.liveTvEnabled = true }
+                            await loadCountries()
+                        }
+                    }
+                    .glassButton(prominent: true)
+                }
             } else if let country = selectedCountry {
                 channelList(country)
             } else {
@@ -54,9 +66,16 @@ struct LiveTVScreen: View {
                         .font(Typography.button)
                 }
             } else if countries.isEmpty {
-                Text("Live TV is not available right now.")
-                    .font(Typography.metadata)
-                    .foregroundStyle(theme.textSecondary.color)
+                EditorialEmptyPanel(
+                    title: "No Live TV channels available",
+                    message: "Live TV requires the Built-in Direct or Gateway source.",
+                    systemImage: "tv.slash"
+                ) {
+                    NavigationLink(value: Route.serverHub) {
+                        Text("Source & Server Hub")
+                    }
+                    .glassButton(prominent: true)
+                }
             } else {
                 List(countries) { country in
                     Button {
@@ -118,9 +137,19 @@ struct LiveTVScreen: View {
                                     Text(channel.title)
                                         .foregroundStyle(theme.textPrimary.color)
                                 }
+                                .onAppear {
+                                    if hasMore, !loadingChannels, channel.id == channels.last?.id {
+                                        Task { await loadChannels(country, page: page + 1, append: true) }
+                                    }
+                                }
                             } else {
                                 Text(channel.title)
                                     .foregroundStyle(theme.textSecondary.color)
+                                    .onAppear {
+                                        if hasMore, !loadingChannels, channel.id == channels.last?.id {
+                                            Task { await loadChannels(country, page: page + 1, append: true) }
+                                        }
+                                    }
                             }
                         }
                     } header: {
@@ -134,12 +163,14 @@ struct LiveTVScreen: View {
                             Text("\(country.name) · \(country.code)")
                         }
                     }
-                    if hasMore {
+                    if hasMore && loadingChannels {
                         Section {
-                            Button(loadingChannels ? "Loading…" : "Load more") {
-                                Task { await loadChannels(country, page: page + 1, append: true) }
+                            HStack {
+                                Spacer()
+                                ProgressView()
+                                Spacer()
                             }
-                            .disabled(loadingChannels)
+                            .listRowBackground(Color.clear)
                         }
                     }
                 }
