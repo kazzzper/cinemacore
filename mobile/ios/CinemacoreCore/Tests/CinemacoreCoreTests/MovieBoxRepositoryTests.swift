@@ -272,6 +272,40 @@ struct MovieBoxEpisodeSelectionTests {
         }
     }
 
+    /// The anti-piracy placeholder is a source gap, not a region lock: only a
+    /// provider 403/451 is evidence of one (`docs/PLAN-region-lockout.md` §2.1).
+    /// Reading the decoy as "not playable in your region" sent a viewer chasing
+    /// a region setting that cannot change the answer.
+    @Test("a decoy-only payload is a retryable source gap, not a region lock")
+    func decoyIsNotRegionLock() async {
+        MovieBoxStubURLProtocol.reset()
+        MovieBoxStubURLProtocol.stub(
+            "/wefeed-mobile-bff/subject-api/play-info",
+            .json(#"""
+            {"code":0,"data":{"streams":[
+            {"url":"https://macdn.aoneroom.com/other/2026/10/10/placeholder.mp4","resolutions":"1080","signCookie":""}
+            ]}}
+            """#)
+        )
+        MovieBoxStubURLProtocol.stub(
+            "/wefeed-mobile-bff/subject-api/resource",
+            .json(emptyResources)
+        )
+        MovieBoxStubURLProtocol.stub(
+            "/wefeed-mobile-bff/ugc/video/first-by-subject",
+            .json(#"{"code":0,"data":{}}"#)
+        )
+
+        do {
+            _ = try await repository().playInfo(subjectID: "decoy-only", season: nil, episode: nil)
+            Issue.record("expected the decoy to yield no source, got success")
+        } catch {
+            #expect(!error.requiresGate)
+            #expect(error.isRetryable)
+            #expect(error.userMessage == "The provider is not offering this title right now. Try again later.")
+        }
+    }
+
     // MARK: - UGC collection matcher
 
     private let ugcCollection = #"""

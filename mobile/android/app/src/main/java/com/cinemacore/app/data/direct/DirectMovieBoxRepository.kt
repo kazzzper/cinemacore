@@ -251,11 +251,15 @@ class DirectMovieBoxRepository(
             return withCaptions(resources, subjectId, season, episode)
         }
 
+        // Never a decoy: an unplayable title fails honestly. The placeholder
+        // clip is not evidence of a region lock (docs/PLAN-region-lockout.md
+        // §2.1) - only a provider 403/451 is, and the error mapping already
+        // reports that as Locked - so this stays a retryable source gap.
         throw CinemacoreError.Upstream(
             if (rawStreams.isEmpty()) {
                 "No playback source for this title."
             } else {
-                "This title is not playable in your region."
+                "The provider is not offering this title right now. Try again later."
             },
         )
     }

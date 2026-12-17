@@ -254,11 +254,14 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
            !resource.isEmpty {
             return await withCaptions(resource, subjectID: subjectID, season: season, episode: episode)
         }
-        // Never a decoy: an unplayable title fails honestly.
+        // Never a decoy: an unplayable title fails honestly. The placeholder
+        // clip is not evidence of a region lock (docs/PLAN-region-lockout.md
+        // §2.1) - only a provider 403/451 is, and `map` already reports that
+        // as `.locked` - so this stays a retryable source gap.
         throw CinemacoreError.upstream(
             (info.data?.streams.isEmpty ?? true)
                 ? "No playback source for this title."
-                : "This title is not playable in your region."
+                : "The provider is not offering this title right now. Try again later."
         )
     }
 
