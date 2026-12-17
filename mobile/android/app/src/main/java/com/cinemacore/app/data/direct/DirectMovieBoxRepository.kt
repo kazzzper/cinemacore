@@ -12,6 +12,10 @@ import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.domain.SubtitleTrack
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The built-in source: MovieBox's own JSON API, signed on this device.
@@ -241,6 +245,25 @@ class DirectMovieBoxRepository(
             return withCaptions(primary, subjectId, season, episode)
         }
 
+        // The web H5 endpoint still returns real signed MP4s while play-info
+        // answers with the decoy. It needs the detail page slug, so look that
+        // up once and keep UGC/resource as the fallback if it misses.
+        val web = try {
+            detailPagePath(subjectId)?.let { session.webPlayStreams(subjectId, season, episode, it) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (!web.isNullOrEmpty()) {
+            return withCaptions(
+                PlayInfo(streams = web, subtitles = emptyList()),
+                subjectId,
+                season,
+                episode,
+            )
+        }
+
         val ugc = bestEffort { ugcBypass(subjectId, season, episode) }
         if (ugc != null && ugc.streams.isNotEmpty()) {
             return withCaptions(ugc, subjectId, season, episode)
@@ -310,6 +333,22 @@ class DirectMovieBoxRepository(
 
         if (resolvedURL == null) return null
         return PlayInfo(streams = rank(renditions), subtitles = emptyList())
+    }
+
+    /** Last path segment of the title's web detail page, required by H5 play. */
+    private suspend fun detailPagePath(subjectId: String): String? {
+        val raw = fetch(
+            "GET",
+            "/wefeed-mobile-bff/subject-api/get?subjectId=${encode(subjectId)}",
+            null,
+        )
+        val detailUrl = try {
+            Json.parseToJsonElement(raw).jsonObject["data"]?.jsonObject
+                ?.get("detailUrl")?.jsonPrimitive?.contentOrNull
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return detailUrl.substringAfterLast('/').takeIf { it.isNotEmpty() }
     }
 
     // MARK: - Rung 3: UGC

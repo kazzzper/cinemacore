@@ -123,6 +123,7 @@ class DownloadEngine(
                 quality = request.stream.quality,
                 remoteUrl = request.stream.url,
                 cookie = request.stream.cookie,
+                referer = request.stream.referer,
                 container = container,
                 status = DownloadStatus.QUEUED,
                 createdAt = now,
@@ -376,6 +377,7 @@ class DownloadEngine(
             .header("Accept", "*/*")
             .apply {
                 item.cookie?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) }
+                item.referer?.takeIf { it.isNotBlank() }?.let { header("Referer", it) }
                 if (existing > 0) header("Range", "bytes=$existing-")
             }
             .build()
@@ -436,6 +438,7 @@ class DownloadEngine(
             .header("Range", "bytes=0-0")
             .apply {
                 item.cookie?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) }
+                item.referer?.takeIf { it.isNotBlank() }?.let { header("Referer", it) }
             }
             .build()
         return runCatching {
@@ -466,6 +469,7 @@ class DownloadEngine(
                             .header("Range", "bytes=${segment.start}-${segment.endInclusive}")
                             .apply {
                                 item.cookie?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) }
+                                item.referer?.takeIf { it.isNotBlank() }?.let { header("Referer", it) }
                             }
                             .build()
                         http.newCall(request).execute().use { response ->

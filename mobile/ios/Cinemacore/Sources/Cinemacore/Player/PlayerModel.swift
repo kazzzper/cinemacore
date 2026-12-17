@@ -1177,7 +1177,7 @@ final class PlayerModel {
         switch source {
         case .stream(let rendition, let url):
             asset = AVURLAsset(url: url, options: [
-                Self.headerFieldsKey: MediaRequest.headers(cookie: rendition.cookie),
+                Self.headerFieldsKey: MediaRequest.headers(cookie: rendition.cookie, referer: rendition.referer),
             ])
         case .download(let fileURL):
             // A file has no request to sign or shape; attaching the CDN's cookie
@@ -1569,7 +1569,7 @@ final class PlayerModel {
         // different failure, and retrying the repair would loop.
         repairedSourceURLs.insert(PlaybackSourcePolicy.sourceKey(url))
         let restart = livePosition
-        let headers = MediaRequest.headers(cookie: rendition.cookie)
+        let headers = MediaRequest.headers(cookie: rendition.cookie, referer: rendition.referer)
 
         // Only the index is read here. The media bytes are fetched by the
         // resource loader as the player asks for them, so a multi-gigabyte
@@ -2465,7 +2465,7 @@ final class PlayerModel {
         reloadSubtitleTiming()
         guard let track = selectedSubtitle, let url = URL(string: track.url) else { return }
 
-        let headers = MediaRequest.headers(cookie: selectedRendition?.cookie)
+        let headers = MediaRequest.headers(cookie: selectedRendition?.cookie, referer: selectedRendition?.referer)
         // Captured before the task, so an episode switch mid-download cannot
         // write this episode's file under the next episode's key.
         let scope = subtitleScope

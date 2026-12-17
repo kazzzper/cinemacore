@@ -358,6 +358,9 @@ public struct StreamRendition: Identifiable, Hashable, Sendable, Codable {
     /// browser-rendered embed page: it must open in a web view, and it must
     /// never reach a native player or a downloader.
     public let kind: String?
+    /// CDN referer some H5 streams require. The web play endpoint mints signed
+    /// URLs that answer HTTP 428/429 without the page that produced them.
+    public let referer: String?
 
     /// StreamHype-style web embed marker, mirrored from `models.KindWeb` in Go
     /// core (`contracts/openapi.yaml` StreamRendition.kind).
@@ -369,7 +372,8 @@ public struct StreamRendition: Identifiable, Hashable, Sendable, Codable {
         size: String? = nil,
         cookie: String? = nil,
         codec: String? = nil,
-        kind: String? = nil
+        kind: String? = nil,
+        referer: String? = nil
     ) {
         self.quality = quality
         self.url = url
@@ -377,6 +381,7 @@ public struct StreamRendition: Identifiable, Hashable, Sendable, Codable {
         self.cookie = cookie
         self.codec = codec
         self.kind = kind
+        self.referer = referer
     }
 
     public var id: String { "\(quality)-\(url)" }

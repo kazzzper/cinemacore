@@ -46,6 +46,8 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
     public let quality: String
     public let remoteURL: URL
     public let cookie: String?
+    /// Referer some H5 CDN streams require; nil for provider streams.
+    public let referer: String?
     /// What the URL points at. A manifest is not a file; the engine must route
     /// HLS and DASH to a container downloader rather than renaming a playlist.
     public let container: MediaContainer
@@ -85,6 +87,7 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
         quality: String,
         remoteURL: URL,
         cookie: String? = nil,
+        referer: String? = nil,
         container: MediaContainer = .mp4,
         layoutVersion: Int = 2,
         transferEpoch: UUID? = nil,
@@ -108,6 +111,7 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
         self.quality = quality
         self.remoteURL = remoteURL
         self.cookie = cookie
+        self.referer = referer
         self.container = container
         self.layoutVersion = layoutVersion
         self.transferEpoch = transferEpoch
@@ -124,7 +128,7 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, subjectID, title, poster, season, episode, episodeTitle, quality,
-             remoteURL, cookie, container, layoutVersion, transferEpoch, status, totalBytes,
+             remoteURL, cookie, referer, container, layoutVersion, transferEpoch, status, totalBytes,
              bytesWritten, attempts, failure, createdAt, updatedAt, localFileName, subtitles
     }
 
@@ -144,6 +148,7 @@ public struct DownloadItem: Identifiable, Codable, Hashable, Sendable {
         quality = try container.decodeIfPresent(String.self, forKey: .quality) ?? ""
         remoteURL = try container.decode(URL.self, forKey: .remoteURL)
         cookie = try container.decodeIfPresent(String.self, forKey: .cookie)
+        referer = try container.decodeIfPresent(String.self, forKey: .referer)
         self.container = try container.decodeIfPresent(MediaContainer.self, forKey: .container)
             ?? MediaContainer.classify(url: remoteURL)
         layoutVersion = try container.decodeIfPresent(Int.self, forKey: .layoutVersion) ?? 1
@@ -964,7 +969,10 @@ public actor DownloadEngine {
                 message: "The \(container.displayName) downloader is not enabled in this build."
             ))
         }
-        let headers = MediaRequest.headers(cookie: queue[index].cookie)
+        let headers = MediaRequest.headers(
+            cookie: queue[index].cookie,
+            referer: queue[index].referer
+        )
         let partial = partialURL(for: queue[index])
         let destination = fileURL(for: queue[index])
 
@@ -1347,7 +1355,10 @@ public actor DownloadEngine {
                 message: "The \(container.displayName) downloader is not enabled in this build."
             ))
         }
-        let headers = MediaRequest.headers(cookie: queue[index].cookie)
+        let headers = MediaRequest.headers(
+            cookie: queue[index].cookie,
+            referer: queue[index].referer
+        )
         let partial = partialURL(for: queue[index])
         let destination = fileURL(for: queue[index])
 

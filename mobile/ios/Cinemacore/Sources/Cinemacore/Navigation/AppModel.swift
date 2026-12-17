@@ -453,7 +453,7 @@ final class AppModel {
         let scope = item.season.map { "\($0):\(item.episode ?? 0)" }
         return await SubtitleArchive(directory: downloadsDirectory).store(
             tracks,
-            headers: MediaRequest.headers(cookie: item.cookie),
+            headers: MediaRequest.headers(cookie: item.cookie, referer: item.referer),
             scope: scope
         )
     }
@@ -736,6 +736,7 @@ final class AppModel {
             quality: rendition.quality,
             remoteURL: url,
             cookie: rendition.cookie,
+            referer: rendition.referer,
             container: container,
             status: .queued,
             totalBytes: 0,

@@ -239,9 +239,41 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         if let season, season > 0 { path += "&se=\(season)" }
         if let episode, episode > 0 { path += "&ep=\(episode)" }
 
-        let info: Envelope<PlayInfoWire> = try await envelope("GET", path)
-        if let primary = primaryStreams(from: info.data) {
-            return await withCaptions(primary, subjectID: subjectID, season: season, episode: episode)
+        // A failed native call must not skip the H5 rung: the native ladder is
+        // a fallback, not a gate on the newer web play route.
+        var nativeStreamsEmpty = true
+        do {
+            let info: Envelope<PlayInfoWire> = try await envelope("GET", path)
+            nativeStreamsEmpty = info.data?.streams.isEmpty ?? true
+            if let primary = primaryStreams(from: info.data) {
+                return await withCaptions(primary, subjectID: subjectID, season: season, episode: episode)
+            }
+        } catch {
+            // The provider being unreachable must keep its own error. Only a
+            // provider-side gap (like the decoy or a 441) falls through to H5.
+            switch error {
+            case .offline, .timedOut, .cancelled, .locked:
+                throw error
+            default:
+                break
+            }
+        }
+        // The web H5 endpoint still returns real signed MP4s while play-info
+        // answers with the decoy. It needs the detail page slug, so look that
+        // up once and keep UGC/resource as the fallback if it misses.
+        if let detailPath = await detailPagePath(subjectID: subjectID),
+           let web = await session.webPlayStreams(
+               subjectID: subjectID,
+               season: season,
+               episode: episode,
+               detailPath: detailPath
+           ), !web.isEmpty {
+            return await withCaptions(
+                PlayInfo(streams: web, subtitles: []),
+                subjectID: subjectID,
+                season: season,
+                episode: episode
+            )
         }
         // Rung 3: the UGC download endpoints are the only recovery when
         // signCookie is empty (LocalMovieBoxServer.kt:835-940).
@@ -259,10 +291,22 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         // §2.1) - only a provider 403/451 is, and `map` already reports that
         // as `.locked` - so this stays a retryable source gap.
         throw CinemacoreError.upstream(
-            (info.data?.streams.isEmpty ?? true)
+            nativeStreamsEmpty
                 ? "No playback source for this title."
                 : "The provider is not offering this title right now. Try again later."
         )
+    }
+
+    /// The last path segment of the title's web detail page, which the H5 play
+    /// endpoint requires alongside the subject id. Empty when the detail
+    /// payload carries no page link.
+    private func detailPagePath(subjectID: String) async -> String? {
+        struct DetailLink: Decodable { let detailUrl: String? }
+        guard let out: Envelope<DetailLink> = try? await envelope(
+            "GET", "/wefeed-mobile-bff/subject-api/get?subjectId=\(subjectID)"
+        ), let raw = out.data?.detailUrl, !raw.isEmpty else { return nil }
+        guard let slug = raw.split(separator: "/").last.map(String.init), !slug.isEmpty else { return nil }
+        return slug
     }
 
     /// Attaches the title's caption tracks to a resolved stream payload.

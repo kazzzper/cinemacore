@@ -49,6 +49,8 @@ data class DownloadItem(
     val quality: String,
     val remoteUrl: String,
     val cookie: String? = null,
+    /** CDN referer some H5 streams require; null for provider streams. */
+    val referer: String? = null,
     val container: MediaContainer = MediaContainer.UNKNOWN,
     val status: DownloadStatus = DownloadStatus.QUEUED,
     val totalBytes: Long = 0,

@@ -372,6 +372,7 @@ data class RecoveredRendition(
     val size: String? = null,
     val cookie: String? = null,
     val codec: String? = null,
+    val referer: String? = null,
 ) {
     fun toStreamRendition(): StreamRendition = StreamRendition(
         quality = quality,
@@ -380,6 +381,7 @@ data class RecoveredRendition(
         cookie = cookie,
         // Carried so the viewer's quality preference can tell H.264 from HEVC.
         codec = codec,
+        referer = referer,
     )
 }
 

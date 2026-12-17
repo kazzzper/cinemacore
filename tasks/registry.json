@@ -931,6 +931,17 @@
       "acceptance": "2160p is selectable as default quality; movie/History dubs resolve; hev1 repairs on inspection; progressive prefetch retries; resume after pause/drop keeps bytes; CC state shows in player chrome; watchlist sorts and persists on iOS+Android",
       "updatedAt": "2026-12-17T14:24:04.777Z",
       "links": []
+    },
+    {
+      "id": "T-078",
+      "title": "Restore playback and downloads when play-info serves the update decoy",
+      "status": "done",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "iOS and Android resolve real streams through the H5 web-play rung when native play-info returns the decoy, pass the CDN referer on playback and downloads, keep native recovery as fallback, and build/tests pass",
+      "updatedAt": "2026-12-17T17:14:05.226Z",
+      "links": []
     }
   ]
 }

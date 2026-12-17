@@ -1334,9 +1334,15 @@ class PlayerViewModel(
         // PlayerScreen draws the cues from `subtitleDocument` instead.
 
         val baseDataSource = OkHttpDataSource.Factory(container.okHttp).apply {
-            rendition?.cookie
-                ?.takeIf { it.isNotBlank() }
-                ?.let { cookie -> setDefaultRequestProperties(mapOf("Cookie" to cookie)) }
+            val headers = buildMap {
+                rendition?.cookie
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { put("Cookie", it) }
+                rendition?.referer
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { put("Referer", it) }
+            }
+            if (headers.isNotEmpty()) setDefaultRequestProperties(headers)
         }
         // The container factory only knows HTTP. Downloads and side-loaded
         // subtitles are file URIs, so route through DefaultDataSource.

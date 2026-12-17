@@ -152,7 +152,7 @@ final class ProgressiveDownloads {
 
             let metadata = try? await MP4Progressive.metadata(
                 url: item.remoteURL,
-                headers: MediaRequest.headers(cookie: item.cookie),
+                headers: MediaRequest.headers(cookie: item.cookie, referer: item.referer),
                 totalBytes: item.totalBytes,
                 cacheDirectory: self.root
             )
