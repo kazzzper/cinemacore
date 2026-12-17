@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.0-beta.4] - 2026-12-17
+
+### Features
+
+- **mobile:** polish home, watchlist, live TV and download playback
+- **mobile:** add Live TV, Stremio addons and OTT hub
+- **mobile:** finish discovery, captions, filters and tuning
+
+### Bug Fixes
+
+- restore playback and downloads through the H5 web-play route
+- **mobile:** stop calling the provider decoy a region lock
+- **ios:** report the real reason a download has no quality
+- **ios:** stream progressive file ranges instead of sendfile
+- **mobile:** playback repairs, CC status and sortable watchlist
+
 ## [0.1.0-beta.3] - 2026-12-15
 
 ### Features
