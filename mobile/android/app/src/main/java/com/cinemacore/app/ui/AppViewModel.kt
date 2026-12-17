@@ -278,6 +278,14 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun removeFromWatchlist(subjectId: String) =
         container.library.removeFromWatchlist(subjectId)
 
+    suspend fun setWatchlistCategory(subjectId: String, category: String?) =
+        container.library.setWatchlistCategory(subjectId, category)
+
+    suspend fun moveWatchlistItem(subjectId: String, delta: Int) {
+        container.library.moveWatchlistItem(subjectId, delta)
+        updateSettings { it.copy(watchlistSortKey = com.cinemacore.app.domain.WatchlistSortKey.CUSTOM) }
+    }
+
     suspend fun clearWatchlist() {
         container.library.clearWatchlist()
     }
@@ -323,6 +331,9 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
 
     suspend fun setLiveTvEnabled(enabled: Boolean) =
         updateSettings { it.copy(liveTvEnabled = enabled) }
+
+    suspend fun setOttHubEnabled(enabled: Boolean) =
+        updateSettings { it.copy(ottHubEnabled = enabled) }
 
     suspend fun setMaxConcurrentDownloads(value: Int) =
         updateSettings { it.copy(maxConcurrentDownloads = DownloadTuning.clampConcurrent(value)) }

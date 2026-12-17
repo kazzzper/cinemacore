@@ -116,6 +116,25 @@ public actor ProgressiveAssetStore {
         return true
     }
 
+    /// Resolves one request, waiting while a range ahead of the committed
+    /// prefix becomes available. The player keeps reading as the download
+    /// grows instead of failing on a one-shot 503.
+    public func awaitingResponse(
+        for id: String,
+        method: String,
+        rangeHeader: String?,
+        timeout: TimeInterval
+    ) async -> ProgressiveAssetResponse {
+        let deadline = Date().addingTimeInterval(max(0, timeout))
+        while true {
+            let current = response(for: id, method: method, rangeHeader: rangeHeader)
+            guard current.status == 503, Date() < deadline, !Task.isCancelled else {
+                return current
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+    }
+
     /// Resolves one request into status, headers and a body description.
     ///
     /// The decision lives here rather than in the NIO handler so AVPlayer's

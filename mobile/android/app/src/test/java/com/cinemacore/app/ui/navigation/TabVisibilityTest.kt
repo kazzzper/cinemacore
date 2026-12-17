@@ -14,8 +14,10 @@ class TabVisibilityTest {
     }
 
     @Test
-    fun liveTabAppearsOnlyWhenFlagOn() {
+    fun bottomBarStaysAtFiveTabsWithoutLiveTab() {
         val tabs = tabsForShell(features = emptySet(), liveTvEnabled = true)
-        assertTrue(tabs.contains(AppTab.LIVE))
+        assertFalse(tabs.contains(AppTab.LIVE))
+        assertTrue(tabs.contains(AppTab.SETTINGS))
+        assertTrue(tabs.size <= 5)
     }
 }

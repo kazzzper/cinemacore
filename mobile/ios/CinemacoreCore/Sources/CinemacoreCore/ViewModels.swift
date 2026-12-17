@@ -342,6 +342,16 @@ public final class WatchlistViewModel {
         await load()
     }
 
+    public func setCategory(subjectID: String, category: String?) async {
+        await library.setWatchlistCategory(subjectID: subjectID, category: category)
+        await load()
+    }
+
+    public func move(fromOffsets: IndexSet, toOffset: Int) async {
+        await library.moveWatchlist(fromOffsets: fromOffsets, toOffset: toOffset)
+        await load()
+    }
+
     public func clear() async {
         await library.clearWatchlist()
         await load()

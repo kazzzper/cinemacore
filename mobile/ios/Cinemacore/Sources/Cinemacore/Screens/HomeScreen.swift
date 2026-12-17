@@ -11,6 +11,7 @@ struct HomeScreen: View {
     @State private var filters: [FilterGroup] = []
     @State private var filterSelection = FilterSelection()
     @State private var filteredTitles: [Subject]?
+    @State private var showFilterSheet = false
     @Environment(\.theme) private var theme
 
     /// Compact on purpose: art plus actions stay under 390pt, so a small screen
@@ -32,6 +33,8 @@ struct HomeScreen: View {
                     DemoSourceBanner(note: app.sourceNote, isLive: false)
                 }
 
+                topNavPills
+
                 StateView(
                     state: model.state,
                     loading: .homeSkeleton,
@@ -46,6 +49,35 @@ struct HomeScreen: View {
         }
         .navigationTitle("Cinemacore")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if app.settings.liveTvEnabled {
+                    NavigationLink(value: Route.liveTV) {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "tv")
+                                .font(.system(size: 16, weight: .semibold))
+                            Circle()
+                                .fill(theme.brand.color)
+                                .frame(width: 6, height: 6)
+                                .offset(x: 2, y: -2)
+                        }
+                    }
+                    .accessibilityLabel("Live TV")
+                }
+                if app.settings.ottHubEnabled {
+                    NavigationLink(value: Route.ottHub) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 16, weight: .semibold))
+                    }
+                    .accessibilityLabel("OTT Hub")
+                }
+            }
+        }
+        .overlay {
+            if showFilterSheet {
+                netflixCategoriesOverlay
+            }
+        }
         .refreshable { await app.reloadHistory(); await model.load() }
         .task {
             // Cheap local read: the rail follows a resumed episode without
@@ -88,9 +120,6 @@ struct HomeScreen: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Layout.spacing6) {
-                    if !filters.isEmpty {
-                        filterBar
-                    }
                     if let filteredTitles {
                         if filteredTitles.isEmpty {
                             EditorialEmptyPanel(
@@ -109,7 +138,7 @@ struct HomeScreen: View {
                             continueWatching(resume)
                         }
                         if !model.discovery.isEmpty && !app.settings.hiddenRails.contains("Discovery") {
-                            RailView(section: CatalogSection(title: "Discovery", items: model.discovery))
+                            discoverySpotlight(model.discovery)
                         }
                         let firstID = sections.first?.id
                         ForEach(sections) { section in
@@ -126,34 +155,144 @@ struct HomeScreen: View {
         }
     }
 
-    /// T-067: genre and year chips from the provider's filter schema. A value
-    /// the schema does not publish is never offered; an unknown value in a
-    /// stored selection is simply skipped by the matcher.
-    private var filterBar: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Layout.spacing2) {
-                ForEach(filters.filter { $0.key == "genre" || $0.key == "year" }) { group in
-                    ForEach(group.values.prefix(12), id: \.self) { value in
-                        let selected = group.key == "genre"
-                            ? filterSelection.genre == value
-                            : filterSelection.year == value
+    /// Pinned Netflix-style top navigation bar: Top Today + Categories ▾.
+    private var topNavPills: some View {
+        VStack(spacing: 0) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    NavigationLink(value: Route.rankings) {
+                        Text("Top Today")
+                            .netflixPillStyle(active: false, theme: theme)
+                    }
+                    .buttonStyle(.plain)
+
+                    if !filters.isEmpty {
+                        let active = !filterSelection.genre.isEmpty || !filterSelection.year.isEmpty
+                        let label = [filterSelection.genre, filterSelection.year]
+                            .filter { !$0.isEmpty }
+                            .joined(separator: " · ")
                         Button {
-                            if group.key == "genre" {
-                                filterSelection.genre = selected ? "" : value
-                            } else {
-                                filterSelection.year = selected ? "" : value
-                            }
-                            Task { await applyFilters() }
+                            withAnimation(.easeOut(duration: 0.2)) { showFilterSheet = true }
                         } label: {
-                            Chip(text: value, prominent: selected)
+                            HStack(spacing: 5) {
+                                Text(active ? label : "Categories")
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 10, weight: .bold))
+                            }
+                            .netflixPillStyle(active: active, theme: theme)
                         }
                         .buttonStyle(.plain)
+
+                        if active {
+                            Button {
+                                filterSelection = FilterSelection()
+                                filteredTitles = nil
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(theme.textPrimary.color)
+                                    .frame(width: 34, height: 34)
+                                    .background(Circle().fill(Color.white.opacity(0.08)))
+                                    .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Clear category filter")
+                        }
                     }
                 }
+                .padding(.horizontal, Layout.spacing4)
+                .padding(.vertical, 10)
             }
-            .padding(.horizontal, Layout.spacing4)
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 0.5)
         }
-        .scrollIndicators(.hidden)
+        .background(theme.background.color.opacity(0.92))
+    }
+
+    /// Full-screen Netflix-style centered category picker with bottom circular close button.
+    private var netflixCategoriesOverlay: some View {
+        ZStack(alignment: .bottom) {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.black.opacity(0.78))
+                .ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 22) {
+                    Button {
+                        filterSelection = FilterSelection()
+                        filteredTitles = nil
+                        withAnimation(.easeOut(duration: 0.2)) { showFilterSheet = false }
+                    } label: {
+                        Text("All Categories")
+                            .font(
+                                filterSelection.genre.isEmpty && filterSelection.year.isEmpty
+                                    ? .title2.weight(.bold)
+                                    : .title3.weight(.medium)
+                            )
+                            .foregroundStyle(
+                                filterSelection.genre.isEmpty && filterSelection.year.isEmpty
+                                    ? .white
+                                    : theme.textSecondary.color
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    ForEach(filters.filter { $0.key == "genre" || $0.key == "year" }) { group in
+                        Text(group.key == "genre" ? "GENRES" : "YEARS")
+                            .font(.caption2.weight(.bold))
+                            .tracking(1.6)
+                            .foregroundStyle(theme.accent.color)
+                            .padding(.top, 8)
+
+                        ForEach(group.values.prefix(18), id: \.self) { value in
+                            let selected = group.key == "genre"
+                                ? filterSelection.genre == value
+                                : filterSelection.year == value
+                            Button {
+                                if group.key == "genre" {
+                                    filterSelection.genre = selected ? "" : value
+                                } else {
+                                    filterSelection.year = selected ? "" : value
+                                }
+                                withAnimation(.easeOut(duration: 0.2)) { showFilterSheet = false }
+                                Task { await applyFilters() }
+                            } label: {
+                                Text(value)
+                                    .font(selected ? .title2.weight(.bold) : .title3.weight(.regular))
+                                    .foregroundStyle(selected ? .white : theme.textSecondary.color)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 64)
+                .padding(.bottom, 120)
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { showFilterSheet = false }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.black)
+                    .frame(width: 56, height: 56)
+                    .background(Circle().fill(.white))
+                    .shadow(color: .black.opacity(0.4), radius: 12, y: 4)
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, 28)
+            .accessibilityLabel("Close categories")
+        }
+        .transition(.opacity)
     }
 
     private func applyFilters() async {
@@ -162,6 +301,31 @@ struct HomeScreen: View {
             return
         }
         filteredTitles = (try? await app.repository.browse(selection: filterSelection)) ?? []
+    }
+
+    private func discoverySpotlight(_ items: [Subject]) -> some View {
+        VStack(alignment: .leading, spacing: Layout.spacing3) {
+            RailHeader(title: "Discovery")
+
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: Layout.spacing3) {
+                    ForEach(items) { subject in
+                        NavigationLink(value: Route.detail(subject)) {
+                            EditorialSpotlightCard(
+                                subject: subject,
+                                eyebrow: (subject.kind ?? "featured").uppercased(),
+                                hook: subject.metadataLine.isEmpty ? nil : subject.metadataLine
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, Layout.spacing4)
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .scrollClipDisabled()
+        }
     }
 
     private func topTenRail(_ section: CatalogSection) -> some View {
@@ -181,6 +345,7 @@ struct HomeScreen: View {
                 .padding(.vertical, 2)
             }
             .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .scrollClipDisabled()
         }
     }
@@ -213,6 +378,7 @@ struct HomeScreen: View {
                 .padding(.horizontal, Layout.spacing4)
             }
             .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .scrollClipDisabled()
         }
     }
@@ -303,6 +469,28 @@ struct HomeScreen: View {
             HeroActions(subject: subject, app: app)
         }
         .padding(.horizontal, Layout.spacing4)
+    }
+}
+
+private extension View {
+    func netflixPillStyle(active: Bool, theme: Theme) -> some View {
+        self
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(active ? .white : theme.textPrimary.color)
+            .padding(.horizontal, 15)
+            .frame(height: 34)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(active ? theme.brand.color : Color.white.opacity(0.08))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(
+                        active ? theme.brand.color : Color.white.opacity(0.22),
+                        lineWidth: 0.5
+                    )
+            )
+            .contentShape(Capsule(style: .continuous))
     }
 }
 

@@ -389,6 +389,17 @@ public struct StreamRendition: Identifiable, Hashable, Sendable, Codable {
     /// `true` when the URL is an embed page, not media.
     public var isWebEmbed: Bool { kind == Self.webKind }
 
+    /// Human-readable file size (e.g. `"845 MB"` / `"1.4 GB"`), formatting raw byte counts.
+    public var formattedSize: String? {
+        guard let raw = size?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        if let bytes = Int64(raw), bytes > 0 {
+            return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        }
+        return raw
+    }
+
     /// Sort key so `1080p` outranks `720p` rather than sorting lexically.
     ///
     /// `4K` is matched before the leading-digit parse: it *starts* with a digit,
@@ -528,10 +539,19 @@ public struct PlayInfo: Hashable, Sendable, Codable {
 public struct WatchlistEntry: Identifiable, Hashable, Sendable, Codable {
     public let subject: Subject
     public let addedAt: Date
+    public var category: String?
+    public var orderIndex: Int?
 
-    public init(subject: Subject, addedAt: Date = Date()) {
+    public init(
+        subject: Subject,
+        addedAt: Date = Date(),
+        category: String? = nil,
+        orderIndex: Int? = nil
+    ) {
         self.subject = subject
         self.addedAt = addedAt
+        self.category = category
+        self.orderIndex = orderIndex
     }
 
     public var id: String { subject.id }
@@ -539,12 +559,13 @@ public struct WatchlistEntry: Identifiable, Hashable, Sendable, Codable {
 
 /// How the Watchlist screen orders its saved titles.
 public enum WatchlistSortKey: String, Codable, Sendable, CaseIterable, Identifiable {
-    case dateAdded, title, year, rating
+    case custom, dateAdded, title, year, rating
 
     public var id: String { rawValue }
 
     public var label: String {
         switch self {
+        case .custom: "Custom Order"
         case .dateAdded: "Date Added"
         case .title: "Title"
         case .year: "Year"
@@ -563,6 +584,11 @@ public enum WatchlistSorting {
     ) -> [WatchlistEntry] {
         entries.sorted { lhs, rhs in
             switch key {
+            case .custom:
+                let left = lhs.orderIndex ?? Int.max
+                let right = rhs.orderIndex ?? Int.max
+                if left != right { return left < right }
+                if lhs.addedAt != rhs.addedAt { return lhs.addedAt > rhs.addedAt }
             case .dateAdded:
                 if lhs.addedAt != rhs.addedAt {
                     return ascending ? lhs.addedAt < rhs.addedAt : lhs.addedAt > rhs.addedAt

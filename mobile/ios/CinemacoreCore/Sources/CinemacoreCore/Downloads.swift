@@ -524,6 +524,9 @@ public actor DownloadEngine {
     /// Runtime hint only, never persisted: a server that cannot resume would
     /// otherwise be re-probed — and re-downloaded from zero — on every attempt.
     private var rangeSupport: [String: Bool] = [:]
+    /// Consecutive ranged requests answered with a whole-file body. One
+    /// transient answer must not throw away a large committed prefix.
+    private var rangeIgnoredStrikes: [String: Int] = [:]
     /// Items a relaunch demoted from `.downloading`. They are the only paused
     /// rows whose still-running daemon tasks should be reattached.
     private var interrupted: Set<String> = []
@@ -752,6 +755,7 @@ public actor DownloadEngine {
         guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
         guard queue[index].status != .completed, queue[index].status != .downloading else { return }
         interrupted.remove(id)
+        rangeIgnoredStrikes[id] = nil
         queue[index].attempts = 0
         queue[index].failure = nil
         queue[index].status = .queued
@@ -772,6 +776,7 @@ public actor DownloadEngine {
         interrupted.remove(id)
         try? fileManager.removeItem(at: partialURL(for: queue[index]))
         rangeSupport[id] = nil
+        rangeIgnoredStrikes[id] = nil
         // A fresh epoch makes every event still in flight from the old
         // generation unrecognisable, so a late chunk cannot land in a new run.
         queue[index].transferEpoch = UUID()
@@ -808,6 +813,7 @@ public actor DownloadEngine {
         try? fileManager.removeItem(at: fileURL(for: item))
         removeSubtitleFiles(for: item)
         rangeSupport[id] = nil
+        rangeIgnoredStrikes[id] = nil
         persist()
         emit()
         if let transfer { await transfer.cancel(itemID: id) }
@@ -843,6 +849,7 @@ public actor DownloadEngine {
             removeSubtitleFiles(for: item)
         }
         rangeSupport.removeAll()
+        rangeIgnoredStrikes.removeAll()
         interrupted.removeAll()
         queue.removeAll()
         persist()
@@ -1023,6 +1030,7 @@ public actor DownloadEngine {
             if Task.isCancelled { throw CancellationError() }
             throw attempted(error, from: offset)
         }
+        rangeIgnoredStrikes[id] = nil
 
         let handle: FileHandle
         do {
@@ -1385,7 +1393,10 @@ public actor DownloadEngine {
         }
 
         var offset = fileSize(partial)
-        queue[index].bytesWritten = offset
+        // The daemon may already hold staged chunks past the committed prefix,
+        // and progress counts them. Overwriting the value with the prefix alone
+        // made every retry rewind the bar to the last drained chunk.
+        queue[index].bytesWritten = max(queue[index].bytesWritten, offset)
 
         if rangeSupport[id] == nil, offset > 0 || queue[index].totalBytes <= 0 {
             let info: RemoteFileInfo
@@ -1584,6 +1595,7 @@ public actor DownloadEngine {
                     try? fileManager.removeItem(at: stagingURL)
                     staged[plan.index] = nil
                     offset = total
+                    rangeIgnoredStrikes[id] = nil
                     if let current = downloadingIndex(id) {
                         queue[current].bytesWritten = total
                     }
@@ -1602,6 +1614,7 @@ public actor DownloadEngine {
                     break events
                 }
                 staged[plan.index] = size
+                rangeIgnoredStrikes[id] = nil
 
                 do {
                     try drainBackgroundChunks(
@@ -1748,9 +1761,20 @@ public actor DownloadEngine {
         else { return false }
 
         if case .rangeIgnored = failure {
-            // The server answered a ranged request with the whole file. That is
-            // a protocol downgrade, not the item's fault: drop the prefix, note
-            // it so the next attempt does not ask again, and go again at once.
+            let strikes = (rangeIgnoredStrikes[id] ?? 0) + 1
+            rangeIgnoredStrikes[id] = strikes
+            // Retry the same range once before believing the server cannot
+            // resume. A single edge or proxy returning 200 must not erase a
+            // prefix that may be hundreds of megabytes.
+            if strikes < 2 {
+                queue[index].updatedAt = Date()
+                persist()
+                emit()
+                return true
+            }
+            // Confirmed: the server ignores ranges. Drop the prefix, note it so
+            // the next attempt does not ask again, and fetch the whole file.
+            rangeIgnoredStrikes[id] = nil
             try? restart(partialURL(for: queue[index]))
             rangeSupport[id] = false
             queue[index].bytesWritten = 0

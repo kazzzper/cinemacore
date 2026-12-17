@@ -43,6 +43,8 @@ sealed interface AppRoute {
 
     /** T-068 one row per streaming service. */
     data object OttHub : AppRoute
+
+    data object LiveTV : AppRoute
 }
 
 enum class AppTab(
@@ -65,7 +67,7 @@ enum class AppTab(
 fun tabsForShell(features: Set<Feature>, liveTvEnabled: Boolean): List<AppTab> =
     AppTab.entries.filter { tab ->
         if (tab == AppTab.LIVE) {
-            liveTvEnabled
+            false
         } else if (features.isEmpty()) {
             true
         } else {

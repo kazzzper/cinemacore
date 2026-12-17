@@ -132,6 +132,9 @@ fun CinemacoreRoot(
                         app = app,
                         onOpenDetail = { subject -> push(AppRoute.Detail(subject)) },
                         onPlay = onPlay,
+                        onOpenLiveTv = { push(AppRoute.LiveTV) },
+                        onOpenOttHub = { push(AppRoute.OttHub) },
+                        onOpenRankings = { push(AppRoute.Rankings) },
                     )
                     AppTab.SEARCH -> SearchScreen(
                         app = app,
@@ -227,6 +230,10 @@ fun CinemacoreRoot(
                         app = app,
                         onBack = ::pop,
                         onOpenDetail = { subject -> push(AppRoute.Detail(subject)) },
+                    )
+                    AppRoute.LiveTV -> LiveTvScreen(
+                        app = app,
+                        onPlay = onPlay,
                     )
                     is AppRoute.Stremio -> StremioScreen(
                         app = app,

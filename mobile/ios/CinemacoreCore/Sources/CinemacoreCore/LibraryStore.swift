@@ -16,6 +16,8 @@ public protocol LibraryStoring: Sendable {
     @discardableResult
     func toggleWatchlist(_ subject: Subject) async -> Bool
     func removeFromWatchlist(subjectID: String) async
+    func setWatchlistCategory(subjectID: String, category: String?) async
+    func moveWatchlist(fromOffsets: IndexSet, toOffset: Int) async
     func clearWatchlist() async
 
     func history() async -> [ResumePoint]
@@ -77,8 +79,12 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
     /// Provider identity region (ISO-3166 alpha-2). Header, client info and
     /// timezone all come from this one value.
     public var providerRegion: String
-    /// T-070 add-on flag, default off. Off means no tab and zero add-on requests.
+    /// T-070 add-on flag, default on. Off removes the Live TV icon & requests.
     public var liveTvEnabled: Bool
+    /// OTT Hub icon visibility on Home top bar, default on.
+    public var ottHubEnabled: Bool
+    /// User-defined watchlist categories for organizing saved titles.
+    public var watchlistCategories: [String]
     /// T-069 Stremio addon URLs installed on the device; Cinemeta is preinstalled.
     public var stremioAddonUrls: [String]
     /// Whether the first-run walkthrough has been seen through (or skipped).
@@ -107,7 +113,9 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         maxConcurrentDownloads: Int = DownloadTuning.defaultConcurrent,
         connectionsPerFile: Int = DownloadTuning.defaultConnections,
         providerRegion: String = ProviderRegion.defaultCode,
-        liveTvEnabled: Bool = false,
+        liveTvEnabled: Bool = true,
+        ottHubEnabled: Bool = true,
+        watchlistCategories: [String] = ["Favorites", "Watch Tonight", "Weekend"],
         stremioAddonUrls: [String] = StremioProtocol.defaultAddons,
         hasCompletedOnboarding: Bool = false
     ) {
@@ -131,6 +139,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         self.connectionsPerFile = connectionsPerFile
         self.providerRegion = ProviderRegion.code(providerRegion)
         self.liveTvEnabled = liveTvEnabled
+        self.ottHubEnabled = ottHubEnabled
+        self.watchlistCategories = watchlistCategories
         self.stremioAddonUrls = stremioAddonUrls
         self.hasCompletedOnboarding = hasCompletedOnboarding
     }
@@ -146,7 +156,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         case videoQuality
         case watchlistSortKey, watchlistSortAscending
         case downloadSortKey, downloadSortAscending, downloadGrouping, downloadGroupingMigrated
-        case maxConcurrentDownloads, connectionsPerFile, providerRegion, liveTvEnabled, stremioAddonUrls
+        case maxConcurrentDownloads, connectionsPerFile, providerRegion, liveTvEnabled, ottHubEnabled, watchlistCategories, stremioAddonUrls
         case hasCompletedOnboarding
     }
 
@@ -207,7 +217,10 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         providerRegion = ProviderRegion.code(
             try container.decodeIfPresent(String.self, forKey: .providerRegion) ?? ""
         )
-        liveTvEnabled = try container.decodeIfPresent(Bool.self, forKey: .liveTvEnabled) ?? false
+        liveTvEnabled = try container.decodeIfPresent(Bool.self, forKey: .liveTvEnabled) ?? true
+        ottHubEnabled = try container.decodeIfPresent(Bool.self, forKey: .ottHubEnabled) ?? true
+        watchlistCategories = try container.decodeIfPresent([String].self, forKey: .watchlistCategories)
+            ?? ["Favorites", "Watch Tonight", "Weekend"]
         stremioAddonUrls = try container.decodeIfPresent([String].self, forKey: .stremioAddonUrls)
             ?? StremioProtocol.defaultAddons
         hasCompletedOnboarding = try container.decodeIfPresent(
@@ -305,6 +318,35 @@ public actor FileLibraryStore: LibraryStoring {
     public func removeFromWatchlist(subjectID: String) {
         load()
         document.watchlist.removeAll { $0.subject.id == subjectID }
+        persist()
+    }
+
+    public func setWatchlistCategory(subjectID: String, category: String?) {
+        load()
+        guard let idx = document.watchlist.firstIndex(where: { $0.subject.id == subjectID }) else { return }
+        let trimmed = category?.trimmingCharacters(in: .whitespacesAndNewlines)
+        document.watchlist[idx].category = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        persist()
+    }
+
+    public func moveWatchlist(fromOffsets: IndexSet, toOffset: Int) {
+        load()
+        var ordered = WatchlistSorting.sorted(
+            document.watchlist,
+            key: .custom,
+            ascending: true
+        )
+        let moving = fromOffsets.sorted().map { ordered[$0] }
+        for index in fromOffsets.sorted(by: >) {
+            ordered.remove(at: index)
+        }
+        let target = min(max(toOffset - fromOffsets.filter { $0 < toOffset }.count, 0), ordered.count)
+        ordered.insert(contentsOf: moving, at: target)
+        for index in ordered.indices {
+            ordered[index].orderIndex = index
+        }
+        document.watchlist = ordered
+        document.settings.watchlistSortKey = .custom
         persist()
     }
 
@@ -427,6 +469,27 @@ public actor InMemoryLibraryStore: LibraryStoring {
 
     public func removeFromWatchlist(subjectID: String) {
         document.watchlist.removeAll { $0.subject.id == subjectID }
+    }
+
+    public func setWatchlistCategory(subjectID: String, category: String?) {
+        guard let idx = document.watchlist.firstIndex(where: { $0.subject.id == subjectID }) else { return }
+        let trimmed = category?.trimmingCharacters(in: .whitespacesAndNewlines)
+        document.watchlist[idx].category = (trimmed?.isEmpty ?? true) ? nil : trimmed
+    }
+
+    public func moveWatchlist(fromOffsets: IndexSet, toOffset: Int) {
+        var ordered = WatchlistSorting.sorted(document.watchlist, key: .custom, ascending: true)
+        let moving = fromOffsets.sorted().map { ordered[$0] }
+        for index in fromOffsets.sorted(by: >) {
+            ordered.remove(at: index)
+        }
+        let target = min(max(toOffset - fromOffsets.filter { $0 < toOffset }.count, 0), ordered.count)
+        ordered.insert(contentsOf: moving, at: target)
+        for index in ordered.indices {
+            ordered[index].orderIndex = index
+        }
+        document.watchlist = ordered
+        document.settings.watchlistSortKey = .custom
     }
 
     public func clearWatchlist() { document.watchlist.removeAll() }

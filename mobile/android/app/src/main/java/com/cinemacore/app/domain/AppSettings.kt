@@ -60,6 +60,7 @@ enum class VideoQualityPreference {
 
 @Serializable
 enum class WatchlistSortKey {
+    CUSTOM,
     DATE_ADDED,
     TITLE,
     YEAR,
@@ -68,6 +69,7 @@ enum class WatchlistSortKey {
 
     val label: String
         get() = when (this) {
+            CUSTOM -> "Custom order"
             DATE_ADDED -> "Date added"
             TITLE -> "Title"
             YEAR -> "Year"
@@ -143,7 +145,9 @@ data class AppSettings(
     /** Provider identity region (ISO-3166 alpha-2); one value feeds header, client info and timezone. */
     val providerRegion: String = ProviderRegion.DEFAULT_CODE,
     /** T-070 add-on flag, default off. Off means no tab and zero Live TV requests. */
-    val liveTvEnabled: Boolean = false,
+    val liveTvEnabled: Boolean = true,
+    val ottHubEnabled: Boolean = true,
+    val watchlistCategories: List<String> = listOf("Favorites", "Watch Tonight", "Weekend"),
     /** T-069 Stremio addon URLs installed on the device; Cinemeta is preinstalled. */
     val stremioAddonUrls: List<String> = listOf("https://v3-cinemeta.strem.io"),
     /**
@@ -183,6 +187,8 @@ data class AppSettings(
 data class LibraryEntry(
     val subject: Subject,
     val addedAt: Long,
+    val category: String? = null,
+    val orderIndex: Int? = null,
 )
 
 @Serializable

@@ -653,3 +653,5 @@ acceptance text and the sequence.
 - 2026-12-17T14:24:04.778Z — done T-077: downloads resume probe fix; progressive prefetch retry; movie/History dubs; proactive hev1 repair; 2160p preference; CC status in chrome; sortable watchlist with persisted sort; Core 508 tests, Android unit tests, xtool build green; installed on iPhone
 - 2026-12-17T17:14:05.106Z — claimed T-078 — Restore playback and downloads when play-info serves the update decoy
 - 2026-12-17T17:14:05.227Z — done T-078: H5 web-play rung on iOS and Android with CDN referer; Core 516 tests, Android unit tests, iOS build and USB deploy pass; live Swift playInfo returns real 1080p/480p/360p streams
+- 2026-12-17T17:58:21.117Z — claimed T-079 — iOS: play a download while it grows without 503 stalls or restarts
+- 2026-12-17T17:58:21.163Z — done T-079: Progressive playback waits for the committed prefix and keeps serving the completed file; background chunks 8 MiB; one ignored-range 200 retries before restarting; 517 Core tests and xtool build green; installed on iPhone

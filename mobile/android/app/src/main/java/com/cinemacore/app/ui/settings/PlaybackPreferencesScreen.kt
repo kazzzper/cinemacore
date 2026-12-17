@@ -199,6 +199,25 @@ fun PlaybackPreferencesScreen(
                     onCheckedChange = { enabled -> scope.launch { app.setLiveTvEnabled(enabled) } },
                 )
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CinemaColors.Surface)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "OTT Hub",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = CinemaColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = app.settings.ottHubEnabled,
+                    onCheckedChange = { enabled -> scope.launch { app.setOttHubEnabled(enabled) } },
+                )
+            }
             RegionSection(app)
             DownloadLimitsSection(app)
             Spacer(Modifier.height(12.dp))
