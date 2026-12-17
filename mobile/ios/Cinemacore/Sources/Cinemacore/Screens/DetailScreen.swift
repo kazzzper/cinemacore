@@ -38,9 +38,16 @@ struct DetailScreen: View {
         _builtGeneration = State(initialValue: app.repositoryGeneration)
     }
 
+    /// The loaded detail carries the dub list and resource ids; the outer row
+    /// passed into the screen often has neither. Playing from the outer copy
+    /// silently dropped the audio dubs for films.
+    private var playbackSubject: Subject {
+        model.state.value?.subject ?? subject
+    }
+
     private var playback: PlaybackRequest {
         PlaybackRequest(
-            subject: subject,
+            subject: playbackSubject,
             season: model.isSeries ? model.selectedSeason : nil,
             episode: model.selectedEpisode,
             resourceId: model.selectedLanguage?.resourceId
@@ -51,7 +58,7 @@ struct DetailScreen: View {
     /// stale selection when the tap and `selectEpisode` land in the same tick.
     private func playbackRequest(for episode: Episode) -> PlaybackRequest {
         PlaybackRequest(
-            subject: subject,
+            subject: playbackSubject,
             season: episode.season,
             episode: episode,
             resourceId: model.selectedLanguage?.resourceId

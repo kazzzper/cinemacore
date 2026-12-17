@@ -920,6 +920,17 @@
       "acceptance": "A v* tag whose VERSION has an alpha/beta/rc channel is published with prerelease=true and make_latest=false; a stable tag keeps Latest; both flags are derived from the parsed channel and covered by RELEASING.md",
       "updatedAt": "2026-12-15T13:21:55.753Z",
       "links": []
+    },
+    {
+      "id": "T-077",
+      "title": "iOS bug fixes (2160p, dubs, HEVC, progressive, resume), CC status and sortable watchlist",
+      "status": "done",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "2160p is selectable as default quality; movie/History dubs resolve; hev1 repairs on inspection; progressive prefetch retries; resume after pause/drop keeps bytes; CC state shows in player chrome; watchlist sorts and persists on iOS+Android",
+      "updatedAt": "2026-12-17T14:24:04.777Z",
+      "links": []
     }
   ]
 }

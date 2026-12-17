@@ -41,6 +41,33 @@ struct WatchlistScreen: View {
         .navigationTitle("Watchlist")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Menu {
+                    Picker("Sort by", selection: sortKeyBinding) {
+                        ForEach(WatchlistSortKey.allCases) { key in
+                            Text(key.label).tag(key)
+                        }
+                    }
+                    Divider()
+                    Button {
+                        let next = !app.settings.watchlistSortAscending
+                        Task {
+                            await app.updateSettings { $0.watchlistSortAscending = next }
+                            await model.load()
+                        }
+                    } label: {
+                        Label(
+                            app.settings.watchlistSortAscending ? "Ascending" : "Descending",
+                            systemImage: app.settings.watchlistSortAscending ? "arrow.up" : "arrow.down"
+                        )
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .accessibilityLabel("Sort watchlist")
+                .accessibilityValue(app.settings.watchlistSortKey.label)
+                .disabled(model.state.value?.isEmpty ?? true)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Clear", role: .destructive) { confirmsClear = true }
                     .disabled(model.state.value?.isEmpty ?? true)
@@ -62,5 +89,19 @@ struct WatchlistScreen: View {
         }
         .refreshable { await model.load() }
         .task { await model.loadIfNeeded() }
+    }
+
+    /// The store orders the rows from the persisted key, so changing a sort
+    /// saves the choice first and then reloads the list from disk.
+    private var sortKeyBinding: Binding<WatchlistSortKey> {
+        Binding(
+            get: { app.settings.watchlistSortKey },
+            set: { key in
+                Task {
+                    await app.updateSettings { $0.watchlistSortKey = key }
+                    await model.load()
+                }
+            }
+        )
     }
 }

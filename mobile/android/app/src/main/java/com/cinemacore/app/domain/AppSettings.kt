@@ -31,6 +31,7 @@ enum class VideoQualityPreference {
     /** A viewer whose device stutters on HEVC asked for the AVC copy. */
     H264_FIRST,
 
+    RES_2160,
     RES_1080,
     RES_720,
     RES_480,
@@ -40,6 +41,7 @@ enum class VideoQualityPreference {
         get() = when (this) {
             AUTO -> "Auto"
             H264_FIRST -> "H.264 first"
+            RES_2160 -> "2160p"
             RES_1080 -> "1080p"
             RES_720 -> "720p"
             RES_480 -> "480p"
@@ -49,9 +51,27 @@ enum class VideoQualityPreference {
     val resolution: Int?
         get() = when (this) {
             AUTO, H264_FIRST -> null
+            RES_2160 -> 2160
             RES_1080 -> 1080
             RES_720 -> 720
             RES_480 -> 480
+        }
+}
+
+@Serializable
+enum class WatchlistSortKey {
+    DATE_ADDED,
+    TITLE,
+    YEAR,
+    RATING,
+    ;
+
+    val label: String
+        get() = when (this) {
+            DATE_ADDED -> "Date added"
+            TITLE -> "Title"
+            YEAR -> "Year"
+            RATING -> "Rating"
         }
 }
 
@@ -111,6 +131,8 @@ data class AppSettings(
     val videoQuality: VideoQualityPreference = VideoQualityPreference.AUTO,
     val playerFillScreen: Boolean = false,
     val playerAvoidNotch: Boolean = false,
+    val watchlistSortKey: WatchlistSortKey = WatchlistSortKey.DATE_ADDED,
+    val watchlistSortAscending: Boolean = false,
     val downloadSortKey: DownloadSortKey = DownloadSortKey.ADDED,
     val downloadSortAscending: Boolean = false,
     val downloadGrouping: DownloadGrouping = DownloadGrouping.NONE,

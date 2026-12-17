@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -109,6 +110,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.cinemacore.app.R
+import com.cinemacore.app.domain.CaptionStatus
 import com.cinemacore.app.domain.LoadState
 import com.cinemacore.app.ui.components.Chip
 import com.cinemacore.app.ui.theme.CinemaColors
@@ -905,6 +907,27 @@ private fun PlayerControls(
                         )
                     }
                 }
+                val ccStatus = state.captionStatus
+                val ccAlpha = when (ccStatus) {
+                    CaptionStatus.CHECKING -> 0.65f
+                    CaptionStatus.AVAILABLE -> 1f
+                    CaptionStatus.NONE -> 0.4f
+                }
+                val ccDescription = when (ccStatus) {
+                    CaptionStatus.CHECKING -> R.string.player_cc_checking
+                    CaptionStatus.AVAILABLE -> R.string.player_cc_available
+                    CaptionStatus.NONE -> R.string.player_cc_none
+                }
+                IconButton(
+                    onClick = onOpenOptions,
+                    modifier = Modifier.size(chromeButton),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Subtitles,
+                        contentDescription = stringResource(ccDescription),
+                        tint = CinemaColors.TextPrimary.copy(alpha = ccAlpha),
+                    )
+                }
                 IconButton(
                     onClick = onOpenOptions,
                     modifier = Modifier.size(chromeButton),
@@ -1183,7 +1206,16 @@ private fun PlayerDetails(
                     ),
                 )
             }
-            state.selectedSubtitle?.let { Chip(text = it.language) }
+            if (state.selectedSubtitle != null) {
+                Chip(text = state.selectedSubtitle.language)
+            } else {
+                val ccChip = when (state.captionStatus) {
+                    CaptionStatus.CHECKING -> R.string.player_cc_checking_chip
+                    CaptionStatus.AVAILABLE -> R.string.player_cc_available_chip
+                    CaptionStatus.NONE -> R.string.player_cc_none_chip
+                }
+                Chip(text = stringResource(ccChip))
+            }
         }
         if (state.resumePositionMs > 0) {
             Text(

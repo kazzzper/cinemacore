@@ -23,22 +23,22 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 | Home rail order + hidden rails | ✅ | ✅ | The saved Manage categories order now applies on Home on both platforms (it used to be stored but ignored) |
 | Home pull-to-refresh | ✅ | ✅ | iOS `.refreshable`; Android `PullToRefreshBox` — the reload icon is gone |
 | Search + suggestions | ✅ | ✅ | |
-| Detail: seasons, episodes, dub switch, download | ✅ | ✅ | Per-episode download button on both |
+| Detail: seasons, episodes, dub switch, download | ✅ | ✅ | Per-episode download button on both. Playback requests use the loaded detail subject (with its dub list), and iOS stored-row playbacks resolve the catalogue detail once, so movie and History dubs stay available |
 | Detail: "More like this" | ✅ | ✅ | `GET /v1/detail/{id}/related`; one shared decode per surface, rail hidden on an empty list, an entry without an id is dropped |
 | Rankings screen (`GET /v1/rankings`) | ✅ | ✅ | Numbered rows with the source's category chips; a late answer for another chip is dropped. Reachable from Search's idle state |
 | Trending search words (`GET /v1/search/trending`) | ✅ | ✅ | Chips above Recent in Search's idle state; a failure hides the block instead of showing an error |
-| Downloads: queue, pause/resume, local playback | ✅ | ✅ | Android `DownloadService` (foreground dataSync) |
+| Downloads: queue, pause/resume, local playback | ✅ | ✅ | Android `DownloadService` (foreground dataSync). A missing `Accept-Ranges` header on `HEAD` is no longer read as "cannot resume"; only an explicit `none` or a ranged request answered with `200` restarts from zero, so pause, network drop and relaunch keep the `.part` prefix |
 | Downloads: library, seasons, and episodes | ✅ | ✅ | A series is one row that opens its seasons and episodes, Netflix-style; iOS shows a flat title library with an inline season picker, Android keeps its grouping menu. An old stored "ungrouped" default is migrated once. |
-| Progressive playback of an in-progress download | ✅ | ✅ | iOS: loopback range server over `.part`; Android: a moov-aware readiness check plus a growing file source that parks at the committed end, falling back to the network copy if the prefix stalls. Readiness never depends on a known total size |
-| Default video quality (Auto / H.264 first / 1080p / 720p / 480p) | ✅ | ✅ | Persisted per device (library document / `settings.json`); decides the first rendition on the next playback. A source without that rung falls back to the next best copy; resolution preferences never overshoot the wanted rung |
+| Progressive playback of an in-progress download | ✅ | ✅ | iOS: loopback range server over `.part`; Android: a moov-aware readiness check plus a growing file source that parks at the committed end, falling back to the network copy if the prefix stalls. Readiness never depends on a known total size. iOS retries a failed or moov-less metadata probe up to four times with a growing delay instead of never retrying |
+| Default video quality (Auto / H.264 first / 2160p / 1080p / 720p / 480p) | ✅ | ✅ | Persisted per device (library document / `settings.json`); decides the first rendition on the next playback. A source without that rung falls back to the next best copy; resolution preferences never overshoot the wanted rung. A 2160p preference keeps the 4K rung first while Auto still opens at or below 1080 |
 | A finished download starts without a provider round trip | ✅ | ✅ | Both check the queue first and open the file; Android used to ask the provider first, so a downloaded episode waited and failed offline |
 | A download opens straight on the picture | ✅ | ✅ | iOS presents a downloaded title/episode as a full-screen player instead of pushing it into the tab's navigation stack, where it could sit behind the list until the viewer navigated back |
 | StreamHype embeds cannot navigate to advertising | ✅ | ✅ | iOS: content-blocker rules for the ad/tracker hosts plus `window.open`/`top` stubs. Android: no popup windows, ad hosts and ad paths denied, cross-origin anchor clicks stopped in the page, and after playback starts a main-frame navigation to another site is refused |
 | Download quality choice before queueing | ✅ | ✅ | iOS resolves the episode's ladder and shows it in a sheet; Android `DownloadQualityDialog` |
 | StreamHype resume position | ✅ | ✅ | Both inject a seek/report script into the embed and store the position with native resume rows. The seek is re-asserted on every media event and by a short poll, because embed players create or reload their `<video>` and overwrite a single `loadedmetadata` seek |
-| `hev1` container repaired before a failed item is blamed | ✅ | n/a | Media3 reads `hev1` as served, so Android needs no rename |
+| `hev1` container repaired before a failed item is blamed | ✅ | n/a | Media3 reads `hev1` as served, so Android needs no rename. iOS also repairs a measured `hev1` sample entry at once on a direct file, instead of waiting for the picture watchdog, so the blank picture does not appear before the reload |
 | History | ✅ | ✅ | |
-| Watchlist | ✅ | ✅ | |
+| Watchlist | ✅ | ✅ | Sortable by date added, title, year or rating with an ascending/descending choice; the sort is persisted in settings and ties break by title then id, with missing year/rating last |
 | Manage categories | ✅ | ✅ | |
 | Settings (source, TMDB key, playback prefs, about) | ✅ | ✅ | Version row: copying shows a transient "Copied" checkmark for 1.5s instead of replacing the version forever |
 | Local feature flags gate the app | ✅ | ✅ | Feature tracking switches are preferences: turning off Search/Watchlist/Downloads removes the tab, History/Manage Categories leaves Settings, and downloads leaves the detail screen. A tab whose feature is switched off while open falls back to Home |
@@ -58,6 +58,7 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 | StreamHype web playback | ✅ | ✅ | Android pins the embed's root height to the measured viewport (WebView reports a 0 CSS viewport height) |
 | Tap toggles the web player chrome | ✅ | ✅ | Own touch listener observes without consuming |
 | Provider subtitles | ✅ | ✅ | |
+| CC availability indicator in the player chrome | ✅ | ✅ | A CC control and details chip show checking / available / none across provider, community and downloaded tracks, independent of whether a track is on. Tapping opens the subtitle picker (iOS opens its Subtitles tab) |
 | Provider source resolution past collection page 1 | ✅ | ✅ | The UGC collection is ordered and longer than one page (One Piece: 1155 items), so page one alone stranded every episode after the fiftieth; both surfaces now follow the pager and ask the resource listing for `perPage=20`, the largest the cluster accepts (50 is HTTP 400). Shared recovery tests on both sides |
 | Community subtitles (keyless, OpenSubtitles v3) | ✅ | ✅ | Ported with the same fixtures: Cinemeta id lookup, episode-marker guard, ranking |
 | Community captions on a playback opened from History | ✅ | ✅ | iOS stores the show title (not the composed player title) and resolves the catalog subject for the year; Android already records the detail subject |

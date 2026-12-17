@@ -98,7 +98,7 @@ fun PlaybackPreferencesScreen(
             ) {
                 VideoQualityPreference.entries.forEach { pref ->
                     PillOption(
-                        label = pref.name.lowercase().replaceFirstChar { it.uppercase() },
+                        label = pref.label,
                         selected = app.settings.videoQuality == pref,
                         onClick = { scope.launch { app.setVideoQuality(pref) } },
                     )

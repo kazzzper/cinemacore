@@ -2110,15 +2110,24 @@ public struct URLSessionDownloadTransport: DownloadTransport {
     }
 
     /// Reads the size and the range support out of a response. A `206` carries
-    /// the total in `Content-Range`; a `200` only has `Content-Length`, and
-    /// `Accept-Ranges` is the server's promise that a later request may resume.
+    /// the total in `Content-Range`; a `200` only has `Content-Length`.
+    ///
+    /// A missing `Accept-Ranges` header is **not** treated as proof that the
+    /// server cannot resume: many CDNs omit it on `HEAD` yet honour `Range`
+    /// on `GET`. Treating silence as refusal made every resume after a
+    /// pause, a network drop or a relaunch truncate the `.part` file and
+    /// start from zero — the "download starts afresh" bug. Only the explicit
+    /// `Accept-Ranges: none` (or a ranged request answered with `200`,
+    /// handled by the `rangeIgnored` recovery) counts as proof.
     static func fileInfo(from response: HTTPURLResponse) -> RemoteFileInfo {
         if let range = contentRange(response.value(forHTTPHeaderField: "Content-Range")) {
             return RemoteFileInfo(totalBytes: range.total, supportsRanges: true)
         }
         let length = Int64(response.value(forHTTPHeaderField: "Content-Length") ?? "") ?? 0
-        let accept = response.value(forHTTPHeaderField: "Accept-Ranges")?.lowercased() ?? ""
-        return RemoteFileInfo(totalBytes: max(length, 0), supportsRanges: accept.contains("bytes"))
+        let accept = response.value(forHTTPHeaderField: "Accept-Ranges")?
+            .trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        let explicitlyRefused = accept == "none"
+        return RemoteFileInfo(totalBytes: max(length, 0), supportsRanges: !explicitlyRefused)
     }
 
     /// Parses `Content-Range: bytes 100-999/1000`. A total of `*` becomes 0,

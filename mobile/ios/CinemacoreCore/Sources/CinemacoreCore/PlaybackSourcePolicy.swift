@@ -9,6 +9,7 @@ import Foundation
 public enum VideoQualityPreference: String, Codable, Sendable, CaseIterable, Identifiable {
     case auto
     case h264First
+    case p2160
     case p1080
     case p720
     case p480
@@ -19,6 +20,7 @@ public enum VideoQualityPreference: String, Codable, Sendable, CaseIterable, Ide
         switch self {
         case .auto: "Auto"
         case .h264First: "H.264 first"
+        case .p2160: "2160p"
         case .p1080: "1080p"
         case .p720: "720p"
         case .p480: "480p"
@@ -29,6 +31,7 @@ public enum VideoQualityPreference: String, Codable, Sendable, CaseIterable, Ide
     public var resolution: Int? {
         switch self {
         case .auto, .h264First: nil
+        case .p2160: 2160
         case .p1080: 1080
         case .p720: 720
         case .p480: 480
@@ -94,6 +97,17 @@ public enum PlaybackSourcePolicy {
     /// claims to carry.
     public static func isUnplayableContainer(url: URL) -> Bool {
         unplayableExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    /// Whether an empty video-track probe proves the source has no picture.
+    ///
+    /// `AVURLAsset` does not expose an HLS manifest's variant tracks reliably:
+    /// `loadTracks` can come back empty while `AVPlayer` is already drawing the
+    /// picture. Direct add-on streams likewise bypass the catalogue. Only a
+    /// self-describing catalogue file gives an empty list evidential weight;
+    /// the picture watchdog settles everything else.
+    public static func emptyTrackListProvesNoVideo(url: URL, isDirectStream: Bool) -> Bool {
+        !isDirectStream && MediaContainer.classify(url: url) != .hls
     }
 
     /// Whether a provider label names a soundtrack rather than a video track.
@@ -274,7 +288,7 @@ public enum PlaybackSourcePolicy {
             if isH264(codec: rendition.codec) { return 0 }
             if isHEVC(codec: rendition.codec) { return 3 }
             return isKnownDecodableVideo(codec: rendition.codec) ? 1 : 2
-        case .p1080, .p720, .p480:
+        case .p2160, .p1080, .p720, .p480:
             let target = quality.resolution ?? 0
             let rank = rendition.resolutionRank
             guard rank > 0 else { return 10_000 }

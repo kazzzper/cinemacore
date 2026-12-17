@@ -55,14 +55,16 @@ struct PlayerOptionsSheet: View {
         model: PlayerModel,
         fillsScreen: Binding<Bool>,
         avoidsNotch: Binding<Bool>,
+        initialTab: Tab? = nil,
         download: @escaping () -> Void
     ) {
         self.model = model
         _fillsScreen = fillsScreen
         _avoidsNotch = avoidsNotch
         self.download = download
-        // A series opens where a viewer watching a series actually wants to be.
-        _tab = State(initialValue: model.isSeries ? .episodes : .subtitles)
+        // A series opens where a viewer watching a series actually wants to be;
+        // the chrome's CC button names the subtitles tab explicitly.
+        _tab = State(initialValue: initialTab ?? (model.isSeries ? .episodes : .subtitles))
     }
 
     private var tabs: [Tab] {

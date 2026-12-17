@@ -43,6 +43,7 @@ import com.cinemacore.app.domain.PlaybackRequest
 import com.cinemacore.app.domain.Season
 import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.Subject
+import com.cinemacore.app.domain.CaptionStatus
 import com.cinemacore.app.domain.SubtitleAvailability
 import com.cinemacore.app.domain.SubtitleDocument
 import com.cinemacore.app.domain.SubtitleProvider
@@ -115,7 +116,16 @@ data class PlayerUiState(
     val skipIndicator: SkipIndicator? = null,
     /** Bumped by every action that reveals the chrome, so auto-hide restarts. */
     val controlsEpoch: Int = 0,
-)
+) {
+    /** Overall CC state for the chrome: any track counts, not only community. */
+    val captionStatus: CaptionStatus
+        get() = when {
+            subtitles.isNotEmpty() -> CaptionStatus.AVAILABLE
+            subtitleAvailability == SubtitleAvailability.LOADING ||
+                subtitleAvailability == SubtitleAvailability.IDLE -> CaptionStatus.CHECKING
+            else -> CaptionStatus.NONE
+        }
+}
 
 /** The transient pill a double-tap skip leaves on the picture. */
 data class SkipIndicator(
@@ -982,6 +992,8 @@ class PlayerViewModel(
                 loadState = LoadState.Loaded(PlayInfo(streams = listOf(rendition))),
                 streams = listOf(rendition),
                 subtitles = emptyList(),
+                // Add-on streams do no caption lookup; do not claim checking.
+                subtitleAvailability = SubtitleAvailability.UNAVAILABLE,
                 webUrl = null,
                 rendition = rendition,
                 resumePositionMs = 0,

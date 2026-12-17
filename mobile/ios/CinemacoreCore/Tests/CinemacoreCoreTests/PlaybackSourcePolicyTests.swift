@@ -8,6 +8,17 @@ struct PlaybackSourcePolicyTests {
         StreamRendition(quality: quality, url: url)
     }
 
+    @Test("only a catalogue file's empty track list proves there is no video")
+    func emptyTrackListEvidence() {
+        let hls = URL(string: "https://cdn.test/live/channel.m3u8")!
+        let mp4 = URL(string: "https://cdn.test/movie.mp4")!
+        // An HLS manifest comes back trackless from AVURLAsset while it draws.
+        #expect(!PlaybackSourcePolicy.emptyTrackListProvesNoVideo(url: hls, isDirectStream: false))
+        // A direct add-on stream skips the catalogue and is settled by the picture.
+        #expect(!PlaybackSourcePolicy.emptyTrackListProvesNoVideo(url: mp4, isDirectStream: true))
+        #expect(PlaybackSourcePolicy.emptyTrackListProvesNoVideo(url: mp4, isDirectStream: false))
+    }
+
     @Test("audio-only URL extensions are never video candidates")
     func audioExtensions() {
         let streams = [
@@ -163,6 +174,20 @@ struct PlaybackSourcePolicyTests {
         ]
         #expect(
             PlaybackSourcePolicy.opening(streams, quality: .p720).map(\.quality) == ["720p", "2160p"]
+        )
+    }
+
+    @Test("a 2160p preference opens the 4K rung first")
+    func opens2160Preference() {
+        let streams = [
+            rendition("1080p", "https://cdn.test/1080.mp4"),
+            rendition("2160p", "https://cdn.test/2160.mp4"),
+            rendition("720p", "https://cdn.test/720.mp4"),
+        ]
+        #expect(VideoQualityPreference.p2160.resolution == 2160)
+        #expect(
+            PlaybackSourcePolicy.opening(streams, quality: .p2160).map(\.quality)
+                == ["2160p", "1080p", "720p"]
         )
     }
 

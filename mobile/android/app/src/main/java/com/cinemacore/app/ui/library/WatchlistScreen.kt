@@ -7,7 +7,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import com.cinemacore.app.R
 import com.cinemacore.app.domain.PlaybackRequest
 import com.cinemacore.app.domain.Subject
+import com.cinemacore.app.domain.WatchlistSortKey
 import com.cinemacore.app.ui.CinemacoreViewModel
 import com.cinemacore.app.ui.components.NoticeBanner
 import com.cinemacore.app.ui.components.PosterGrid
@@ -48,6 +56,7 @@ fun WatchlistScreen(
     val state = model.state
     val scope = rememberCoroutineScope()
     var confirmsClear by rememberSaveable { mutableStateOf(false) }
+    var sortExpanded by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -61,6 +70,54 @@ fun WatchlistScreen(
         ) {
             SectionTitle(stringResource(R.string.library_watchlist_title))
             Spacer(Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { sortExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                        contentDescription = stringResource(R.string.library_watchlist_sort),
+                        tint = CinemaColors.TextPrimary,
+                    )
+                }
+                DropdownMenu(
+                    expanded = sortExpanded,
+                    onDismissRequest = { sortExpanded = false },
+                ) {
+                    WatchlistSortKey.entries.forEach { key ->
+                        DropdownMenuItem(
+                            text = { Text(key.label) },
+                            onClick = {
+                                sortExpanded = false
+                                scope.launch {
+                                    app.updateSettings { it.copy(watchlistSortKey = key) }
+                                }
+                            },
+                        )
+                    }
+                    HorizontalDivider()
+                    val ascending = app.settings.watchlistSortAscending
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (ascending) {
+                                        R.string.library_watchlist_sort_descending
+                                    } else {
+                                        R.string.library_watchlist_sort_ascending
+                                    },
+                                ),
+                            )
+                        },
+                        onClick = {
+                            sortExpanded = false
+                            scope.launch {
+                                app.updateSettings {
+                                    it.copy(watchlistSortAscending = !ascending)
+                                }
+                            }
+                        },
+                    )
+                }
+            }
             TextButton(
                 onClick = { confirmsClear = true },
                 enabled = state.valueOrNull?.isNotEmpty() == true,

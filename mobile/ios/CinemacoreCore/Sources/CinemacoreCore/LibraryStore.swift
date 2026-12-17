@@ -58,6 +58,9 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
     public var autoPlayNext: Bool
     /// Which rendition a fresh playback should start on.
     public var videoQuality: VideoQualityPreference
+    /// How the Watchlist screen orders its saved titles.
+    public var watchlistSortKey: WatchlistSortKey
+    public var watchlistSortAscending: Bool
     /// How the Downloads screen orders its queue.
     public var downloadSortKey: DownloadSortKey
     public var downloadSortAscending: Bool
@@ -95,6 +98,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         playbackSpeed: Double = 1.0,
         autoPlayNext: Bool = true,
         videoQuality: VideoQualityPreference = .auto,
+        watchlistSortKey: WatchlistSortKey = .dateAdded,
+        watchlistSortAscending: Bool = false,
         downloadSortKey: DownloadSortKey = .dateAdded,
         downloadSortAscending: Bool = false,
         downloadGrouping: DownloadGrouping = .none,
@@ -116,6 +121,8 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         self.playbackSpeed = playbackSpeed
         self.autoPlayNext = autoPlayNext
         self.videoQuality = videoQuality
+        self.watchlistSortKey = watchlistSortKey
+        self.watchlistSortAscending = watchlistSortAscending
         self.downloadSortKey = downloadSortKey
         self.downloadSortAscending = downloadSortAscending
         self.downloadGrouping = downloadGrouping
@@ -137,6 +144,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         case catalogSourceMode, gatewayURL, preferredLanguage, lockSubtitleLanguage, subtitleTiming
         case hiddenRails, categoryOrder, playbackSpeed, autoPlayNext
         case videoQuality
+        case watchlistSortKey, watchlistSortAscending
         case downloadSortKey, downloadSortAscending, downloadGrouping, downloadGroupingMigrated
         case maxConcurrentDownloads, connectionsPerFile, providerRegion, liveTvEnabled, stremioAddonUrls
         case hasCompletedOnboarding
@@ -162,6 +170,14 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         autoPlayNext = try container.decodeIfPresent(Bool.self, forKey: .autoPlayNext) ?? true
         videoQuality = try container.decodeIfPresent(VideoQualityPreference.self, forKey: .videoQuality)
             ?? .auto
+        // Decoded from a raw string so a value written by a newer build falls
+        // back to the default instead of discarding the whole settings blob.
+        let rawWatchlistSort = (try? container.decodeIfPresent(String.self, forKey: .watchlistSortKey)) ?? nil
+        watchlistSortKey = rawWatchlistSort.flatMap(WatchlistSortKey.init(rawValue:)) ?? .dateAdded
+        watchlistSortAscending = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .watchlistSortAscending
+        ) ?? false
         downloadSortKey = try container.decodeIfPresent(DownloadSortKey.self, forKey: .downloadSortKey)
             ?? .dateAdded
         downloadSortAscending = try container.decodeIfPresent(Bool.self, forKey: .downloadSortAscending)
@@ -261,7 +277,11 @@ public actor FileLibraryStore: LibraryStoring {
 
     public func watchlist() -> [WatchlistEntry] {
         load()
-        return document.watchlist.sorted { $0.addedAt > $1.addedAt }
+        return WatchlistSorting.sorted(
+            document.watchlist,
+            key: document.settings.watchlistSortKey,
+            ascending: document.settings.watchlistSortAscending
+        )
     }
 
     public func isInWatchlist(subjectID: String) -> Bool {
@@ -384,7 +404,11 @@ public actor InMemoryLibraryStore: LibraryStoring {
     }
 
     public func watchlist() -> [WatchlistEntry] {
-        document.watchlist.sorted { $0.addedAt > $1.addedAt }
+        WatchlistSorting.sorted(
+            document.watchlist,
+            key: document.settings.watchlistSortKey,
+            ascending: document.settings.watchlistSortAscending
+        )
     }
 
     public func isInWatchlist(subjectID: String) -> Bool {

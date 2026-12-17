@@ -56,6 +56,7 @@ object PlaybackPolicy {
                     .thenByDescending { qualityScore(it.quality) }
                     .thenBy { it.quality }
 
+            VideoQualityPreference.RES_2160,
             VideoQualityPreference.RES_1080,
             VideoQualityPreference.RES_720,
             VideoQualityPreference.RES_480,

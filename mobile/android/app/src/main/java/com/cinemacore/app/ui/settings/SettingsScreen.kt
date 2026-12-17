@@ -1004,6 +1004,7 @@ private fun speedLabel(speed: Float): String = stringResource(
 private fun qualityLabel(preference: VideoQualityPreference): Int = when (preference) {
     VideoQualityPreference.AUTO -> R.string.settings_quality_auto
     VideoQualityPreference.H264_FIRST -> R.string.settings_quality_h264
+    VideoQualityPreference.RES_2160 -> R.string.settings_quality_2160
     VideoQualityPreference.RES_1080 -> R.string.settings_quality_1080
     VideoQualityPreference.RES_720 -> R.string.settings_quality_720
     VideoQualityPreference.RES_480 -> R.string.settings_quality_480

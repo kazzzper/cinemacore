@@ -629,3 +629,25 @@ acceptance text and the sequence.
 - 2026-12-15T16:43:26.510Z — done T-069: On-device Stremio store, protocol decoders and browse/streams UI on iOS and Android; Cinemeta preinstalled, broken addons skipped, streams play via direct-URL path with no gateway traffic; shared fixtures + tests green; builds green.
 - 2026-12-15T16:43:26.559Z — done T-068: OTT hub on iOS and Android: one row per TMDB streaming service, empty services hidden, failed queries skipped, cards open existing detail route; StreamHype repository exposes rows; compile/build green (T-056 host still open).
 - 2026-12-15T16:43:26.609Z — updated T-072: Not started; needs receiver discovery, handoff, and a device pass.
+- 2026-12-17T14:21:32.317Z — claimed T-077 — iOS bug fixes (2160p, dubs, HEVC, progressive, resume), CC status and sortable watchlist
+
+## 2026-12-17 — bug report fixes, CC availability and sortable watchlist (T-077)
+
+**Bugs fixed**
+- **Downloads restarting after pause / network drop / relaunch:** `URLSessionDownloadTransport.fileInfo` treated a missing `Accept-Ranges` header on `HEAD` as "cannot resume", so every resume truncated `.part` and started from zero. Only an explicit `Accept-Ranges: none` (or a ranged `GET` answered `200`, handled by `rangeIgnored`) sets `supportsRanges = false` now. `DownloadsTests` updated for the probe rule; `rangeUnsupportedTruncatesAndRestarts` still pins the proven no-range path.
+- **Playback before the full download is ready:** `ProgressiveDownloads` marked an item as attempted forever before its moov probe ran, so one failed or moov-less probe locked the item to the 8 MiB threshold for good. A failed / moov-less probe is now retried up to 4 times with a growing delay (15 s → 120 s); success stays one-shot.
+- **Movie dubs missing:** `DetailScreen.playback` / `playbackRequest(for:)` built the request from the outer list/rail subject, which often carries no `dubOptions`. Both now use the loaded detail subject (`model.state.value?.subject ?? subject`). iOS `PlayerModel.load()` also resolves the catalogue detail once for stored-row playbacks (History/Downloads), matching Android's `loadMetadata`.
+- **HEVC `hev1` blank picture before reload:** `sourceInspected` now starts the lossless `hev1 → hvc1` repair as soon as inspection measures `hev1` on a direct file, instead of waiting up to 4 × 1.5 s for the picture watchdog. Manifest (.m3u8) streams still go through the watchdog because the MP4 rewriter cannot parse them.
+- **2160p availability:** added a `2160p` default-quality preference on both platforms (`VideoQualityPreference.p2160` / `RES_2160`); Auto still opens at or below 1080, an explicit 2160p pick keeps the 4K rung first. Android playback-preferences pills now use the enum's own labels instead of raw names.
+
+**Features**
+- **CC availability indicator:** new `CaptionStatus` (checking / available(count) / empty) on iOS and Android, computed across provider, community and downloaded tracks. The player chrome has a CC control with opacity/label for each state and a details chip while captions are off; tapping opens the options/subtitle sheet (iOS opens the Subtitles tab). Direct add-on streams set availability to unavailable so they do not show "checking" forever.
+- **Sortable watchlist:** `WatchlistSortKey` (date added, title, year, rating) plus ascending/descending, persisted in `LibrarySettings` (iOS, tolerant decode) / `AppSettings` (Android). Both stores sort through one total-order function with missing year/rating last and title → id tie-break. iOS adds a toolbar sort menu; Android adds a sort dropdown in the Watchlist header.
+
+**Checks**
+- iOS `CinemacoreCore` `swift test`: 508 tests / 76 suites green (new watchlist sort + persistence tests, 2160p preference test, probe tests).
+- Android `:app:testDebugUnitTest`: green (new `WatchlistSortTest`, 2160p policy test).
+- `./scripts/xtool dev build`: build complete, no errors.
+- Installed on iPhone `00008101-000530913442001E` with `./scripts/xtool dev run --usb` (exit 0).
+- **Not visually checked on the device.** CC chip/button placement, watchlist sort menu, 2160p playback and the HEVC/dub/progressive behaviour need a phone pass.
+- 2026-12-17T14:24:04.778Z — done T-077: downloads resume probe fix; progressive prefetch retry; movie/History dubs; proactive hev1 repair; 2160p preference; CC status in chrome; sortable watchlist with persisted sort; Core 508 tests, Android unit tests, xtool build green; installed on iPhone

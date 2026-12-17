@@ -1419,7 +1419,16 @@ struct URLSessionDownloadTransportTests {
             from: try response(status: 200, ["Content-Length": "1024"])
         )
         #expect(withoutRanges.totalBytes == 1024)
-        #expect(!withoutRanges.supportsRanges)
+        // A HEAD that omits Accept-Ranges is not a refusal: many CDNs omit it
+        // yet honour Range on GET. Only an explicit `none` may restart a
+        // resumed download from zero.
+        #expect(withoutRanges.supportsRanges)
+
+        let refused = URLSessionDownloadTransport.fileInfo(
+            from: try response(status: 200, ["Content-Length": "1024", "Accept-Ranges": "none"])
+        )
+        #expect(refused.totalBytes == 1024)
+        #expect(!refused.supportsRanges)
 
         // Header names are case-insensitive on the wire and in the parse.
         let uppercase = URLSessionDownloadTransport.fileInfo(
@@ -1446,7 +1455,7 @@ struct URLSessionDownloadTransportTests {
     func fileInfoWithoutLength() throws {
         let info = URLSessionDownloadTransport.fileInfo(from: try response(status: 200, [:]))
         #expect(info.totalBytes == 0)
-        #expect(!info.supportsRanges)
+        #expect(info.supportsRanges)
     }
 
     @Test("one ranged request asks for a bounded slice, and progress slices stay under 256 KB")

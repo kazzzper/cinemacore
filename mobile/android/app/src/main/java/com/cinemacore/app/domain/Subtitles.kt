@@ -85,3 +85,15 @@ enum class SubtitleAvailability {
     /** The lookup ran and found nothing; the picker offers a retry. */
     UNAVAILABLE,
 }
+
+/** Overall CC state for the player chrome, across every caption source. */
+enum class CaptionStatus {
+    /** A lookup is still running and no track has arrived yet. */
+    CHECKING,
+
+    /** At least one provider, community or downloaded track is available. */
+    AVAILABLE,
+
+    /** No lookup applies or it finished, and no track exists. */
+    NONE,
+}

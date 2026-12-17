@@ -532,6 +532,65 @@ public struct WatchlistEntry: Identifiable, Hashable, Sendable, Codable {
     public var id: String { subject.id }
 }
 
+/// How the Watchlist screen orders its saved titles.
+public enum WatchlistSortKey: String, Codable, Sendable, CaseIterable, Identifiable {
+    case dateAdded, title, year, rating
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .dateAdded: "Date Added"
+        case .title: "Title"
+        case .year: "Year"
+        case .rating: "Rating"
+        }
+    }
+}
+
+/// Total ordering for the watchlist: a stable tie-break keeps equal keys from
+/// reshuffling between reloads, and missing year/rating stay last either way.
+public enum WatchlistSorting {
+    public static func sorted(
+        _ entries: [WatchlistEntry],
+        key: WatchlistSortKey,
+        ascending: Bool
+    ) -> [WatchlistEntry] {
+        entries.sorted { lhs, rhs in
+            switch key {
+            case .dateAdded:
+                if lhs.addedAt != rhs.addedAt {
+                    return ascending ? lhs.addedAt < rhs.addedAt : lhs.addedAt > rhs.addedAt
+                }
+            case .title:
+                let order = titleOrder(lhs.subject.title, rhs.subject.title)
+                if order != 0 { return ascending ? order < 0 : order > 0 }
+            case .year, .rating:
+                let left = key == .year ? lhs.subject.year.map(Double.init) : lhs.subject.rating
+                let right = key == .year ? rhs.subject.year.map(Double.init) : rhs.subject.rating
+                switch (left, right) {
+                case (nil, nil): break
+                case (nil, _): return false
+                case (_, nil): return true
+                case (.some(let a), .some(let b)):
+                    if a != b { return ascending ? a < b : a > b }
+                }
+            }
+            // Equal on the chosen key: title, then id, so the order is total.
+            let order = titleOrder(lhs.subject.title, rhs.subject.title)
+            if order != 0 { return order < 0 }
+            return lhs.subject.id < rhs.subject.id
+        }
+    }
+
+    private static func titleOrder(_ lhs: String, _ rhs: String) -> Int {
+        let result = lhs.localizedCaseInsensitiveCompare(rhs)
+        if result == .orderedAscending { return -1 }
+        if result == .orderedDescending { return 1 }
+        return 0
+    }
+}
+
 /// One "continue watching" row.
 public struct ResumePoint: Identifiable, Hashable, Sendable, Codable {
     public let subjectID: String

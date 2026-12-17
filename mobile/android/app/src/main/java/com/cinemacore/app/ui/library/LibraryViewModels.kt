@@ -5,9 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.cinemacore.app.domain.LibraryData
+import com.cinemacore.app.domain.LibraryEntry
 import com.cinemacore.app.domain.LoadState
 import com.cinemacore.app.domain.ResumePoint
 import com.cinemacore.app.domain.Subject
+import com.cinemacore.app.domain.WatchlistSortKey
 import com.cinemacore.app.ui.CinemacoreViewModel
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -27,7 +29,13 @@ class WatchlistViewModel(private val app: CinemacoreViewModel) {
     var writeFailed by mutableStateOf(false)
         private set
 
-    val state: LoadState<List<Subject>> by derivedStateOf { watchlistState(app.library) }
+    val state: LoadState<List<Subject>> by derivedStateOf {
+        watchlistState(
+            app.library,
+            app.settings.watchlistSortKey,
+            app.settings.watchlistSortAscending,
+        )
+    }
 
     suspend fun remove(subjectId: String) = write { app.removeFromWatchlist(subjectId) }
 
@@ -67,9 +75,58 @@ class HistoryViewModel(private val app: CinemacoreViewModel) {
     }
 }
 
-internal fun watchlistState(library: LibraryData): LoadState<List<Subject>> {
-    val subjects = library.watchlist.map { it.subject }
+internal fun watchlistState(
+    library: LibraryData,
+    sortKey: WatchlistSortKey = WatchlistSortKey.DATE_ADDED,
+    ascending: Boolean = false,
+): LoadState<List<Subject>> {
+    val entries = library.watchlist
+    val subjects = sortWatchlist(entries, sortKey, ascending).map { it.subject }
     return if (subjects.isEmpty()) LoadState.Empty else LoadState.Loaded(subjects)
+}
+
+/**
+ * Total ordering for the watchlist. Missing year or rating always sort last,
+ * and equal keys fall back to title then id so the order stays stable.
+ */
+internal fun sortWatchlist(
+    entries: List<LibraryEntry>,
+    key: WatchlistSortKey,
+    ascending: Boolean,
+): List<LibraryEntry> = entries.sortedWith { lhs, rhs ->
+    when (key) {
+        WatchlistSortKey.DATE_ADDED -> {
+            val order = lhs.addedAt.compareTo(rhs.addedAt)
+            if (order != 0) return@sortedWith if (ascending) order else -order
+        }
+
+        WatchlistSortKey.TITLE -> {
+            val order = lhs.subject.title.compareTo(rhs.subject.title, ignoreCase = true)
+            if (order != 0) return@sortedWith if (ascending) order else -order
+        }
+
+        WatchlistSortKey.YEAR -> {
+            val left = lhs.subject.year
+            val right = rhs.subject.year
+            if (left == null && right != null) return@sortedWith 1
+            if (left != null && right == null) return@sortedWith -1
+            if (left != null && right != null && left != right) {
+                return@sortedWith if (ascending) left.compareTo(right) else right.compareTo(left)
+            }
+        }
+
+        WatchlistSortKey.RATING -> {
+            val left = lhs.subject.rating
+            val right = rhs.subject.rating
+            if (left == null && right != null) return@sortedWith 1
+            if (left != null && right == null) return@sortedWith -1
+            if (left != null && right != null && left != right) {
+                return@sortedWith if (ascending) left.compareTo(right) else right.compareTo(left)
+            }
+        }
+    }
+    val title = lhs.subject.title.compareTo(rhs.subject.title, ignoreCase = true)
+    if (title != 0) title else lhs.subject.id.compareTo(rhs.subject.id)
 }
 
 internal fun historyState(library: LibraryData): LoadState<List<ResumePoint>> =
