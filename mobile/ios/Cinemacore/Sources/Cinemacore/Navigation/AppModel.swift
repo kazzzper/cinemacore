@@ -556,25 +556,30 @@ final class AppModel {
     func resumeAll() async { await downloadsEngine.resumeAll() }
     func removeCompleted() async { await downloadsEngine.removeCompleted() }
 
-    /// The qualities a download may be queued at, best-first.
+    /// The qualities a download may be queued at, best-first, or the reason none
+    /// can be.
     ///
     /// Only rungs this build can actually keep are offered: a web embed is a
     /// player page, and a manifest has no downloader here, so listing either
-    /// would be a choice that fails after the tap. Resolved from the episode the
+    /// would be a choice that fails after the tap. The rejection names the
+    /// blocker (the source's own limitation, or the resolve error) rather than
+    /// claiming the provider offered nothing. Resolved from the episode the
     /// picker was opened on; the queue re-resolves every target so one episode's
     /// ladder is never assumed to match another's.
-    func downloadCandidates(
+    func downloadQualityOptions(
         subjectID: String,
         season: Int?,
         episode: Int?
-    ) async -> [StreamRendition] {
-        guard let info = try? await repository.playInfo(
-            subjectID: subjectID,
-            season: season,
-            episode: episode
-        ) else { return [] }
-        return PlaybackSourcePolicy.videoCandidates(info.streams).filter {
-            !$0.isWebEmbed && $0.urlValue != nil && $0.container.isDirectDownload
+    ) async -> DownloadQualityOptions {
+        do {
+            let info = try await repository.playInfo(
+                subjectID: subjectID,
+                season: season,
+                episode: episode
+            )
+            return PlaybackSourcePolicy.downloadOptions(info.streams)
+        } catch {
+            return DownloadQualityOptions(choices: [], rejection: error.userMessage)
         }
     }
 

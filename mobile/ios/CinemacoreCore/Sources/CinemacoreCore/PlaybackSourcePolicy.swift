@@ -39,6 +39,21 @@ public enum VideoQualityPreference: String, Codable, Sendable, CaseIterable, Ide
     }
 }
 
+/// What the download picker may offer for one episode, and why when it cannot.
+///
+/// `choices` are ready to queue; `rejection` is user-facing and only set when
+/// `choices` is empty, so a caller can show it verbatim instead of inventing a
+/// message that hides the real blocker.
+public struct DownloadQualityOptions: Sendable, Equatable {
+    public let choices: [StreamRendition]
+    public let rejection: String?
+
+    public init(choices: [StreamRendition], rejection: String? = nil) {
+        self.choices = choices
+        self.rejection = rejection
+    }
+}
+
 /// Which provider renditions may be handed to `AVPlayer` as video.
 ///
 /// The provider lists audio-only tracks beside real video renditions, and it
@@ -316,6 +331,59 @@ public enum PlaybackSourcePolicy {
             let key = sourceKey($0)
             return key != current && !tried.contains(key)
         }
+    }
+
+    // MARK: - Downloads
+
+    /// Why a rendition cannot enter this build's download queue, or `nil` when
+    /// it can.
+    ///
+    /// The same rules the engine enforces later (a manifest is a recipe, not a
+    /// file; an embed page is not media), but decided before the picker opens so
+    /// the viewer learns the reason instead of choosing a quality that fails.
+    /// The wording matches Android's `PlaybackPolicy.downloadRejection`.
+    public static func downloadRejection(_ rendition: StreamRendition) -> String? {
+        if rendition.isWebEmbed {
+            return "StreamHype titles play in the web player and cannot be downloaded."
+        }
+        guard rendition.urlValue != nil else {
+            return "That stream's URL is not usable."
+        }
+        if rendition.container.isManifest {
+            return "The \(rendition.container.displayName) downloader is not enabled in this build."
+        }
+        return nil
+    }
+
+    /// What the download picker may offer for one episode, best-first, plus the
+    /// reason when nothing can be kept.
+    ///
+    /// A signed-cookie source resolves to an HLS/DASH manifest, which this
+    /// build cannot save; reporting "no downloadable quality" for that hid a
+    /// limitation behind a message that reads like a provider failure. The
+    /// rejection names the actual blocker.
+    public static func downloadOptions(_ streams: [StreamRendition]) -> DownloadQualityOptions {
+        let candidates = videoCandidates(streams)
+        let choices = candidates.filter { downloadRejection($0) == nil }
+        if !choices.isEmpty { return DownloadQualityOptions(choices: choices) }
+        if let rejection = candidates.lazy.compactMap(downloadRejection).first {
+            return DownloadQualityOptions(choices: [], rejection: rejection)
+        }
+        // DASH is dropped from playable candidates on this platform (no native
+        // support), so it never reaches the check above; a download attempt
+        // still deserves the honest downloader answer rather than "no video".
+        if let manifest = streams.first(where: { $0.urlValue != nil && $0.container.isManifest }) {
+            return DownloadQualityOptions(
+                choices: [],
+                rejection: "The \(manifest.container.displayName) downloader is not enabled in this build."
+            )
+        }
+        return DownloadQualityOptions(
+            choices: [],
+            rejection: streams.isEmpty
+                ? "The provider returned no playable stream for that episode."
+                : "The provider offered no video for that episode."
+        )
     }
 
     /// Stable sort: `Auto` first, then decodable codecs, then resolution

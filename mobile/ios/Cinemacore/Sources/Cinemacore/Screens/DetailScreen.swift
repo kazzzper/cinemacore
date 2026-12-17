@@ -318,17 +318,18 @@ struct DetailScreen: View {
         guard !isResolvingQuality else { return }
         isResolvingQuality = true
         Task {
-            let choices = await app.downloadCandidates(
+            let options = await app.downloadQualityOptions(
                 subjectID: downloadSubject.id,
                 season: season,
                 episode: episode?.number
             )
             isResolvingQuality = false
-            guard !choices.isEmpty else {
-                downloadNotice = "The provider offered no downloadable quality for that episode."
+            guard !options.choices.isEmpty else {
+                downloadNotice = options.rejection
+                    ?? "The provider offered no downloadable quality for that episode."
                 return
             }
-            qualityChoices = choices
+            qualityChoices = options.choices
             qualityTargets = targets
         }
     }
