@@ -183,6 +183,7 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
     var onChange: ((Bool) -> Void)?
 
     private var controller: AVPictureInPictureController?
+    private var pendingStart: Task<Void, Never>?
 
     /// Adopts `layer`, replacing any layer adopted before it.
     ///
@@ -191,6 +192,8 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
     /// screen, not the first one it ever saw.
     func attach(to layer: AVPlayerLayer) {
         guard Self.isSupported, controller?.playerLayer !== layer else { return }
+        pendingStart?.cancel()
+        pendingStart = nil
         controller?.delegate = nil
         let source = AVPictureInPictureController.ContentSource(playerLayer: layer)
         let controller = AVPictureInPictureController(contentSource: source)
@@ -201,19 +204,42 @@ final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     func detach() {
+        pendingStart?.cancel()
+        pendingStart = nil
         controller?.delegate = nil
         if controller?.isPictureInPictureActive == true { controller?.stopPictureInPicture() }
         controller = nil
     }
 
-    /// A no-op while the system has not yet made PiP possible, which is the same
-    /// condition the disabled chrome button shows.
     func toggle() {
         guard let controller else { return }
         if controller.isPictureInPictureActive {
+            pendingStart?.cancel()
+            pendingStart = nil
             controller.stopPictureInPicture()
-        } else if controller.isPictureInPicturePossible {
-            controller.startPictureInPicture()
+        } else {
+            startWhenPossible()
+        }
+    }
+
+    /// Starts PiP once the player layer is actually on screen.
+    ///
+    /// The options sheet covers the player while the button is tapped, and
+    /// AVKit refuses to start PiP for a layer it considers off screen. Wait for
+    /// the sheet to leave and for `isPictureInPicturePossible` to turn true.
+    private func startWhenPossible() {
+        pendingStart?.cancel()
+        pendingStart = Task { @MainActor [weak self] in
+            // 40 × 50 ms = 2 s. The sheet dismissal takes a few frames.
+            for _ in 0..<40 {
+                guard !Task.isCancelled, let self, let controller = self.controller else { return }
+                if controller.isPictureInPictureActive { return }
+                if controller.isPictureInPicturePossible {
+                    controller.startPictureInPicture()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
         }
     }
 
