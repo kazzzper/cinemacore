@@ -7,12 +7,13 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 
 | Feature | iOS | Android | Notes |
 |---|---|---|---|
-| Splash + app icon | ✅ | ✅ | Icon is the glass mark from `public/icon.jpg` (iOS 1024² opaque; Android adaptive foreground + legacy round/square). Launch is the static mark on the canvas, never gated on the network; the bundled 4 s clip belongs to onboarding, not to every launch |
+| Splash + app icon | ✅ | ✅ | Icon and in-app logo are the glass mark from `public/icon.jpg` (iOS 1024² opaque; Android adaptive foreground + legacy round/square). Boot, onboarding and Settings draw the same glass logo image, never the old code-drawn mark. Launch is never gated on the network; the bundled 4 s clip belongs to onboarding, not to every launch |
 | First-run onboarding | ✅ | ✅ | Three pages (clip + pitch, how the app works, catalogue choice between MovieBox Normal and Stream Hype Web). Shown once behind a persisted flag, skippable, Reduce Motion gets the poster; the chosen source resolves after the flag is written |
 | Launch that cannot hang | ✅ | ✅ | Home-shaped skeleton while the catalogue resolves, *Connecting…* after 1 s, Retry after 8 s; a screen load past 6 s grows a "Taking longer than usual" pill with Retry |
-| Failure copy names the cause | ✅ | ✅ | *No connection* / *The server is slow* with retry; the generic headline is reserved for failures with no better explanation |
-| Source picker (MovieBox Normal / Stream Hype Web / Gateway / Demo) | ✅ | ✅ | The switch lands on the chosen mode without a relaunch: the resolve runs on the app scope, an in-flight launch resolve cannot overwrite it, and a source that does not answer is reported in Source & Server Hub with a retry |
+| Failure copy names the cause | ✅ | ✅ | *Network isn't available* with a **Go to Downloads** button and retry, *The server is slow* with retry; the generic headline is reserved for failures with no better explanation |
+| Source picker (MovieBox Normal / Stream Hype Web / Gateway) | ✅ | ✅ | The bundled demo catalog is removed on both platforms. When no source answers, the app keeps an unavailable catalog and shows the offline state + Go to Downloads. The switch lands on the chosen mode without a relaunch: the resolve runs on the app scope, an in-flight launch resolve cannot overwrite it, and a source that does not answer is reported in Source & Server Hub with a retry |
 | Provider switch keeps navigation | ✅ | ✅ | Screens re-key on `repositoryGeneration` |
+| Responsive layout + safe areas | ✅ | ✅ | Both respect system bars and cutouts; Android adds safe drawing insets on onboarding and boot, swaps the bottom bar for a scrollable navigation rail at ≥ 600 dp, caps Settings/onboarding width, and keeps chips and remove buttons at a 48 dp touch target |
 | Home rails + featured | ✅ | ✅ | |
 | Home hero (editorial art, FEATURED, Play / Save / Details) | ✅ | ✅ | One hero composition on both: 300 pt art, double scrim, serif title, red Play, outlined save and info actions |
 | Search remembers recent queries | ✅ | ✅ | Device-local only (UserDefaults / SharedPreferences), newest first, de-duplicated, eight entries, clearable |
@@ -49,7 +50,7 @@ Legend: **✅** shipped · **🟡** partial / different behaviour · **⬜** mis
 | Native playback (Media3 / AVPlayer) | ✅ | ✅ | |
 | Quality, audio/dub and speed selection | ✅ | ✅ | |
 | Resume position | ✅ | ✅ | |
-| Picture in picture | ✅ | ✅ | Android: PiP from Playback Options; Back never enters PiP |
+| Picture in picture | ✅ | ✅ | Android: PiP from Playback Options; Back never enters PiP. iOS: the sheet dismisses before PiP starts, which waits for `isPictureInPicturePossible`, so PiP now starts from fullscreen too; leaving the foreground waits briefly for automatic PiP before pausing |
 | Fullscreen chrome geometry (no resize on hide) | ✅ | ✅ | |
 | Edge scrubbing for brightness / volume | ✅ | ✅ | |
 | Double-tap seek + skip pill | ✅ | ✅ | |

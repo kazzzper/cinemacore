@@ -49,7 +49,9 @@ The bottom tab bar stays opaque `Surface`; content scrolls under it without a se
 - Screen horizontal inset: 16 pt; section gutter 16 pt.
 - Poster rail: 2:3 art, 132 pt (iOS) / 124 pt (Android) wide, 8 pt gap, no card chrome.
 - Hero: 300 pt tall, artwork cropped to fill, double scrim (bottom and top) for status bar legibility.
-- Minimum touch target: 44 pt iOS / 48 dp Android; chips and icon buttons meet it.
+- Minimum touch target: 44 pt iOS / 48 dp Android; chips, remove buttons and icon buttons meet it.
+- Safe areas: both platforms keep content inside the system bars and display cutouts. Android uses edge-to-edge with `WindowInsets.safeDrawing` on onboarding and boot, and nested management scaffolds take no second status-bar inset.
+- Wide windows: Android swaps the bottom bar for a scrollable navigation rail at 600 dp and caps Settings (720 dp) and onboarding (600 dp) content width, centered. iOS uses the native size classes and safe areas.
 - Continue Watching: 3 pt progress on a `Separator` track, never a filled pill.
 
 ## Components
@@ -68,11 +70,12 @@ The bottom tab bar stays opaque `Surface`; content scrolls under it without a se
 The icon is the glass play mark from `public/icon.jpg`: a black master on iOS (1024², opaque,
 mark at 82 % of the canvas) and, on Android, the same mark keyed out of its black field over the
 near-black adaptive background, plus legacy square and round mipmaps. Nothing is drawn from code —
-the artwork is the brand.
+the artwork is the brand. The boot screen, onboarding header and Settings header use that same
+glass artwork image (`BrandLogo.png` on iOS, `brand_logo.png` on Android), not a code-drawn mark.
 
 ## Launch and onboarding
 
-The launch screen is the static mark on the canvas, on both platforms. Android 12+ owns its own
+The launch screen is the static glass logo on the canvas, on both platforms. Android 12+ owns its own
 system splash and cannot play video there, and Apple's contract keeps the iOS launch screen
 background-only, so the launch is short and quiet: the mark for a beat, then whatever the app has
 ready. It never waits on the network.

@@ -10,8 +10,9 @@ core/ (Go, pure)  ──►  server/ (HTTP)   ──►  remote clients (iOS, An
 
 Clients that use the gateway reach the core over HTTP. Android's default built-in source instead
 signs and calls MovieBox directly from the device (`mobile/android/app/src/main/java/com/cinemacore/app/data/direct/`);
-the gateway remains a separately selectable source. On a failed six-second probe the resolver falls
-back to the labelled bundled demo catalog.
+the gateway remains a separately selectable source. When no source answers, the resolver installs
+an unavailable catalog and the app shows the offline state with a Go to Downloads action; there is
+no bundled demo catalog.
 
 There is deliberately **no `gobind`/embedded-core path**: the iOS app signs natively in Swift
 (`mobile/ios/CinemacoreCore/Sources/CinemacoreCore/Signing.swift`), so no cgo or
