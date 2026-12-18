@@ -68,6 +68,7 @@ fun DownloadShowScreen(
 ) {
     val scope = rememberCoroutineScope()
     val all by app.downloads.collectAsState()
+    val progressiveReady = rememberProgressiveReady(app, all)
     val items = remember(all, subjectId) { all.filter { it.subjectId == subjectId } }
     val title = items.firstOrNull()?.title ?: stringResource(R.string.nav_downloads)
     var pendingRemoval by remember { mutableStateOf<DownloadItem?>(null) }
@@ -149,6 +150,7 @@ fun DownloadShowScreen(
                 items(members, key = { it.id }) { item ->
                     EpisodeRow(
                         item = item,
+                        canPlayProgressive = item.id in progressiveReady,
                         onPlay = { onPlay(playbackRequest(item)) },
                         onPause = { scope.launch { app.pause(item.id) } },
                         onResume = { scope.launch { app.resume(item.id) } },
@@ -289,6 +291,7 @@ private fun ShowHeader(items: List<DownloadItem>) {
 @Composable
 private fun EpisodeRow(
     item: DownloadItem,
+    canPlayProgressive: Boolean,
     onPlay: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -352,6 +355,22 @@ private fun EpisodeRow(
                     contentDescription = stringResource(R.string.action_play),
                     tint = CinemaColors.TextPrimary,
                 )
+            }
+            item.status == DownloadStatus.DOWNLOADING && canPlayProgressive -> Column {
+                IconButton(onClick = onPlay) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = stringResource(R.string.action_play),
+                        tint = CinemaColors.TextPrimary,
+                    )
+                }
+                IconButton(onClick = onPause) {
+                    Icon(
+                        imageVector = Icons.Filled.Pause,
+                        contentDescription = stringResource(R.string.action_pause),
+                        tint = CinemaColors.TextPrimary,
+                    )
+                }
             }
             item.status == DownloadStatus.FAILED -> IconButton(onClick = onRetry) {
                 Icon(

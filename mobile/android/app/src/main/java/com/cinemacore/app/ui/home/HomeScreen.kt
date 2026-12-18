@@ -705,6 +705,7 @@ private fun Hero(
                 modifier = Modifier.fillMaxSize(),
                 contentDescription = subject.title,
                 contentScale = ContentScale.Crop,
+                crossfade = true,
             )
             Box(
                 Modifier

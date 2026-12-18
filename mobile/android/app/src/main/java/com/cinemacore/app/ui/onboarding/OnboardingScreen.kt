@@ -4,6 +4,7 @@ import android.graphics.Color
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +61,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -385,11 +388,19 @@ private fun SourceOption(
             .fillMaxWidth()
             .clip(RoundedCornerShape(CinemaShape.medium))
             .background(if (selected) CinemaColors.SurfaceElevated else CinemaColors.Surface)
-            .selectable(
-                selected = selected,
+            // A selected radio still needs an exposed click action: TalkBack
+            // and UI tests must be able to re-select the default card.
+            .clickable(
                 role = Role.RadioButton,
                 onClick = { onSelect(mode) },
             )
+            .semantics {
+                this.selected = selected
+                onClick(label = "Select $title") {
+                    onSelect(mode)
+                    true
+                }
+            }
             .padding(CinemaSpacing.x4),
         horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x3),
     ) {

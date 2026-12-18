@@ -23,7 +23,7 @@
     <string name="state_offline">Network isn’t available</string>
     <string name="state_offline_message">Connect to the internet to load the catalogue. Your downloads are still here.</string>
     <string name="state_slow">The server is slow</string>
-    <string name="state_taking_longer">Taking longer than usual. Check your connection.</string>
+    <string name="state_taking_longer">Still loading. This can take a moment.</string>
     <string name="watchlist_remove_action">Remove %1$s from watchlist</string>
     <string name="notification_channel_downloads">Downloads</string>
     <string name="notification_channel_downloads_description">Progress for offline downloads</string>

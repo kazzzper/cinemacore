@@ -78,6 +78,10 @@ data class PlayerUiState(
      */
     val webGeneration: Int = 0,
     val rendition: StreamRendition? = null,
+    /** True while the bytes come from a downloaded or growing local file. */
+    val localMedia: Boolean = false,
+    /** Quality label stored with that local file, for the options sheet. */
+    val localQuality: String? = null,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val isPlaying: Boolean = false,
@@ -965,14 +969,18 @@ class PlayerViewModel(
                 val file = container.downloads.fileFor(item)
                 if (file.exists() && file.length() > 0) {
                     playLocal(Uri.fromFile(file), request, item)
-                } else {
-                    fail(
-                        CinemacoreError.Unknown(
-                            appContext.getString(R.string.player_download_not_ready),
-                        ),
-                    )
+                    return
                 }
-                return
+                if (
+                    !ignoresProgressive &&
+                    item.status == DownloadStatus.DOWNLOADING &&
+                    ProgressivePlayback.isReady(container.downloads.partFileFor(item))
+                ) {
+                    playProgressive(item, request)
+                    return
+                }
+                // The file is not ready yet (or its prefix stalled): fall
+                // through to the network copy instead of dead-ending here.
             }
         }
 
@@ -1214,6 +1222,8 @@ class PlayerViewModel(
             subtitles = localSubtitles,
             webUrl = null,
             rendition = null,
+            localMedia = true,
+            localQuality = item.quality,
             resumePositionMs = start,
             isBuffering = true,
         )
@@ -1270,6 +1280,8 @@ class PlayerViewModel(
             subtitles = localSubtitles,
             webUrl = null,
             rendition = null,
+            localMedia = true,
+            localQuality = download?.quality,
             resumePositionMs = start,
             isBuffering = true,
         )

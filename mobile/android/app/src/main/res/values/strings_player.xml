@@ -27,6 +27,7 @@
     <string name="player_speed_value">%1$s×</string>
     <string name="player_quality">Quality</string>
     <string name="player_quality_auto">Auto</string>
+    <string name="player_quality_downloaded">Downloaded</string>
     <string name="player_subtitles">Subtitles</string>
     <string name="player_subtitles_off">Off</string>
     <string name="player_subtitles_empty">No subtitles were provided.</string>

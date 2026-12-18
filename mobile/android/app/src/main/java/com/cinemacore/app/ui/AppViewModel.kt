@@ -511,6 +511,8 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     }
     suspend fun removeCompleted() = container.downloads.removeCompleted()
     fun fileFor(item: DownloadItem) = container.downloads.fileFor(item)
+
+    fun partFileFor(item: DownloadItem) = container.downloads.partFileFor(item)
     fun activeCount(items: List<DownloadItem> = downloads.value) =
         container.downloads.activeCount(items)
     fun bytesOnDisk(): Long = container.downloads.bytesOnDisk()

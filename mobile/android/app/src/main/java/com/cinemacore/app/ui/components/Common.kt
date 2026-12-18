@@ -89,19 +89,28 @@ fun RemoteImage(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     contentScale: ContentScale = ContentScale.Crop,
+    crossfade: Boolean = false,
 ) {
-    val normalized = url?.takeIf { it.isNotBlank() }?.let {
-        if (it.startsWith("//")) "https:$it" else it
+    val context = LocalContext.current
+    val normalized = remember(url) {
+        url?.takeIf { it.isNotBlank() }?.let {
+            if (it.startsWith("//")) "https:$it" else it
+        }
     }
-    val placeholder = ColorPainter(CinemaColors.PosterPlaceholder)
-    AsyncImage(
-        model = ImageRequest.Builder(LocalContext.current)
+    val placeholder = remember { ColorPainter(CinemaColors.PosterPlaceholder) }
+    val request = remember(context, normalized, crossfade) {
+        ImageRequest.Builder(context)
             .data(normalized)
             // Cards are 112-132dp wide; decoding a full-resolution poster into a
             // rail cell is the decode cost behind an always-loading grid.
             .size(360, 540)
-            .crossfade(true)
-            .build(),
+            // Rail cells skip the fade: dozens of simultaneous transitions are
+            // what made scrolling Home miss frames.
+            .crossfade(crossfade)
+            .build()
+    }
+    AsyncImage(
+        model = request,
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,
@@ -242,8 +251,7 @@ fun PosterCard(
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(CinemaShape.poster)),
+                .aspectRatio(2f / 3f),
         ) {
             RemoteImage(
                 url = subject.poster,
@@ -621,6 +629,11 @@ fun SlowLoadNotice(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x2),
             ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = CinemaColors.TextSecondary,
+                )
                 Text(
                     text = stringResource(R.string.state_taking_longer),
                     style = MaterialTheme.typography.bodySmall,

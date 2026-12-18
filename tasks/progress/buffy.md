@@ -655,3 +655,7 @@ acceptance text and the sequence.
 - 2026-12-17T17:14:05.227Z — done T-078: H5 web-play rung on iOS and Android with CDN referer; Core 516 tests, Android unit tests, iOS build and USB deploy pass; live Swift playInfo returns real 1080p/480p/360p streams
 - 2026-12-17T17:58:21.117Z — claimed T-079 — iOS: play a download while it grows without 503 stalls or restarts
 - 2026-12-17T17:58:21.163Z — done T-079: Progressive playback waits for the committed prefix and keeps serving the completed file; background chunks 8 MiB; one ignored-range 200 retries before restarting; 517 Core tests and xtool build green; installed on iPhone
+- 2026-12-18T16:07:49.720Z — updated T-080: Report: docs/QA-android-2026-12-18.md; screenshots: docs/qa/android-2026-12-18/screens (JPEG); visible-text dumps: docs/qa/android-2026-12-18/dumps
+- 2026-12-18T16:08:41.601Z — updated T-080: screenshots: /tmp/opencode/qa (PNG + a11y dumps); report: docs/QA-android-2026-12-18.md
+- 2026-12-18T19:13:56.670Z — updated T-080: Android QA fixes: segmented .part drain + in-progress Play, local quality row and formatted sizes, 320dp nav labels, wrapped chips, capped suggestions, honest slow-load copy, onboarding card click semantics, lighter Home images; compile/unit tests/lint green
+- 2026-12-18T19:13:56.722Z — done T-080
