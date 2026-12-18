@@ -957,12 +957,12 @@
     {
       "id": "T-080",
       "title": "Android: fix the API 36 QA sweep findings",
-      "status": "todo",
+      "status": "done",
       "module": "mobile/android",
       "owner": "buffy",
       "deps": [],
       "acceptance": "P1: onboarding Skip sits below the status bar and is tappable; P1: a downloading episode either has a play entry that works from the .part prefix or the UI states the limitation and dead progressive code is removed; P2: bottom nav labels stay one line at 320dp, player quality rows show formatted sizes and select the playing stream, Home jank re-measured after fixes; P3 polish items from docs/QA-android-2026-12-18.md; :app:compileDebugKotlin, :app:testDebugUnitTest and :app:lintDebug green",
-      "updatedAt": "2026-12-18T16:08:41.600Z",
+      "updatedAt": "2026-12-18T19:13:56.720Z",
       "links": []
     }
   ]

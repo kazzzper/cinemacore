@@ -112,24 +112,34 @@ internal fun PlayerOptionsSheet(
             }
 
             val qualities = PlaybackPolicy.orderedDirect(state.streams)
-            if (state.webUrl == null && qualities.isNotEmpty()) {
+            if (state.webUrl == null && (state.localMedia || qualities.isNotEmpty())) {
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = CinemaSpacing.x2),
                     color = CinemaColors.Separator,
                 )
                 SheetSectionTitle(stringResource(R.string.player_quality))
-                qualities.forEach { rendition ->
+                if (state.localMedia) {
                     OptionRow(
-                        selected = state.rendition?.url == rendition.url,
-                        title = rendition.quality.ifBlank {
-                            stringResource(R.string.player_quality_auto)
-                        },
-                        subtitle = rendition.size,
-                        onClick = {
-                            onQuality(rendition)
-                            onDismiss()
-                        },
+                        selected = true,
+                        title = state.localQuality?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.player_quality_auto),
+                        subtitle = stringResource(R.string.player_quality_downloaded),
+                        onClick = {},
                     )
+                } else {
+                    qualities.forEach { rendition ->
+                        OptionRow(
+                            selected = state.rendition?.url == rendition.url,
+                            title = rendition.quality.ifBlank {
+                                stringResource(R.string.player_quality_auto)
+                            },
+                            subtitle = renditionDetail(rendition),
+                            onClick = {
+                                onQuality(rendition)
+                                onDismiss()
+                            },
+                        )
+                    }
                 }
             }
 

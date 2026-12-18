@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -36,7 +37,10 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cinemacore.app.domain.PlaybackRequest
 import com.cinemacore.app.ui.detail.DetailScreen
 import com.cinemacore.app.ui.docs.DocsScreen
@@ -135,6 +139,7 @@ fun CinemacoreRoot(
                     tabs = visibleTabs,
                     selected = selectedTab,
                     onSelect = onSelectTab,
+                    dense = maxWidth < 360.dp,
                 )
             }
         },
@@ -295,6 +300,7 @@ private fun AppNavigationBar(
     tabs: List<AppTab>,
     selected: AppTab,
     onSelect: (AppTab) -> Unit,
+    dense: Boolean,
 ) {
     NavigationBar(
         containerColor = CinemaColors.Surface,
@@ -310,7 +316,23 @@ private fun AppNavigationBar(
                         contentDescription = stringResource(tab.labelRes),
                     )
                 },
-                label = { Text(stringResource(tab.labelRes)) },
+                label = {
+                    Text(
+                        text = stringResource(tab.labelRes),
+                        style = if (dense) {
+                            MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 0.sp,
+                            )
+                        } else {
+                            MaterialTheme.typography.labelMedium
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
             )
         }
     }

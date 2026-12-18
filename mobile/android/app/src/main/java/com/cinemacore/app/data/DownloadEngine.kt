@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -28,6 +29,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -455,10 +457,34 @@ class DownloadEngine(
         total: Long,
         segments: List<ByteSegment>,
     ) {
+        val part = partFile(item)
         val files = segments.indices.map { File(directory, "${item.fileName}.seg$it") }
         val written = AtomicLong(0)
         val lastPublished = AtomicLong(0)
         val final = finalFile(item)
+        val completed = BooleanArray(segments.size)
+        val nextToAppend = IntArray(1)
+        val assembleLock = Any()
+        var finished = false
+        part.parentFile?.mkdirs()
+        part.delete()
+        files.forEach { it.delete() }
+
+        // A player can only read bytes that form a gap-free prefix. Completed
+        // segments are appended in order, so a faststart moov is readable long
+        // before the last parallel range finishes.
+        fun drainCompleted() {
+            synchronized(assembleLock) {
+                while (nextToAppend[0] < segments.size && completed[nextToAppend[0]]) {
+                    val index = nextToAppend[0]
+                    files[index].inputStream().use { input ->
+                        FileOutputStream(part, true).use { output -> input.copyTo(output) }
+                    }
+                    nextToAppend[0] = index + 1
+                }
+            }
+        }
+
         try {
             coroutineScope {
                 segments.mapIndexed { index, segment ->
@@ -506,16 +532,27 @@ class DownloadEngine(
                         if (files[index].length() != segment.length) {
                             throw IOException("The server sent a short range.")
                         }
+                        synchronized(assembleLock) { completed[index] = true }
+                        drainCompleted()
+                        update(id) {
+                            it.copy(
+                                status = DownloadStatus.DOWNLOADING,
+                                bytesWritten = written.get(),
+                                totalBytes = total,
+                                updatedAt = System.currentTimeMillis(),
+                            )
+                        }
                     }
                 }.awaitAll()
             }
+            val writtenBytes = part.length()
             final.parentFile?.mkdirs()
-            FileOutputStream(final, false).use { output ->
-                files.forEach { segmentFile ->
-                    segmentFile.inputStream().use { input -> input.copyTo(output) }
-                }
+            final.delete()
+            if (!part.renameTo(final)) {
+                part.copyTo(final, overwrite = true)
+                part.delete()
             }
-            val writtenBytes = final.length()
+            finished = true
             update(id) {
                 it.copy(
                     status = DownloadStatus.DOWNLOADING,
@@ -529,6 +566,22 @@ class DownloadEngine(
             throw error
         } finally {
             files.forEach { it.delete() }
+            if (!finished) {
+                // Keep the contiguous prefix so pause/retry can resume from it
+                // instead of starting the whole file again.
+                withContext(NonCancellable) {
+                    val committed = if (part.exists()) part.length() else 0L
+                    if (committed > 0 || written.get() > 0) {
+                        update(id) {
+                            it.copy(
+                                bytesWritten = committed,
+                                totalBytes = if (total > 0) total else it.totalBytes,
+                                updatedAt = System.currentTimeMillis(),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 

@@ -87,6 +87,7 @@ fun DownloadsScreen(
 ) {
     val viewModel: DownloadsViewModel = viewModel(factory = DownloadsViewModel.factory(app))
     val items by app.downloads.collectAsState()
+    val progressiveReady = rememberProgressiveReady(app, items)
     val settings = app.settings
     val completedCount = items.count { it.status == DownloadStatus.COMPLETED }
     val activeCount = items.count { it.isActive }
@@ -140,11 +141,15 @@ fun DownloadsScreen(
                     settings = settings,
                     onOpenDetail = onOpenDetail,
                     onOpenShow = onOpenShow,
+                    progressiveReady = progressiveReady,
                     onPlay = { item ->
+                        val request = PlaybackRequest.fromDownload(item)
                         onPlay(
-                            PlaybackRequest.fromDownload(item).copy(
-                                localFilePath = app.fileFor(item).absolutePath,
-                            ),
+                            if (item.status == DownloadStatus.COMPLETED) {
+                                request.copy(localFilePath = app.fileFor(item).absolutePath)
+                            } else {
+                                request
+                            },
                         )
                     },
                     onPause = viewModel::pause,
@@ -384,6 +389,7 @@ private fun SelectionMark(selected: Boolean) {
 @Composable
 private fun DownloadsContent(
     allItems: List<DownloadItem>,
+    progressiveReady: Set<String>,
     settings: AppSettings,
     onOpenDetail: (Subject, Int?) -> Unit,
     onOpenShow: (String) -> Unit,
@@ -540,6 +546,7 @@ private fun DownloadsContent(
                                 item.season,
                             )
                         },
+                        canPlayProgressive = item.id in progressiveReady,
                         onPlay = { onPlay(item) },
                         onPause = { onPause(item.id) },
                         onResume = { onResume(item.id) },
@@ -558,6 +565,7 @@ private fun DownloadsContent(
 private fun DownloadRowView(
     row: DownloadRow,
     showIds: List<String>,
+    canPlayProgressive: Boolean,
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onPause: () -> Unit,
@@ -710,7 +718,16 @@ private fun DownloadRowView(
                         tint = CinemaColors.TextPrimary,
                     )
                 }
-                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING ->
+                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
+                    if (canPlayProgressive) {
+                        IconButton(onClick = onPlay) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = stringResource(R.string.downloads_play, name),
+                                tint = CinemaColors.TextPrimary,
+                            )
+                        }
+                    }
                     IconButton(onClick = onPause) {
                         Icon(
                             imageVector = Icons.Filled.Pause,
@@ -718,6 +735,7 @@ private fun DownloadRowView(
                             tint = CinemaColors.TextPrimary,
                         )
                     }
+                }
             }
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
