@@ -953,6 +953,17 @@
       "acceptance": "Loopback server waits for the requested range; completed file stays served to a playing client; 8 MiB background chunks; a single ignored-range answer retries before wiping the prefix; Core tests and xtool build green",
       "updatedAt": "2026-12-17T17:58:21.162Z",
       "links": []
+    },
+    {
+      "id": "T-080",
+      "title": "Android: fix the API 36 QA sweep findings",
+      "status": "todo",
+      "module": "mobile/android",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "P1: onboarding Skip sits below the status bar and is tappable; P1: a downloading episode either has a play entry that works from the .part prefix or the UI states the limitation and dead progressive code is removed; P2: bottom nav labels stay one line at 320dp, player quality rows show formatted sizes and select the playing stream, Home jank re-measured after fixes; P3 polish items from docs/QA-android-2026-12-18.md; :app:compileDebugKotlin, :app:testDebugUnitTest and :app:lintDebug green",
+      "updatedAt": "2026-12-18T16:08:41.600Z",
+      "links": []
     }
   ]
 }
