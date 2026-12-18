@@ -2,8 +2,11 @@ package com.cinemacore.app.ui.splash
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +30,8 @@ fun BootScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(CinemaColors.Background),
+            .background(CinemaColors.Background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         HomeSkeleton()
         SlowLoadNotice(

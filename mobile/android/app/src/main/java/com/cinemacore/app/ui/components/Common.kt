@@ -327,22 +327,30 @@ fun PosterGrid(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (onRemove != null) {
-                    Surface(
-                        onClick = { onRemove(subject) },
-                        shape = CircleShape,
-                        color = CinemaColors.Background.copy(alpha = 0.78f),
+                    // The visible button is 30 dp; the touch area is the 48 dp
+                    // Android minimum, so removing from the grid is not fiddly.
+                    Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .size(30.dp),
+                            .size(48.dp)
+                            .clickable { onRemove(subject) },
+                        contentAlignment = Alignment.TopStart,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.watchlist_remove_action, subject.title),
-                                tint = CinemaColors.TextPrimary,
-                                modifier = Modifier.size(16.dp),
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = CinemaColors.Background.copy(alpha = 0.78f),
+                            modifier = Modifier
+                                .padding(6.dp)
+                                .size(30.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.watchlist_remove_action, subject.title),
+                                    tint = CinemaColors.TextPrimary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }
