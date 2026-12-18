@@ -160,41 +160,22 @@ fun Chip(
 }
 
 /**
- * The Cinemacore mark: an aperture ring closed around a play core.
+ * The Cinemacore glass mark, taken from the brand artwork.
  *
- * The same 100-unit geometry as `CinemacoreMark.swift` and
- * `scripts/brand-assets`, so the splash, the launcher and the app store icon
- * cannot drift apart.
+ * The same image the launcher icon is made from, so the splash, onboarding and
+ * Settings can never drift from the installed icon.
  */
 @Composable
-fun CinemacoreMark(
+fun BrandLogo(
     modifier: Modifier = Modifier,
     size: Dp = 96.dp,
-    ringColor: Color = CinemaColors.TextPrimary,
-    playColor: Color = CinemaColors.Brand,
 ) {
-    Canvas(modifier.size(size)) {
-        val unit = this.size.minDimension / 100f
-        val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val stroke = 9.6f * unit
-        val radius = 34f * unit - stroke / 2f
-        drawArc(
-            color = ringColor,
-            startAngle = 40f,
-            sweepAngle = 280f,
-            useCenter = false,
-            topLeft = Offset(center.x - radius, center.y - radius),
-            size = Size(radius * 2f, radius * 2f),
-            style = Stroke(width = stroke, cap = StrokeCap.Butt),
-        )
-        val play = Path().apply {
-            moveTo(center.x - 10.5f * unit, center.y - 16f * unit)
-            lineTo(center.x - 10.5f * unit, center.y + 16f * unit)
-            lineTo(center.x + 15f * unit, center.y)
-            close()
-        }
-        drawPath(play, playColor)
-    }
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(R.drawable.brand_logo),
+        contentDescription = null,
+        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+        modifier = modifier.size(size),
+    )
 }
 
 @Composable

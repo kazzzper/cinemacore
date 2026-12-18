@@ -67,7 +67,7 @@ import com.cinemacore.app.domain.SourceMode
 import com.cinemacore.app.domain.SubtitleLanguages
 import com.cinemacore.app.domain.VideoQualityPreference
 import com.cinemacore.app.ui.CinemacoreViewModel
-import com.cinemacore.app.ui.components.CinemacoreMark
+import com.cinemacore.app.ui.components.BrandLogo
 import com.cinemacore.app.ui.components.SectionTitle
 import com.cinemacore.app.ui.search.SearchHistory
 import com.cinemacore.app.ui.theme.CinemaColors
@@ -192,7 +192,7 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x3),
         ) {
-            CinemacoreMark(size = 44.dp)
+            BrandLogo(size = 44.dp)
             Column {
                 Text(
                     text = "Cinemacore",

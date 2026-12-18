@@ -11,6 +11,7 @@
 		A10000000000000000000010 /* AppIcon.png in Copy Root Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* AppIcon.png */; };
 		A10000000000000000000020 /* Splash.mp4 in Copy Root Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021 /* Splash.mp4 */; };
 		A10000000000000000000022 /* SplashPoster.png in Copy Root Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000023 /* SplashPoster.png */; };
+		A10000000000000000000025 /* BrandLogo.png in Copy Root Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000024 /* BrandLogo.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -23,6 +24,7 @@
 				A10000000000000000000010 /* AppIcon.png in Copy Root Resources */,
 				A10000000000000000000020 /* Splash.mp4 in Copy Root Resources */,
 				A10000000000000000000022 /* SplashPoster.png in Copy Root Resources */,
+				A10000000000000000000025 /* BrandLogo.png in Copy Root Resources */,
 			);
 			name = "Copy Root Resources";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -35,6 +37,7 @@
 		A10000000000000000000009 /* AppIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/AppIcon.png; sourceTree = "<group>"; };
 		A10000000000000000000021 /* Splash.mp4 */ = {isa = PBXFileReference; explicitFileType = video/quicktime; path = Resources/Splash.mp4; sourceTree = "<group>"; };
 		A10000000000000000000023 /* SplashPoster.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/SplashPoster.png; sourceTree = "<group>"; };
+		A10000000000000000000024 /* BrandLogo.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/BrandLogo.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -69,6 +72,7 @@
 				A10000000000000000000009 /* AppIcon.png */,
 				A10000000000000000000021 /* Splash.mp4 */,
 				A10000000000000000000023 /* SplashPoster.png */,
+				A10000000000000000000024 /* BrandLogo.png */,
 				A10000000000000000000004 /* Products */,
 			);
 			sourceTree = "<group>";

@@ -15,11 +15,7 @@ struct SplashView: View {
         ZStack {
             theme.background.color.ignoresSafeArea()
 
-            CinemacoreMark(
-                size: 104,
-                ringColor: theme.textPrimary.color,
-                playColor: theme.brand.color
-            )
+            BrandLogo(size: 104)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Cinemacore")

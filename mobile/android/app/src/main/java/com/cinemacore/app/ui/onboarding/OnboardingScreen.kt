@@ -67,7 +67,7 @@ import androidx.media3.ui.PlayerView
 import com.cinemacore.app.R
 import com.cinemacore.app.domain.SourceMode
 import com.cinemacore.app.ui.CinemacoreViewModel
-import com.cinemacore.app.ui.components.CinemacoreMark
+import com.cinemacore.app.ui.components.BrandLogo
 import com.cinemacore.app.ui.components.Wordmark
 import com.cinemacore.app.ui.components.rememberReduceMotion
 import com.cinemacore.app.ui.theme.CinemaColors
@@ -173,12 +173,8 @@ private fun IntroPage() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(CinemaSpacing.x3),
         ) {
-            CinemacoreMark(
-                size = 44.dp,
-                ringColor = CinemaColors.TextPrimary,
-                playColor = CinemaColors.Brand,
-            )
-            Wordmark()
+            BrandLogo(size = 44.dp)
+            Wordmark(Modifier.weight(1f))
         }
 
         Text(
