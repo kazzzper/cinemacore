@@ -25,6 +25,7 @@ struct PlayerOptionsSheet: View {
     @Binding var fillsScreen: Bool
     @Binding var avoidsNotch: Bool
     let download: () -> Void
+    let pictureInPicture: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
@@ -56,12 +57,14 @@ struct PlayerOptionsSheet: View {
         fillsScreen: Binding<Bool>,
         avoidsNotch: Binding<Bool>,
         initialTab: Tab? = nil,
-        download: @escaping () -> Void
+        download: @escaping () -> Void,
+        pictureInPicture: @escaping () -> Void
     ) {
         self.model = model
         _fillsScreen = fillsScreen
         _avoidsNotch = avoidsNotch
         self.download = download
+        self.pictureInPicture = pictureInPicture
         // A series opens where a viewer watching a series actually wants to be;
         // the chrome's CC button names the subtitles tab explicitly.
         _tab = State(initialValue: initialTab ?? (model.isSeries ? .episodes : .subtitles))
@@ -583,7 +586,7 @@ struct PlayerOptionsSheet: View {
             SwiftUI.Section("Output") {
                 if PictureInPicture.isSupported {
                     Button {
-                        model.togglePictureInPicture()
+                        pictureInPicture()
                         dismiss()
                     } label: {
                         actionRow(

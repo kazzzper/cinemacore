@@ -19,6 +19,9 @@ struct PlayerScreen: View {
     /// Set by the sheet's Download row, consumed when the sheet has finished
     /// dismissing: an alert cannot be presented over a sheet.
     @State private var pendingDownload = false
+    /// Set by the PiP row, consumed after the sheet is gone: AVKit cannot start
+    /// PiP while the sheet covers the player layer.
+    @State private var pendingPictureInPicture = false
     /// The level an edge drag is moving, and the value it is at. Held here so
     /// the readout can animate away after the finger lifts without the model
     /// knowing anything about gestures.
@@ -102,13 +105,15 @@ struct PlayerScreen: View {
         .sheet(isPresented: $showsOptions, onDismiss: {
             opensOptionsOnSubtitles = false
             downloadAfterOptions()
+            pictureInPictureAfterOptions()
         }) {
             PlayerOptionsSheet(
                 model: model,
                 fillsScreen: $fillsScreen,
                 avoidsNotch: $avoidsNotch,
                 initialTab: opensOptionsOnSubtitles ? .subtitles : nil,
-                download: { pendingDownload = true }
+                download: { pendingDownload = true },
+                pictureInPicture: { pendingPictureInPicture = true }
             )
         }
         .alert("Download", isPresented: noticeIsPresented) {
@@ -137,7 +142,7 @@ struct PlayerScreen: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .inactive, .background: model.appDidLeaveForeground()
-            case .active: break
+            case .active: model.appDidBecomeActive()
             @unknown default: break
             }
         }
@@ -914,6 +919,17 @@ struct PlayerScreen: View {
         guard pendingDownload else { return }
         pendingDownload = false
         Task { await queueDownload() }
+    }
+
+    /// Starts PiP after the options sheet has gone, so the player layer is
+    /// visible again and AVKit can start the session.
+    private func pictureInPictureAfterOptions() {
+        guard pendingPictureInPicture else { return }
+        pendingPictureInPicture = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(120))
+            model.togglePictureInPicture()
+        }
     }
 
     /// Queues the rendition that is actually playing.

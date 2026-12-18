@@ -316,6 +316,7 @@ final class PlayerModel {
     private var surfaceObservation: NSKeyValueObservation?
     private var pictureConfirmed = false
     private var pictureTask: Task<Void, Never>?
+    private var foregroundPauseTask: Task<Void, Never>?
 
     init(request: PlaybackRequest, app: AppModel) {
         self.request = request
@@ -2085,6 +2086,8 @@ final class PlayerModel {
         surfaceObservation?.invalidate()
         surfaceObservation = nil
         surface = nil
+        foregroundPauseTask?.cancel()
+        foregroundPauseTask = nil
     }
 
     func togglePictureInPicture() {
@@ -2099,8 +2102,22 @@ final class PlayerModel {
     /// Deliberately one-way: coming back does not resume, because the viewer
     /// may have left for a reason.
     func appDidLeaveForeground() {
-        guard !isPiPActive else { return }
-        pause()
+        guard item != nil, !isPiPActive else { return }
+        // Give AVKit time to start the automatic PiP session before pausing.
+        // Pausing on `.inactive` can win that race and stop PiP from starting,
+        // especially from app-managed fullscreen.
+        foregroundPauseTask?.cancel()
+        foregroundPauseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard let self, !Task.isCancelled, !self.isPiPActive else { return }
+            self.pause()
+        }
+    }
+
+    /// The app came back before the delayed pause fired.
+    func appDidBecomeActive() {
+        foregroundPauseTask?.cancel()
+        foregroundPauseTask = nil
     }
 
     // MARK: - Selection
