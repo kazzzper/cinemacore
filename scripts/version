@@ -50,11 +50,12 @@ try {
       // Values from GITHUB_ENV are only visible to later steps, so anything
       // consumed in this one has to come from GITHUB_OUTPUT.
       //
-      // `make_latest` is written explicitly, not left to the API default: a
-      // beta must never wear the repository's Latest badge, and a stable
-      // release of an older line must still be able to claim it. The channel
-      // comes from VERSION's parsed prerelease, not from a hyphen in a string.
-      const prerelease = info.version.channel !== 'stable';
+      // `make_latest` is written explicitly, not left to the API default: an
+      // alpha or beta must never wear the repository's Latest badge, while an
+      // rc and a stable release publish as normal releases. The channel comes
+      // from VERSION's parsed version, not from a hyphen in a string.
+      const prerelease =
+        info.version.channel === 'alpha' || info.version.channel === 'beta';
       const outputs = [
         `prerelease=${prerelease}`,
         `make_latest=${!prerelease}`,

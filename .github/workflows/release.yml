@@ -197,10 +197,10 @@ jobs:
       - name: Derive release identity
         id: meta
         run: node scripts/version --github
-      # A beta/alpha/rc tag publishes as a GitHub pre-release and never takes
-      # the Latest badge; scripts/version derives both flags from VERSION's
-      # channel, and `make_latest` is passed explicitly so the API default
-      # cannot promote a beta.
+      # An alpha/beta tag publishes as a GitHub pre-release and never takes
+      # the Latest badge; an rc tag publishes as a normal release. scripts/version
+      # derives both flags from VERSION's channel, and `make_latest` is passed
+      # explicitly so the API default cannot promote a beta.
       - name: Extract release notes
         run: |
           node - <<'NODE'
