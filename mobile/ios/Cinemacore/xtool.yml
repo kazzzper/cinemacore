@@ -6,3 +6,4 @@ iconPath: Resources/AppIcon.png
 resources:
 - Resources/Splash.mp4
 - Resources/SplashPoster.png
+- Resources/BrandLogo.png

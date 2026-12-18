@@ -18,7 +18,7 @@ struct SettingsScreen: View {
             List {
                 Section {
                     HStack(spacing: Layout.spacing3) {
-                        CinemacoreMark(size: 44)
+                        BrandLogo(size: 44)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Cinemacore")
                                 .font(Typography.sectionTitle)

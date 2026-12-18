@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.cinemacore.app.R
-import com.cinemacore.app.ui.components.CinemacoreMark
+import com.cinemacore.app.ui.components.BrandLogo
 import com.cinemacore.app.ui.theme.CinemaColors
 import kotlinx.coroutines.delay
 
@@ -67,11 +67,7 @@ fun SplashOverlay(content: @Composable () -> Unit) {
                     .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
-                CinemacoreMark(
-                    size = 104.dp,
-                    ringColor = CinemaColors.TextPrimary,
-                    playColor = CinemaColors.Brand,
-                )
+                BrandLogo(size = 104.dp)
             }
         }
     }

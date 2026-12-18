@@ -61,11 +61,7 @@ struct OnboardingView: View {
                     .padding(.top, Layout.spacing8)
 
                 HStack(spacing: Layout.spacing3) {
-                    CinemacoreMark(
-                        size: 44,
-                        ringColor: theme.textPrimary.color,
-                        playColor: theme.brand.color
-                    )
+                    BrandLogo(size: 44)
                     Wordmark(size: 26)
                 }
 
