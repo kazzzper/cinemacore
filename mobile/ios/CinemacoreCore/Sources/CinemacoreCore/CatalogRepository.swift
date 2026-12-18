@@ -2,10 +2,8 @@ import Foundation
 
 /// The catalog boundary every screen talks to.
 ///
-/// The app never knows whether it is reading from the Go gateway or the bundled
-/// catalog. That is what lets the whole UI be built and verified on device
-/// before the provider layer (T-003/T-004) is finished, and it is the seam the
-/// tests replace.
+/// The app never talks to a provider directly. Every source implements this
+/// boundary, and tests replace it with their own stub.
 public protocol CatalogRepository: Sendable {
     /// Landing rails.
     func home() async throws(CinemacoreError) -> Page
@@ -43,10 +41,8 @@ public protocol CatalogRepository: Sendable {
     /// T-068: one row per streaming service the catalogue exposes; empty rows hidden.
     func ott() async throws(CinemacoreError) -> [Section]
 
-    /// Where the data came from, shown in Settings and on the demo banner.
+    /// Where the data came from, shown in Settings.
     var sourceName: String { get }
-    /// `true` when backed by the live gateway, `false` for the bundled catalog.
-    var isLive: Bool { get }
 }
 
 extension CatalogRepository {
@@ -88,6 +84,32 @@ extension CatalogRepository {
     public func ott() async throws(CinemacoreError) -> [Section] { [] }
 }
 
+/// A catalogue that cannot answer because the source is unreachable.
+///
+/// Used when no network route exists or the chosen source did not respond.
+/// Every read fails with the same error, so every screen shows the offline
+/// state and a way to reach Downloads instead of sample data.
+public struct UnavailableCatalogRepository: CatalogRepository {
+    public let error: CinemacoreError
+
+    public init(error: CinemacoreError = .offline) {
+        self.error = error
+    }
+
+    public var sourceName: String { "Unavailable" }
+
+    public func home() async throws(CinemacoreError) -> Page { throw error }
+    public func search(_ query: String) async throws(CinemacoreError) -> [Subject] { throw error }
+    public func detail(id: String) async throws(CinemacoreError) -> Subject { throw error }
+    public func seasons(subjectID: String) async throws(CinemacoreError) -> [Season] { throw error }
+    public func playInfo(
+        subjectID: String,
+        season: Int?,
+        episode: Int?
+    ) async throws(CinemacoreError) -> PlayInfo { throw error }
+    public func suggestions(for query: String) async throws(CinemacoreError) -> [String] { throw error }
+}
+
 /// Reads the Cinemacore contract over HTTP.
 public struct RemoteCatalogRepository: CatalogRepository {
     private let client: APIClient
@@ -101,7 +123,6 @@ public struct RemoteCatalogRepository: CatalogRepository {
     }
 
     public var sourceName: String { client.baseURL.host() ?? client.baseURL.absoluteString }
-    public var isLive: Bool { true }
 
     public func home() async throws(CinemacoreError) -> Page {
         try await client.send(APIRequest(path: "/v1/home"))
@@ -263,10 +284,13 @@ public struct CatalogResolver: Sendable {
         public let repository: any CatalogRepository
         /// Human-readable reason, surfaced in Settings.
         public let note: String
+        /// False when the source could not resolve and the app is offline.
+        public let isAvailable: Bool
 
-        public init(repository: any CatalogRepository, note: String) {
+        public init(repository: any CatalogRepository, note: String, isAvailable: Bool = true) {
             self.repository = repository
             self.note = note
+            self.isAvailable = isAvailable
         }
     }
 
@@ -284,36 +308,37 @@ public struct CatalogResolver: Sendable {
     private let gatewayURL: URL?
     private let region: String
     private let probe: @Sendable (URL) async -> Bool
-    private let fallback: @Sendable () -> any CatalogRepository
-
     public init(
         mode: SourceMode = .builtIn,
         gatewayURL: URL? = nil,
         region: String = ProviderRegion.defaultCode,
         probe: @escaping @Sendable (URL) async -> Bool = { url in
             await APIClient(baseURL: url, timeout: 4).isReachable()
-        },
-        fallback: @escaping @Sendable () -> any CatalogRepository
+        }
     ) {
         self.mode = mode
         self.gatewayURL = gatewayURL
         self.region = ProviderRegion.code(region)
         self.probe = probe
-        self.fallback = fallback
     }
 
     public func resolve() async -> Resolution {
         switch mode {
         case .gateway:
             guard let gatewayURL else {
-                return Resolution(repository: fallback(), note: "Demo data — no gateway URL set")
+                return Resolution(
+                    repository: UnavailableCatalogRepository(error: .offline),
+                    note: "Gateway URL is not set",
+                    isAvailable: false
+                )
             }
             let reachable = await probe(gatewayURL)
-            // `isReachable()` folds a cancelled probe into "unreachable";
-            // committing that would install the demo catalog for a launch the
-            // user already interrupted.
             if Task.isCancelled {
-                return Resolution(repository: fallback(), note: "Catalog probe cancelled")
+                return Resolution(
+                    repository: UnavailableCatalogRepository(error: .cancelled),
+                    note: "Catalog probe cancelled",
+                    isAvailable: false
+                )
             }
             if reachable {
                 return Resolution(
@@ -324,15 +349,14 @@ public struct CatalogResolver: Sendable {
                 )
             }
             return Resolution(
-                repository: fallback(),
-                note: "Demo data — gateway not answering"
+                repository: UnavailableCatalogRepository(error: .offline),
+                note: "Network isn't available · gateway not answering",
+                isAvailable: false
             )
 
         case .builtIn:
-            // The native provider needs no probe: it fails over hosts itself
-            // and surfaces its own errors. Only when it cannot even bootstrap
-            // does the bundled catalog step in, and that is stated as demo
-            // data rather than as a broken gateway.
+            // The native provider fails over hosts itself and surfaces its own
+            // errors. When it cannot bootstrap, there is no catalogue to show.
             let session = MovieBoxSession(timeout: 6, region: region)
             do {
                 _ = try await session.guestLogin()
@@ -341,22 +365,41 @@ public struct CatalogResolver: Sendable {
                     note: "MovieBox"
                 )
             } catch {
+                if Task.isCancelled {
+                    return Resolution(
+                        repository: UnavailableCatalogRepository(error: .cancelled),
+                        note: "Catalog probe cancelled",
+                        isAvailable: false
+                    )
+                }
+                let unavailable: CinemacoreError
+                switch error {
+                case .transport(let code):
+                    unavailable = code == .cancelled ? .cancelled : .offline
+                case .noHosts:
+                    unavailable = .offline
+                case .badResponse:
+                    unavailable = .decoding("The provider sent an unexpected response.")
+                case .http(let status, let body):
+                    unavailable = .http(status: status, code: nil, message: body)
+                }
                 return Resolution(
-                    repository: fallback(),
-                    note: "Demo data — connect to the internet to load the catalog"
+                    repository: UnavailableCatalogRepository(error: unavailable),
+                    note: "Network isn't available",
+                    isAvailable: false
                 )
             }
 
         case .streamHype:
-            // TMDB needs no probe either: every call surfaces its own error,
-            // and playback resolves to a web embed without a network round
-            // trip, so the resolution cannot half-fail at launch. A missing
-            // key is the one thing that *would* fail every call, so it is
-            // reported here rather than as an empty catalog.
+            // A missing key is the one thing that would fail every call, so it
+            // is reported here rather than as an empty catalog.
             guard let apiKey = StreamHypeCatalogRepository.configuredAPIKey else {
                 return Resolution(
-                    repository: fallback(),
-                    note: "Demo data — StreamHype needs a TMDB API key"
+                    repository: UnavailableCatalogRepository(
+                        error: .upstream("StreamHype needs a TMDB API key.")
+                    ),
+                    note: "StreamHype needs a TMDB API key",
+                    isAvailable: false
                 )
             }
             return Resolution(

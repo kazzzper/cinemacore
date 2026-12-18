@@ -14,7 +14,6 @@
     <string name="home_min_left">%1$d min left</string>
     <string name="search_recent">Recent</string>
     <string name="search_clear_all">Clear</string>
-    <string name="home_demo_source">Bundled demo catalogue</string>
     <string name="home_metadata_separator" translatable="false">" · "</string>
 
     <string name="search_title">Search</string>

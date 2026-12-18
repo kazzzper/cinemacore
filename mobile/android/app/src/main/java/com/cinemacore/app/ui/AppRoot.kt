@@ -2,8 +2,13 @@ package com.cinemacore.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Download
@@ -14,6 +19,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -98,33 +105,53 @@ fun CinemacoreRoot(
             }
         }
     }
+    LaunchedEffect(Unit) {
+        com.cinemacore.app.ui.components.DownloadsRequest.events.collect {
+            if (AppTab.DOWNLOADS in visibleTabs) {
+                stacks.getValue(AppTab.DOWNLOADS).clear()
+                selectedTab = AppTab.DOWNLOADS
+            }
+        }
+    }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // Material's compact breakpoint: phones keep the bottom bar, wider
+        // windows (landscape phones, foldables, tablets) get a navigation rail.
+        val wide = maxWidth >= 600.dp
+        val onSelectTab: (AppTab) -> Unit = { tab ->
+            if (selectedTab == tab) {
+                stacks.getValue(tab).clear()
+            } else {
+                selectedTab = tab
+            }
+        }
         CinemaBackground()
         Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         bottomBar = {
-            if (stack.isEmpty()) {
+            if (!wide && stack.isEmpty()) {
                 AppNavigationBar(
                     tabs = visibleTabs,
                     selected = selectedTab,
-                    onSelect = { tab ->
-                        if (selectedTab == tab) {
-                            stacks.getValue(tab).clear()
-                        } else {
-                            selectedTab = tab
-                        }
-                    },
+                    onSelect = onSelectTab,
                 )
             }
         },
     ) { innerPadding ->
-        Box(
+        Row(
             Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            if (wide && stack.isEmpty()) {
+                AppNavigationRail(
+                    tabs = visibleTabs,
+                    selected = selectedTab,
+                    onSelect = onSelectTab,
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxSize()) {
             val detail = stack.lastOrNull()
             if (detail == null) {
                 when (selectedTab) {
@@ -248,10 +275,20 @@ fun CinemacoreRoot(
                     )
                 }
             }
+            }
         }
         }
     }
 }
+
+private val tabIcons = mapOf(
+    AppTab.HOME to Icons.Filled.Home,
+    AppTab.SEARCH to Icons.Filled.Search,
+    AppTab.WATCHLIST to Icons.Filled.Bookmark,
+    AppTab.DOWNLOADS to Icons.Filled.Download,
+    AppTab.SETTINGS to Icons.Filled.Settings,
+    AppTab.LIVE to Icons.Filled.Tv,
+)
 
 @Composable
 private fun AppNavigationBar(
@@ -259,14 +296,6 @@ private fun AppNavigationBar(
     selected: AppTab,
     onSelect: (AppTab) -> Unit,
 ) {
-    val icons = mapOf(
-        AppTab.HOME to Icons.Filled.Home,
-        AppTab.SEARCH to Icons.Filled.Search,
-        AppTab.WATCHLIST to Icons.Filled.Bookmark,
-        AppTab.DOWNLOADS to Icons.Filled.Download,
-        AppTab.SETTINGS to Icons.Filled.Settings,
-        AppTab.LIVE to Icons.Filled.Tv,
-    )
     NavigationBar(
         containerColor = CinemaColors.Surface,
         tonalElevation = 0.dp,
@@ -277,7 +306,36 @@ private fun AppNavigationBar(
                 onClick = { onSelect(tab) },
                 icon = {
                     Icon(
-                        imageVector = icons.getValue(tab),
+                        imageVector = tabIcons.getValue(tab),
+                        contentDescription = stringResource(tab.labelRes),
+                    )
+                },
+                label = { Text(stringResource(tab.labelRes)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppNavigationRail(
+    tabs: List<AppTab>,
+    selected: AppTab,
+    onSelect: (AppTab) -> Unit,
+) {
+    // Six tabs do not fit a landscape phone; the rail scrolls instead of clipping.
+    NavigationRail(
+        containerColor = CinemaColors.Surface,
+        modifier = Modifier
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        tabs.forEach { tab ->
+            NavigationRailItem(
+                selected = selected == tab,
+                onClick = { onSelect(tab) },
+                icon = {
+                    Icon(
+                        imageVector = tabIcons.getValue(tab),
                         contentDescription = stringResource(tab.labelRes),
                     )
                 },

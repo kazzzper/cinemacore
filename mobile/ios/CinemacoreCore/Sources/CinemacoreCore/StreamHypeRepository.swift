@@ -79,7 +79,6 @@ public struct StreamHypeCatalogRepository: CatalogRepository, @unchecked Sendabl
     }
 
     public var sourceName: String { "StreamHype" }
-    public var isLive: Bool { true }
 
     // MARK: - Catalog
 

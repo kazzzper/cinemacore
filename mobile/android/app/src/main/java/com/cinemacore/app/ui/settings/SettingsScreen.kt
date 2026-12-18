@@ -353,8 +353,7 @@ fun SettingsScreen(
                 CardDivider()
                 SourceStatus(
                     note = app.sourceNote,
-                    live = app.isLive,
-                    demoSelected = app.settings.sourceMode == SourceMode.DEMO,
+                    available = app.isAvailable,
                     busy = app.isSwitchingSource,
                 )
             }
@@ -825,13 +824,9 @@ private fun SourceOptionRow(
 }
 
 @Composable
-private fun SourceStatus(note: String, live: Boolean, demoSelected: Boolean, busy: Boolean) {
+private fun SourceStatus(note: String, available: Boolean, busy: Boolean) {
     val label = stringResource(
-        when {
-            live -> R.string.settings_source_live
-            demoSelected -> R.string.settings_source_demo
-            else -> R.string.settings_source_fallback
-        },
+        if (available) R.string.settings_source_live else R.string.settings_source_unavailable,
     )
     Row(
         modifier = Modifier
@@ -843,7 +838,7 @@ private fun SourceStatus(note: String, live: Boolean, demoSelected: Boolean, bus
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(if (live) CinemaColors.Success else CinemaColors.Accent),
+                .background(if (available) CinemaColors.Success else CinemaColors.Accent),
         )
         Spacer(Modifier.width(CinemaSpacing.x2))
         Column(Modifier.weight(1f)) {
@@ -965,7 +960,6 @@ private fun sourceTitle(mode: SourceMode): String = stringResource(
         SourceMode.BUILT_IN -> R.string.settings_source_builtin
         SourceMode.STREAM_HYPE -> R.string.settings_source_streamhype
         SourceMode.GATEWAY -> R.string.settings_source_gateway
-        SourceMode.DEMO -> R.string.settings_source_demo
     },
 )
 
@@ -975,7 +969,6 @@ private fun sourceDetail(mode: SourceMode): String = stringResource(
         SourceMode.BUILT_IN -> R.string.settings_source_builtin_detail
         SourceMode.STREAM_HYPE -> R.string.settings_source_streamhype_detail
         SourceMode.GATEWAY -> R.string.settings_source_gateway_detail
-        SourceMode.DEMO -> R.string.settings_source_demo_detail
     },
 )
 
@@ -985,7 +978,6 @@ private fun sourceFooter(mode: SourceMode): String = stringResource(
         SourceMode.BUILT_IN -> R.string.settings_source_footer_builtin
         SourceMode.STREAM_HYPE -> R.string.settings_source_footer_streamhype
         SourceMode.GATEWAY -> R.string.settings_source_footer_gateway
-        SourceMode.DEMO -> R.string.settings_source_footer_demo
     },
 )
 

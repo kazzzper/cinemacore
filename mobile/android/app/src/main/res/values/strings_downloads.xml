@@ -4,7 +4,6 @@
     <string name="downloads_loading">Loading downloads…</string>
     <string name="downloads_empty_title">No downloads yet</string>
     <string name="downloads_empty_message">Open a title from Home, Search or your Watchlist and tap Download. Episodes and whole seasons can be queued from the Detail screen of a series.</string>
-    <string name="downloads_demo_notice">Demo catalog: .test streams cannot be fetched, so downloads fail. Connect a gateway in Settings.</string>
     <string name="downloads_storage_unavailable">Downloads have nowhere to go: the data folder for this app is not writable on this device.</string>
     <string name="downloads_storage_footer">%1$s on disk · %2$d completed</string>
     <string name="downloads_zero_bytes">0 B</string>

@@ -8,17 +8,14 @@
     <string name="settings_source_builtin">MovieBox (direct)</string>
     <string name="settings_source_builtin_detail">Built into the app: the MovieBox catalog, direct playback and subtitles. No server or account needed.</string>
     <string name="settings_source_gateway">Gateway server</string>
-    <string name="settings_source_gateway_detail">Your own Cinemacore server. Probed at launch; falls back to the demo catalog if it does not answer.</string>
+    <string name="settings_source_gateway_detail">Your own Cinemacore server. Probed at launch; the app says so when it does not answer.</string>
     <string name="settings_source_streamhype">StreamHype (web)</string>
     <string name="settings_source_streamhype_detail">TMDB catalog with the provider’s web player. Works without setup; no offline downloads.</string>
-    <string name="settings_source_demo">Bundled demo</string>
-    <string name="settings_source_demo_detail">Offline sample catalog for browsing the interface.</string>
     <string name="settings_source_live">Live catalog</string>
-    <string name="settings_source_fallback">Bundled demo fallback</string>
+    <string name="settings_source_unavailable">Network unavailable</string>
     <string name="settings_source_footer_builtin">The default source. The app talks to MovieBox directly from this device, so there is no gateway or desktop server to start. A connection is required for browsing and streaming; downloads are supported for direct files.</string>
-    <string name="settings_source_footer_gateway">Your own Cinemacore server (go run ./cmd/cinemacore). It is probed at launch; if it does not answer, the bundled demo catalog is used and labelled as such.</string>
+    <string name="settings_source_footer_gateway">Your own Cinemacore server (go run ./cmd/cinemacore). It is probed at launch; the app says so when it does not answer.</string>
     <string name="settings_source_footer_streamhype">Catalog data comes from TMDB and playback opens the provider’s web player inside the app. Downloads and offline playback are not available on this source.</string>
-    <string name="settings_source_footer_demo">Bundled sample catalog for offline browsing and interface checks. No requests leave the device.</string>
 
     <string name="settings_gateway_section">Gateway</string>
     <string name="settings_gateway_label">Gateway URL</string>
@@ -107,7 +104,7 @@
 
     <string name="docs_chapter_live_title">Live data and gateways</string>
     <string name="docs_live_active_heading">Which catalog is active</string>
-    <string name="docs_live_active_body">The app resolves one catalog at launch. Settings shows the resolved source and whether it is live or a demo fallback. A gateway that does not answer falls back to the bundled demo catalog so browsing still works.</string>
+    <string name="docs_live_active_body">The app resolves one catalog at launch. Settings shows the resolved source and whether it is available. If no source answers, the app says the network is unavailable and offers Go to Downloads.</string>
     <string name="docs_live_connect_heading">Connecting a gateway</string>
     <string name="docs_live_connect_body">Choose Gateway server, enter the base URL, then Apply and reconnect. On the emulator the host machine is 10.0.2.2; on a phone use the computer’s LAN address, not 127.0.0.1.</string>
     <string name="docs_live_troubleshoot_heading">When the gateway will not connect</string>

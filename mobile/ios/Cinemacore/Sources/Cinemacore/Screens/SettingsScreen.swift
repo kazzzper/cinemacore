@@ -36,9 +36,9 @@ struct SettingsScreen: View {
                         LabeledContent {
                             HStack(spacing: 6) {
                                 Circle()
-                                    .fill(app.isLive ? theme.accent.color : theme.brand.color)
+                                    .fill(app.isAvailable ? theme.accent.color : theme.brand.color)
                                     .frame(width: 8, height: 8)
-                                Text(app.isLive ? "Live" : "Offline")
+                                Text(app.isAvailable ? "Live" : "Offline")
                                     .font(Typography.metadata)
                                     .foregroundStyle(theme.textSecondary.color)
                             }

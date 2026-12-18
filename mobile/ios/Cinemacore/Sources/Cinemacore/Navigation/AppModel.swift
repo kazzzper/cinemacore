@@ -66,7 +66,7 @@ final class AppModel {
     /// is ready.
     private(set) var isSwitchingSource = false
     /// Why the last switch could not resolve, so Settings can say so and offer
-    /// a retry instead of silently showing demo data.
+    /// a retry.
     private(set) var sourceSwitchError: String?
 
     /// A gate screen raised from the Lab screen for review.
@@ -83,9 +83,9 @@ final class AppModel {
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
 
     init(
-        repository: any CatalogRepository = FixtureCatalogRepository(),
+        repository: any CatalogRepository = UnavailableCatalogRepository(),
         library: any LibraryStoring,
-        sourceNote: String = "Bundled catalog",
+        sourceNote: String = "",
         downloadsDirectory: URL = CinemacoreApp.downloadsDirectory,
         featuresDirectory: URL = CinemacoreApp.libraryDirectory
     ) {
@@ -105,7 +105,9 @@ final class AppModel {
         updatesTask?.cancel()
     }
 
-    var isLive: Bool { repository.isLive }
+    /// True when the resolved source can answer. False means offline or
+    /// unavailable, and screens show the offline state instead of a catalog.
+    var isAvailable: Bool { !(repository is UnavailableCatalogRepository) }
 
     /// Resolves the catalog, then loads persisted state.
     ///
@@ -143,7 +145,6 @@ final class AppModel {
         // The guard is deliberately scoped to the swap below and not the whole
         // tail: `bootstrapped` gates the entire UI, so returning here without
         // setting it strands the app on a blank background with no way back.
-        // The init-time `FixtureCatalogRepository` remains a working fallback.
         if !Task.isCancelled, settings.sourceMode == mode {
             repository = resolution.repository
             sourceNote = resolution.note
@@ -165,8 +166,7 @@ final class AppModel {
         let resolver = CatalogResolver(
             mode: settings.sourceMode,
             gatewayURL: settings.sourceMode == .gateway ? URL(string: gatewayConfigured) : nil,
-            region: settings.resolvedProviderRegion.code,
-            fallback: { FixtureCatalogRepository() }
+            region: settings.resolvedProviderRegion.code
         )
         return await resolver.resolve()
     }
@@ -186,8 +186,9 @@ final class AppModel {
     /// which unwinds an in-flight probe instead of letting it hold the screen.
     private func resolveCatalog(orAfter limit: Duration) async -> CatalogResolver.Resolution {
         let unanswered = CatalogResolver.Resolution(
-            repository: FixtureCatalogRepository(),
-            note: "The new source did not answer in time."
+            repository: UnavailableCatalogRepository(error: .timedOut),
+            note: "The new source did not answer in time.",
+            isAvailable: false
         )
         return await withTaskGroup(of: CatalogResolver.Resolution.self) { group in
             group.addTask { await self.resolveCatalog() }
@@ -231,12 +232,9 @@ final class AppModel {
         sourceNote = resolution.note
         repositoryGeneration += 1
         await refreshWatchlistIDs()
-        // `isLive` rather than a concrete cast: it is the protocol's own answer
-        // to "is this real catalog data", and it stays correct if another
-        // fallback is added later.
-        let live = resolution.repository.isLive
-        sourceSwitchError = live ? nil : resolution.note
-        await recordSourceMode(failed: !live)
+        let available = resolution.isAvailable
+        sourceSwitchError = available ? nil : resolution.note
+        await recordSourceMode(failed: !available)
     }
 
     /// Records the source the app actually settled on.

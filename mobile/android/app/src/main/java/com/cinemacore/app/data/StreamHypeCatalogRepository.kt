@@ -46,9 +46,6 @@ class StreamHypeCatalogRepository(
     override val sourceName: String
         get() = "StreamHype"
 
-    override val isLive: Boolean
-        get() = true
-
     override suspend fun home(): Page {
         val rails = listOf(
             Rail("Trending Now", "/trending/movie/week", MediaType.MOVIE),

@@ -60,9 +60,6 @@ class GatewayCatalogRepository(
     override val sourceName: String
         get() = runCatching { java.net.URI(normalizedBase).host }.getOrNull() ?: normalizedBase
 
-    override val isLive: Boolean
-        get() = true
-
     override suspend fun home(): Page = call { browse.home() }.let(ApiMappers::page)
 
     override suspend fun search(query: String): List<Subject> {

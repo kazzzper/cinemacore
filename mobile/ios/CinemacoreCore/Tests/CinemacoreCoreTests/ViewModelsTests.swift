@@ -11,7 +11,6 @@ final class MockCatalogRepository: CatalogRepository, @unchecked Sendable {
     /// double that the protocol's nonisolated methods can reach.
     private struct State: Sendable {
         var sourceName = "Mock catalog"
-        var isLive = false
         var delay: Duration = .zero
 
         var homeResult: Result<Page, CinemacoreError> = .success(Page(sections: []))
@@ -79,7 +78,6 @@ final class MockCatalogRepository: CatalogRepository, @unchecked Sendable {
     }
 
     var sourceName: String { read { $0.sourceName } }
-    var isLive: Bool { read { $0.isLive } }
 
     func setDelay(_ delay: Duration) { mutate { $0.delay = delay } }
     func stubHome(_ page: Page) { mutate { $0.homeResult = .success(page) } }

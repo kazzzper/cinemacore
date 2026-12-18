@@ -413,6 +413,14 @@ object RegionSettingsRequest {
     val events = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 }
 
+/**
+ * The offline state sends the viewer to the downloads that still work, without
+ * threading a navigation callback through every screen.
+ */
+object DownloadsRequest {
+    val events = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+}
+
 @Composable
 fun ErrorView(
     error: CinemacoreError,
@@ -421,19 +429,25 @@ fun ErrorView(
 ) {
     // "Couldn't load" tells the viewer nothing they can act on; the two failures
     // with an obvious cause get their own headline.
+    val offline = error == CinemacoreError.Offline
     val title = when {
         error.requiresGate -> stringResource(R.string.state_locked)
-        error == CinemacoreError.Offline -> stringResource(R.string.state_offline)
+        offline -> stringResource(R.string.state_offline)
         error == CinemacoreError.TimedOut -> stringResource(R.string.state_slow)
         else -> stringResource(R.string.state_load_failed)
     }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     EditorialEmptyPanel(
         title = title,
-        message = error.userMessage,
+        message = if (offline) stringResource(R.string.state_offline_message) else error.userMessage,
         icon = Icons.Filled.Warning,
         modifier = modifier,
     ) {
+        if (offline) {
+            TextButton(onClick = { scope.launch { DownloadsRequest.events.emit(Unit) } }) {
+                Text("Go to Downloads")
+            }
+        }
         if (error.requiresGate) {
             TextButton(onClick = { scope.launch { RegionSettingsRequest.events.emit(Unit) } }) {
                 Text("Change region")

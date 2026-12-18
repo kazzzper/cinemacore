@@ -3,12 +3,12 @@ package com.cinemacore.app.domain
 /**
  * The catalog boundary every screen talks to.
  *
- * Implementations: the gateway, direct StreamHype/TMDB, and the bundled demo
- * catalog. Screen code does not know which one it has.
+ * Implementations: the gateway, direct MovieBox, direct StreamHype/TMDB, and
+ * the unavailable catalog used when offline. Screen code does not know which
+ * one it has.
  */
 interface CatalogRepository {
     val sourceName: String
-    val isLive: Boolean
 
     suspend fun home(): Page
     suspend fun search(query: String): List<Subject>

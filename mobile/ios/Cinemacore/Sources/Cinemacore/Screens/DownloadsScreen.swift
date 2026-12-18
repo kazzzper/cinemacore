@@ -31,7 +31,6 @@ struct DownloadsScreen: View {
             CinemaAtmosphere()
 
             VStack(spacing: 0) {
-                if !app.isLive { demoNotice }
                 if !app.downloads.isEmpty { storageHeader }
 
                 StateView(
@@ -82,15 +81,6 @@ struct DownloadsScreen: View {
         } message: {
             Text("The downloaded files are deleted from this device. This cannot be undone.")
         }
-    }
-
-    /// The demo catalog's streams cannot be fetched at all, so saying so before
-    /// the user queues work is kinder than letting every item fail in turn.
-    private var demoNotice: some View {
-        NoticeBanner(
-            text: "Demo catalog: .test streams cannot be fetched, so downloads fail. "
-                + "Connect a gateway in Settings."
-        )
     }
 
     private var emptyMessage: String {

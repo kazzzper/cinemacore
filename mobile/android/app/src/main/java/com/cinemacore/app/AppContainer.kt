@@ -7,7 +7,6 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.cinemacore.app.data.CatalogResolver
-import com.cinemacore.app.data.DemoCatalogRepository
 import com.cinemacore.app.data.DownloadEngine
 import com.cinemacore.app.data.FeatureTracker
 import com.cinemacore.app.data.FreeSubtitles
@@ -16,6 +15,7 @@ import com.cinemacore.app.data.LibraryStore
 import com.cinemacore.app.data.SettingsStore
 import com.cinemacore.app.data.SourceResolution
 import com.cinemacore.app.data.SubtitleCache
+import com.cinemacore.app.data.UnavailableCatalogRepository
 import com.cinemacore.app.data.direct.DeviceId
 import com.cinemacore.app.domain.CatalogRepository
 import java.io.File
@@ -67,14 +67,15 @@ class AppContainer(context: Context) {
     )
 
     @Volatile
-    var repository: CatalogRepository = DemoCatalogRepository()
+    var repository: CatalogRepository = UnavailableCatalogRepository()
         private set
 
     @Volatile
     var lastResolution: SourceResolution = SourceResolution(
         repository = repository,
-        note = "Bundled demo",
-        mode = com.cinemacore.app.domain.SourceMode.DEMO,
+        note = "Network isn't available",
+        mode = com.cinemacore.app.domain.SourceMode.BUILT_IN,
+        available = false,
     )
         private set
 

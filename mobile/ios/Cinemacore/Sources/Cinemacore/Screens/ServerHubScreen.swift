@@ -60,11 +60,11 @@ struct ServerHubScreen: View {
     private var statusBanner: some View {
         HStack(spacing: 12) {
             Circle()
-                .fill(app.isSwitchingSource ? theme.accent.color : (app.isLive ? theme.accent.color : theme.brand.color))
+                .fill(app.isSwitchingSource ? theme.accent.color : (app.isAvailable ? theme.accent.color : theme.brand.color))
                 .frame(width: 10, height: 10)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.isSwitchingSource ? "Switching source…" : (app.isLive ? "Connected" : "Degraded / Offline"))
+                Text(app.isSwitchingSource ? "Switching source…" : (app.isAvailable ? "Connected" : "Network unavailable"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(theme.textPrimary.color)
                 Text(app.sourceNote)
