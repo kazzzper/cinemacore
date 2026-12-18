@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.0-rc.1] - 2026-12-18
+
+### Bug Fixes
+
+- **release:** publish rc tags as normal releases
+- **android:** resolve API 36 QA sweep findings
+- **android:** respect insets and size layouts for every viewport
+- **brand:** show the glass logo on boot, onboarding and settings
+- **mobile:** remove the demo catalog and handle offline with Downloads
+- **ios:** start picture-in-picture from fullscreen
+
+### Documentation
+
+- **tasks:** hand the Android QA sweep to buffy as T-080
+- record offline flow, glass logo, PiP and adaptive layout parity
+
 ## [0.1.0-beta.4] - 2026-12-17
 
 ### Features
