@@ -8,14 +8,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -106,10 +111,15 @@ fun OnboardingScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(CinemaColors.Background),
+            .background(CinemaColors.Background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.weight(1f)) {
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().fillMaxHeight(),
+            ) { page ->
                 when (page) {
                     0 -> IntroPage()
                     1 -> HowItWorksPage()
@@ -282,12 +292,15 @@ private fun Footer(
     onAdvance: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.padding(
-            start = CinemaSpacing.x6,
-            end = CinemaSpacing.x6,
-            top = CinemaSpacing.x3,
-            bottom = CinemaSpacing.x4,
-        ),
+        modifier = Modifier
+            .widthIn(max = 600.dp)
+            .fillMaxWidth()
+            .padding(
+                start = CinemaSpacing.x6,
+                end = CinemaSpacing.x6,
+                top = CinemaSpacing.x3,
+                bottom = CinemaSpacing.x4,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(CinemaSpacing.x4),
     ) {
@@ -408,6 +421,7 @@ private fun SourceOption(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = CinemaColors.TextPrimary,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (recommended) {
                     Text(

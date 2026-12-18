@@ -288,36 +288,47 @@ private fun HomeTopNavPills(
             .background(CinemaColors.Background.copy(alpha = 0.92f)),
     ) {
         LazyRow(
-            contentPadding = PaddingValues(
-                horizontal = CinemaSpacing.screenHorizontal,
-                vertical = 10.dp,
-            ),
+            contentPadding = PaddingValues(horizontal = CinemaSpacing.screenHorizontal),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "pill-top") {
-                Chip(
-                    text = "Top Today",
-                    prominent = false,
-                    modifier = Modifier.clickable(onClick = onOpenRankings),
-                )
+                // The pill stays compact; the clickable box supplies the 48 dp
+                // Android touch target around it.
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable(onClick = onOpenRankings),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Chip(text = "Top Today", prominent = false)
+                }
             }
             if (filterGroups.isNotEmpty()) {
                 item(key = "pill-categories") {
-                    Chip(
-                        text = if (activeFilter) "$filterLabel ▾" else "Categories ▾",
-                        prominent = activeFilter,
-                        modifier = Modifier.clickable { showFilterSheet = true },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clickable { showFilterSheet = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Chip(
+                            text = if (activeFilter) "$filterLabel ▾" else "Categories ▾",
+                            prominent = activeFilter,
+                        )
+                    }
                 }
                 if (activeFilter) {
                     item(key = "pill-clear") {
-                        Chip(
-                            text = "Clear ✕",
-                            prominent = false,
-                            modifier = Modifier.clickable {
-                                onToggleFilter(FilterGroup("clear", "Clear", emptyList()), "")
-                            },
-                        )
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clickable {
+                                    onToggleFilter(FilterGroup("clear", "Clear", emptyList()), "")
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Chip(text = "Clear ✕", prominent = false)
+                        }
                     }
                 }
             }

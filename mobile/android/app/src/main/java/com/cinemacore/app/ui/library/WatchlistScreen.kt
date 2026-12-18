@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -222,28 +223,31 @@ fun WatchlistScreen(
                         .padding(horizontal = CinemaSpacing.screenHorizontal),
                 )
                 LazyRow(
-                    contentPadding = PaddingValues(
-                        horizontal = CinemaSpacing.screenHorizontal,
-                        vertical = CinemaSpacing.x2,
-                    ),
+                    contentPadding = PaddingValues(horizontal = CinemaSpacing.screenHorizontal),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(allCategories, key = { it }) { cat ->
-                        Chip(
-                            text = cat,
-                            prominent = selectedCategory == cat,
-                            modifier = Modifier.clickable { selectedCategory = cat },
-                        )
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clickable { selectedCategory = cat },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Chip(text = cat, prominent = selectedCategory == cat)
+                        }
                     }
                     item(key = "add-category") {
-                        Chip(
-                            text = "+ List",
-                            prominent = false,
-                            modifier = Modifier.clickable {
-                                newCategoryDraft = ""
-                                showNewCategory = true
-                            },
-                        )
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clickable {
+                                    newCategoryDraft = ""
+                                    showNewCategory = true
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Chip(text = "+ List", prominent = false)
+                        }
                     }
                 }
                 if (visible.isEmpty()) {
