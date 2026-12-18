@@ -16,11 +16,12 @@ data class SourceResolution(
     val note: String,
     val mode: SourceMode,
     val gatewayVersion: String? = null,
+    val available: Boolean = true,
 )
 
 /**
- * Resolves exactly one catalog per bootstrap. A gateway failure falls back to
- * the bundled demo and says so; it must never silently look live.
+ * Resolves exactly one catalog per bootstrap. A source that cannot answer
+ * becomes an unavailable catalog, so screens show the offline state.
  */
 class CatalogResolver(
     private val http: OkHttpClient,
@@ -34,8 +35,7 @@ class CatalogResolver(
             SourceMode.BUILT_IN -> {
                 // Direct to MovieBox, the same default as iOS. The guest login
                 // is both the source probe and the first request; a phone with
-                // no route to the provider falls back to the honest demo note
-                // rather than showing an empty live catalog.
+                // no route to the provider becomes unavailable.
                 val session = MovieBoxSession(
                     http = http,
                     deviceId = deviceId,
@@ -51,26 +51,22 @@ class CatalogResolver(
                     )
                 } catch (timedOut: TimeoutCancellationException) {
                     SourceResolution(
-                        repository = DemoCatalogRepository(),
-                        note = "Demo data — connect to the internet to load the catalog",
+                        repository = UnavailableCatalogRepository(),
+                        note = "Network isn't available",
                         mode = SourceMode.BUILT_IN,
+                        available = false,
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     SourceResolution(
-                        repository = DemoCatalogRepository(),
-                        note = "Demo data — connect to the internet to load the catalog",
+                        repository = UnavailableCatalogRepository(),
+                        note = "Network isn't available",
                         mode = SourceMode.BUILT_IN,
+                        available = false,
                     )
                 }
             }
-
-            SourceMode.DEMO -> SourceResolution(
-                repository = DemoCatalogRepository(),
-                note = "Bundled demo",
-                mode = SourceMode.DEMO,
-            )
 
             SourceMode.STREAM_HYPE -> {
                 val key = StreamHypeCatalogRepository.resolveApiKey(
@@ -100,9 +96,10 @@ class CatalogResolver(
                     throw cancelled
                 } catch (error: Exception) {
                     SourceResolution(
-                        repository = DemoCatalogRepository(),
-                        note = "Bundled demo · gateway unreachable",
+                        repository = UnavailableCatalogRepository(),
+                        note = "Network isn't available · gateway not answering",
                         mode = SourceMode.GATEWAY,
+                        available = false,
                     )
                 }
             }

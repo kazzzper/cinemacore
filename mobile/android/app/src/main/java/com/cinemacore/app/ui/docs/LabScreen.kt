@@ -90,7 +90,7 @@ fun LabScreen(
     }
 
     val modeLabel = stringResource(
-        if (app.isLive) R.string.settings_source_live else R.string.settings_source_demo,
+        if (app.isAvailable) R.string.settings_source_live else R.string.settings_source_unavailable,
     )
     val versionLabel = when {
         probing -> stringResource(R.string.lab_version_probing)

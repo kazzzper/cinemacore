@@ -40,8 +40,6 @@ class DirectMovieBoxRepository(
 
     override val sourceName: String = "MovieBox"
 
-    override val isLive: Boolean = true
-
     /** Acquires the guest token during source resolution, before the first screen. */
     suspend fun warmUp() {
         session.guestLogin()

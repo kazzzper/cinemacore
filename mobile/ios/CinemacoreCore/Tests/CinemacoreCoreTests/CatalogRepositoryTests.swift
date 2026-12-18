@@ -281,42 +281,39 @@ struct CatalogResolverTests {
         let resolver = CatalogResolver(
             mode: .gateway,
             gatewayURL: base,
-            probe: { _ in true },
-            fallback: { FixtureCatalogRepository() }
+            probe: { _ in true }
         )
         let resolution = await resolver.resolve()
 
-        #expect(resolution.repository.isLive)
+        #expect(resolution.isAvailable)
+        #expect(resolution.repository is RemoteCatalogRepository)
         #expect(resolution.note.hasPrefix("Gateway"))
     }
 
-    /// The note must read as demo data, not as a fault: built-in mode is the
-    /// default and a failed probe there is not an error state.
-    @Test("gateway mode with an unreachable gateway falls back and says demo data")
+    @Test("gateway mode with an unreachable gateway resolves to an offline catalog")
     func gatewayUnreachable() async {
         let resolver = CatalogResolver(
             mode: .gateway,
             gatewayURL: StubURLProtocol.baseURL,
-            probe: { _ in false },
-            fallback: { FixtureCatalogRepository() }
+            probe: { _ in false }
         )
         let resolution = await resolver.resolve()
 
-        #expect(resolution.repository.isLive == false)
-        #expect(resolution.note.hasPrefix("Demo data"))
+        #expect(!resolution.isAvailable)
+        #expect(resolution.repository is UnavailableCatalogRepository)
+        #expect(resolution.note.contains("Network"))
     }
 
-    @Test("gateway mode without a URL falls back and says demo data")
+    @Test("gateway mode without a URL resolves to an offline catalog")
     func gatewayWithoutURL() async {
         let resolver = CatalogResolver(
             mode: .gateway,
-            gatewayURL: nil,
-            fallback: { FixtureCatalogRepository() }
+            gatewayURL: nil
         )
         let resolution = await resolver.resolve()
 
-        #expect(resolution.repository.isLive == false)
-        #expect(resolution.note.hasPrefix("Demo data"))
+        #expect(!resolution.isAvailable)
+        #expect(resolution.repository is UnavailableCatalogRepository)
     }
 }
 }

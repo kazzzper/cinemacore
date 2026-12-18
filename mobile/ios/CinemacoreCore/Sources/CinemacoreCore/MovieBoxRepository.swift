@@ -15,7 +15,6 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
     }
 
     public var sourceName: String { "MovieBox" }
-    public var isLive: Bool { true }
 
     public func home() async throws(CinemacoreError) -> Page {
         // home/v2/get-list answers 404 on every live host; the reference proxy

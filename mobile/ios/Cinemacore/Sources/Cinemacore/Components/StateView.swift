@@ -59,19 +59,26 @@ struct StateView<Value: Sendable, Content: View>: View {
             }
 
         case .failed(let error):
+            let offline = error == .offline
             terminal {
                 EditorialEmptyPanel(
                     title: Self.failureTitle(for: error),
-                    message: error.userMessage,
+                    message: Self.failureMessage(for: error),
                     systemImage: Self.failureIcon(for: error)
                 ) {
+                    if offline {
+                        Button("Go to Downloads") {
+                            NotificationCenter.default.post(name: .openDownloads, object: nil)
+                        }
+                        .glassButton(prominent: true)
+                    }
                     if error.isRetryable, let retry {
                         Button("Try Again") { Task { await retry() } }
-                            .glassButton(prominent: true)
+                            .glassButton(prominent: !offline)
                     }
                     if let returnAction {
                         Button(returnTitle, action: returnAction)
-                            .glassButton(prominent: !error.isRetryable || retry == nil)
+                            .glassButton(prominent: !offline && (!error.isRetryable || retry == nil))
                     }
                 }
             }
@@ -109,9 +116,16 @@ struct StateView<Value: Sendable, Content: View>: View {
     /// failures with an obvious cause get their own headline and symbol.
     static func failureTitle(for error: CinemacoreError) -> String {
         switch error {
-        case .offline: "No connection"
+        case .offline: "Network isn't available"
         case .timedOut: "The server is slow"
         default: "Something went wrong"
+        }
+    }
+
+    static func failureMessage(for error: CinemacoreError) -> String {
+        switch error {
+        case .offline: "Connect to the internet to load the catalogue. Your downloads are still here."
+        default: error.userMessage
         }
     }
 
@@ -186,32 +200,6 @@ struct NoticeBanner: View {
     }
 }
 
-/// The banner shown when the bundled catalog is standing in for the gateway.
-struct DemoSourceBanner: View {
-    let note: String
-    let isLive: Bool
-
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: Layout.spacing2) {
-            Circle()
-                .fill(isLive ? Color.green : theme.accent.color)
-                .frame(width: 7, height: 7)
-            Text(note)
-                .font(Typography.metadata)
-                .foregroundStyle(theme.textSecondary.color)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Layout.spacing4)
-        .padding(.vertical, 6)
-        .background(theme.surface.color(opacity: 0.6))
-        .accessibilityElement()
-        .accessibilityLabel(isLive ? "Live data source: \(note)" : "Offline demo data: \(note)")
-    }
-}
-
-
 /// Appears under a load that has outlived a normal wait.
 ///
 /// Deliberately delayed: NN/g's thresholds put the point where a viewer starts
@@ -259,4 +247,6 @@ extension Notification.Name {
     /// A locked screen asks the shell to open Settings so the viewer can pick a
     /// different provider region instead of retrying a refusal that cannot pass.
     static let openRegionSettings = Notification.Name("cinemacore.openRegionSettings")
+    /// The offline state sends the viewer to the downloads that still work.
+    static let openDownloads = Notification.Name("cinemacore.openDownloads")
 }

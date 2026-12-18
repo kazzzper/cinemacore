@@ -29,10 +29,6 @@ struct HomeScreen: View {
             CinemaAtmosphere()
 
             VStack(spacing: 0) {
-                if !app.isLive {
-                    DemoSourceBanner(note: app.sourceNote, isLive: false)
-                }
-
                 topNavPills
 
                 StateView(

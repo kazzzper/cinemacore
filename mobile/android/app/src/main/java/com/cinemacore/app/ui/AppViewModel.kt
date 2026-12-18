@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.cinemacore.app.AppContainer
-import com.cinemacore.app.data.DemoCatalogRepository
 import com.cinemacore.app.data.DownloadRequest
 import com.cinemacore.app.data.DownloadService
 import com.cinemacore.app.data.Feature
@@ -47,7 +46,7 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     var sourceNote: String by mutableStateOf(container.lastResolution.note)
         private set
 
-    var isLive: Boolean by mutableStateOf(false)
+    var isAvailable: Boolean by mutableStateOf(false)
         private set
 
     var settings: AppSettings by mutableStateOf(container.settings.value)
@@ -145,7 +144,7 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
         if (generation == bootstrapGeneration && container.settings.value.sourceMode == mode) {
             repository = resolution.repository
             sourceNote = resolution.note
-            isLive = repository !is DemoCatalogRepository
+            isAvailable = resolution.available
             repositoryGeneration++
         }
         bootstrapped = true

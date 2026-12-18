@@ -126,10 +126,6 @@ fun DownloadsScreen(
             },
         )
 
-        if (!app.isLive) {
-            NoticeBanner(text = stringResource(R.string.downloads_demo_notice))
-        }
-
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             StateView(
                 state = state,

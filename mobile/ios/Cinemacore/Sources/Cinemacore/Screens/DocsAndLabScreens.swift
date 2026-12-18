@@ -22,7 +22,7 @@ struct LabScreen: View {
                         Text(app.sourceNote)
                             .foregroundStyle(theme.textSecondary.color)
                     }
-                    LabeledContent("Mode", value: app.isLive ? "Live gateway" : "Bundled catalog")
+                    LabeledContent("Mode", value: app.isAvailable ? "Live" : "Network unavailable")
                     LabeledContent("Gateway", value: app.settings.gatewayURL ?? "default")
                     LabeledContent("Gateway version") {
                         Text(gatewayVersion ?? (probedGateway ? "unreachable" : "checking"))
@@ -104,10 +104,10 @@ struct DocsScreen: View {
             sections: [
                 .init(
                     id: "why",
-                    heading: "Why you might see demo data",
-                    body: "On launch the app probes the gateway. If it doesn't answer "
-                        + "within a few seconds, the bundled catalog is used so you can "
-                        + "still browse. The banner on Home tells you which is active."
+                    heading: "When the network is unavailable",
+                    body: "On launch the app connects to its source. If it cannot connect, "
+                        + "the app says the network is unavailable and offers Go to Downloads. "
+                        + "Your saved titles stay on this device."
                 ),
                 .init(
                     id: "point",

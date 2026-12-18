@@ -42,6 +42,10 @@ struct RootView: View {
                 settingsPath = NavigationPath()
                 settingsPath.append(Route.playbackPreferences)
             }
+            .onReceive(NotificationCenter.default.publisher(for: .openDownloads)) { _ in
+                downloadsPath = NavigationPath()
+                if app.isEnabled(.downloads) { selection = .downloads }
+            }
     }
 
     @ViewBuilder

@@ -97,7 +97,7 @@ fun ServerHubScreen(
             verticalArrangement = Arrangement.spacedBy(CinemaSpacing.x4),
         ) {
             StatusCard(
-                isLive = app.isLive,
+                isLive = app.isAvailable,
                 switching = app.isSwitchingSource,
                 note = app.sourceNote,
             )
@@ -218,7 +218,7 @@ private fun StatusCard(
                 text = when {
                     switching -> "Switching source…"
                     isLive -> "Connected"
-                    else -> "Degraded / Offline"
+                    else -> "Network unavailable"
                 },
                 style = MaterialTheme.typography.titleSmall,
                 color = CinemaColors.TextPrimary,

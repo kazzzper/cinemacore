@@ -10,8 +10,6 @@ enum class SourceMode {
     STREAM_HYPE,
 
     GATEWAY,
-
-    DEMO,
     ;
 
     val label: String
@@ -19,7 +17,6 @@ enum class SourceMode {
             BUILT_IN -> "MovieBox (direct)"
             STREAM_HYPE -> "StreamHype (web)"
             GATEWAY -> "Gateway server"
-            DEMO -> "Bundled demo"
         }
 }
 

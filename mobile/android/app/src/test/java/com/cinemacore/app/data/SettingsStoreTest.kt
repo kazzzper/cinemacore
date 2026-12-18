@@ -53,7 +53,7 @@ class SettingsStoreTest {
         val directory = newDirectory()
         val store = newStore(directory)
 
-        store.setSource(SourceMode.DEMO)
+        store.setSource(SourceMode.BUILT_IN)
 
         assertTrue(File(directory, "settings.json").isFile)
         assertFalse(File(directory, "settings.json.tmp").exists())
@@ -85,7 +85,7 @@ class SettingsStoreTest {
     fun `apply gateway trims the url and selects the gateway source`() = runBlocking {
         val store = newStore(newDirectory())
 
-        store.setSource(SourceMode.DEMO)
+        store.setSource(SourceMode.BUILT_IN)
         val updated = store.applyGateway("  http://192.168.1.10:9000  ")
 
         assertEquals("http://192.168.1.10:9000", updated.gatewayUrl)

@@ -180,14 +180,10 @@ fun HomeScreen(
         if (allRailsHidden) R.string.home_all_hidden_message else R.string.home_empty_message,
     )
 
-    val demoSources = stringResource(R.string.home_demo_source)
     Column(
         modifier = modifier
             .fillMaxSize()
     ) {
-        if (!app.isLive) {
-            NoticeBanner(text = app.sourceNote.ifBlank { demoSources })
-        }
         HomeHeader(
             liveTvEnabled = app.settings.liveTvEnabled,
             ottHubEnabled = app.settings.ottHubEnabled,
