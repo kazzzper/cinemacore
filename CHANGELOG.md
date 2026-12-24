@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.1-beta.1] - 2026-12-24
+
+### Features
+
+- **resources:** add opt-in resource detectors for downloads and search
+
+### Documentation
+
+- **readme:** refresh landing page with branding and device status
+
 ## [0.1.0-rc.2] - 2026-12-24
 
 ### Bug Fixes
