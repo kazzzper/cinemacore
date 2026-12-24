@@ -659,3 +659,7 @@ acceptance text and the sequence.
 - 2026-12-18T16:08:41.601Z — updated T-080: screenshots: /tmp/opencode/qa (PNG + a11y dumps); report: docs/QA-android-2026-12-18.md
 - 2026-12-18T19:13:56.670Z — updated T-080: Android QA fixes: segmented .part drain + in-progress Play, local quality row and formatted sizes, 320dp nav labels, wrapped chips, capped suggestions, honest slow-load copy, onboarding card click semantics, lighter Home images; compile/unit tests/lint green
 - 2026-12-18T19:13:56.722Z — done T-080
+
+## 2026-12-24 — MovieBox H5 web-play refresh (T-078)
+
+- 2026-12-24T20:16:52.453Z — updated T-078: live MovieBox `play-info` still answers with the 23s decoy and native `subject-api/get` now returns an empty `detailUrl`; the H5 rung resolves the slug from `/wefeed-h5api-bff/detail` and plays with the raw-byte `x-fetc-url` header (`h5sec` + `0xA0`) and fixed `123moviesfree.club/detail/<slug>` referer, with no web-token bootstrap; live Android repo play returns 1080/720/480/360, Core 521 tests, Android unit tests/lint/assemble and `xtool dev build` green

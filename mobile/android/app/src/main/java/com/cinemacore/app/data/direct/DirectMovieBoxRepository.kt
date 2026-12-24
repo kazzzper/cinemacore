@@ -12,10 +12,6 @@ import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.domain.SubtitleTrack
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The built-in source: MovieBox's own JSON API, signed on this device.
@@ -333,21 +329,13 @@ class DirectMovieBoxRepository(
         return PlayInfo(streams = rank(renditions), subtitles = emptyList())
     }
 
-    /** Last path segment of the title's web detail page, required by H5 play. */
-    private suspend fun detailPagePath(subjectId: String): String? {
-        val raw = fetch(
-            "GET",
-            "/wefeed-mobile-bff/subject-api/get?subjectId=${encode(subjectId)}",
-            null,
-        )
-        val detailUrl = try {
-            Json.parseToJsonElement(raw).jsonObject["data"]?.jsonObject
-                ?.get("detailUrl")?.jsonPrimitive?.contentOrNull
-        } catch (_: Exception) {
-            null
-        } ?: return null
-        return detailUrl.substringAfterLast('/').takeIf { it.isNotEmpty() }
-    }
+    /**
+     * The title's web detail page slug, required by H5 play. The native
+     * `/subject-api/get` payload now carries an empty `detailUrl`, so the H5
+     * BFF detail endpoint is the authoritative lookup.
+     */
+    private suspend fun detailPagePath(subjectId: String): String? =
+        session.webDetailPath(subjectId)
 
     // MARK: - Rung 3: UGC
 

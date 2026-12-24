@@ -70,6 +70,8 @@ class MovieBoxSession(
     private val deviceId: String = DeviceId.generate(),
     region: String = ProviderRegion.DEFAULT_CODE,
     private val now: () -> Long = { System.currentTimeMillis() },
+    private val webDomains: List<String> = WEB_PLAY_DOMAINS,
+    private val rawHttp: RawHttpClient = RawHttpClient(),
 ) {
 
     private data class Identity(
@@ -120,8 +122,6 @@ class MovieBoxSession(
     private val loginLock = Mutex()
 
     private var token = ""
-    private var webToken = ""
-    private val webDeviceId: String = deviceId
     private var hostIndex = 0
     private val cache = LinkedHashMap<String, CacheEntry>()
 
@@ -180,14 +180,43 @@ class MovieBoxSession(
     }
 
     /**
+     * Resolves the title's web detail page slug for the H5 play endpoint.
+     *
+     * The native `/subject-api/get` payload now carries an empty `detailUrl`,
+     * so the H5 BFF detail endpoint is the authoritative lookup. The request
+     * uses [RawHttpClient] because `x-fetc-url` must end in raw byte `0xA0`,
+     * which OkHttp strips/re-encodes. Returns null when every domain misses.
+     */
+    suspend fun webDetailPath(subjectId: String): String? {
+        val encodedId = java.net.URLEncoder.encode(subjectId, Charsets.UTF_8.name())
+        for (domain in webDomains) {
+            val base = domain.trimEnd('/')
+            val response = try {
+                rawHttp.get(
+                    "$base/wefeed-h5api-bff/detail?subjectId=$encodedId",
+                    webHeaders("$WEB_REFERER_ORIGIN/"),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                continue
+            }
+            if (response.status != 200) continue
+            val path = parseWebDetailPath(response.body)?.takeIf { it.isNotBlank() } ?: continue
+            return path
+        }
+        return null
+    }
+
+    /**
      * Resolves streams through the web H5 play endpoint.
      *
      * The native `play-info` endpoint answers every guest identity with the
      * 23-second update decoy, and the UGC/resource rungs are empty too. The
-     * web domains still return the real signed MP4s with the current
-     * `mbox.in` identity, a bearer token from the bootstrap endpoint and the
-     * detail page slug. Returns null when the rung produced nothing, so the
-     * repository keeps its native ladder as the fallback.
+     * web domains still return the real signed MP4s when asked with the H5
+     * `x-fetc-url` header and a detail-page referer carrying the slug; no
+     * bearer token is required. Returns null when the rung produced nothing,
+     * so the repository keeps its native ladder as the fallback.
      */
     suspend fun webPlayStreams(
         subjectId: String,
@@ -199,98 +228,49 @@ class MovieBoxSession(
         val se = (season ?: 0).coerceAtLeast(0)
         val ep = (episode ?: 0).coerceAtLeast(0)
         val encodedPath = java.net.URLEncoder.encode(detailPath, Charsets.UTF_8.name())
-        val token = webToken() ?: return null
-        for (domain in WEB_PLAY_DOMAINS) {
-            val url = "$domain/wefeed-h5api-bff/subject/play?subjectId=$subjectId&se=$se&ep=$ep" +
+        val referer = "$WEB_REFERER_ORIGIN/detail/$detailPath"
+        for (domain in webDomains) {
+            val base = domain.trimEnd('/')
+            val url = "$base/wefeed-h5api-bff/subject/play?subjectId=$subjectId&se=$se&ep=$ep" +
                 "&detailPath=$encodedPath&streamSignType=1&supportCodecs%5Bhevc%5D=1&supportCodecs%5Bh264%5D=1"
-            val request = try {
-                Request.Builder()
-                    .url(url)
-                    .header("User-Agent", WEB_USER_AGENT)
-                    .header("Referer", "$domain/movies/$detailPath?id=$subjectId&type=/movie/detail&detailSe=&detailEp=&lang=en")
-                    .header("Accept", "application/json")
-                    .header("X-Client-Info", "{\"timezone\":\"Asia/Calcutta\"}")
-                    .header("X-Request-Lang", "en")
-                    .header("X-Vip-Restrict", "0")
-                    .header("X-No-High-Risk-Restrict", "0")
-                    .header("X-Source", "moviebox")
-                    .header("Authorization", "Bearer $token")
-                    .get()
-                    .build()
-            } catch (_: IllegalArgumentException) {
-                continue
-            }
             val response = try {
-                execute(request)
-            } catch (error: CancellationException) {
-                throw error
+                rawHttp.get(url, webHeaders(referer))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 continue
             }
             if (response.status != 200) continue
-            val streams = parseWebStreams(response.data, "$domain/")
+            val streams = parseWebStreams(response.body, "$base/")
             if (streams.isNotEmpty()) return streams
         }
         return null
     }
 
-    private suspend fun webToken(): String? {
-        synchronized(stateLock) { webToken }.takeIf { it.isNotEmpty() }?.let { return it }
-        val url = "https://apig.inmoviebox.com/wefeed-mobile-bff/tab/ranking-list" +
-            "?categoryType=4516404531735022304&host=apig.inmoviebox.com&page=1&perPage=1&tabId=0"
-        val ts = now()
-        val signed = MovieBoxSigning.headers(method = "GET", url = url, body = "", tsMillis = ts)
-        val stamp = "${ts / 1000}${(ts % 1000).toString().padStart(3, '0')}000${(0..999).random()}"
-        val buildTag = stamp + "." + MovieBoxSigning.md5Hex(WEB_BUILD_CERT + "oneroom" + stamp)
-        val info = "{\"package_name\":\"com.community.mbox.in\",\"version_name\":\"4.0.03.0920.03\"," +
-            "\"version_code\":50020130,\"os\":\"android\",\"os_version\":\"14\"," +
-            "\"device_id\":\"$webDeviceId\",\"install_store\":\"official\"," +
-            "\"gaid\":\"1b2212c1-dadf-43c3-a0c8-bd6ce48ae22d\",\"brand\":\"Google\",\"model\":\"Pixel 8\"," +
-            "\"system_language\":\"en\",\"net\":\"NETWORK_WIFI\",\"region\":\"IN\"," +
-            "\"timezone\":\"Asia/Calcutta\",\"sp_code\":\"\",\"X-Client-Build\":\"$buildTag\"}"
-        val request = try {
-            Request.Builder()
-                .url(url)
-                .header("user-agent", WEB_NATIVE_USER_AGENT)
-                .header("accept", signed.accept)
-                .header("content-type", signed.contentType)
-                .header("connection", "keep-alive")
-                .header("x-client-token", signed.clientToken)
-                .header("x-tr-signature", signed.trSignature)
-                .header("x-client-info", info)
-                .header("x-client-status", "0")
-                .header("x-client-build", buildTag)
-                .header("x-timestamp", ts.toString())
-                .header("x-m-version", "4.0.03.0920.03")
-                .header("x-sign-version", "2.0")
-                .header("x-play-mode", "2")
-                .header("appid", "4U01pxRu278GqCZKY9")
-                .header("region", "IN")
-                .header("lang", "en")
-                .header("os", "android")
-                .header("referer", "https://apig.inmoviebox.com/")
-                .get()
-                .build()
-        } catch (_: IllegalArgumentException) {
-            return null
-        }
-        val response = try {
-            execute(request)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            return null
-        }
-        if (response.status != 200) return null
-        val token = response.userHeader?.let { raw ->
-            try {
-                Json.parseToJsonElement(raw).jsonObject["token"]?.jsonPrimitive?.contentOrNull
-            } catch (_: Exception) {
-                null
-            }
-        }?.takeIf { it.isNotEmpty() } ?: return null
-        synchronized(stateLock) { webToken = token }
-        return token
+    private fun webHeaders(referer: String): List<RawHeader> = listOf(
+        RawHeader.text("User-Agent", WEB_USER_AGENT),
+        RawHeader.text("Accept", "application/json"),
+        RawHeader.text("Accept-Encoding", "identity"),
+        RawHeader.text("Connection", "close"),
+        RawHeader.text("Referer", referer),
+        RawHeader.text("X-Client-Info", """{"timezone":"Asia/Calcutta"}"""),
+        RawHeader.text("X-Request-Lang", "en"),
+        RawHeader("x-fetc-url", FETC_URL_VALUE),
+    )
+
+    /** Reads the height from `1080` or `1920x1080`; the web API sends the former. */
+    internal fun webHeight(resolutions: String): Int {
+        val tail = resolutions.split('x', 'X').lastOrNull() ?: resolutions
+        return Regex("\\d+").find(tail)?.value?.toIntOrNull() ?: 0
+    }
+
+    internal fun parseWebDetailPath(data: ByteArray): String? = try {
+        Json.parseToJsonElement(data.decodeToString())
+            .jsonObject["data"]?.jsonObject
+            ?.get("subject")?.jsonObject
+            ?.get("detailPath")?.jsonPrimitive?.contentOrNull
+    } catch (_: Exception) {
+        null
     }
 
     private fun parseWebStreams(
@@ -315,7 +295,7 @@ class MovieBoxSession(
             val duration = item["duration"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
             if (duration != null && duration in 1..89) continue
             val resolutions = item["resolutions"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val height = Regex("\\d+").findAll(resolutions).mapNotNull { it.value.toIntOrNull() }.maxOrNull() ?: 0
+            val height = webHeight(resolutions)
             val quality = if (height > 0) "${height}p" else "Auto"
             if (!seen.add("$quality\u0000$url")) continue
             out += com.cinemacore.app.domain.StreamRendition(
@@ -546,17 +526,15 @@ class MovieBoxSession(
             "https://123moviesfree.club",
             "https://movie-box.co",
             "https://movieboxonline.net",
-            "https://sflix.film",
             "https://h5-api.aoneroom.com",
             "https://netnaija.film",
             "https://movieboxhd.net",
         )
-        private const val WEB_NATIVE_USER_AGENT =
-            "com.community.mbox.in/50020130 (Linux; U; Android 14; en_IN; Pixel 8; Build/UD1A.230803.041; Cronet/145.0.7582.0)"
+        private const val WEB_REFERER_ORIGIN = "https://123moviesfree.club"
         private const val WEB_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36"
-        private const val WEB_BUILD_CERT =
-            "03d4b741632d136bc23e2de4c6adcdb7712f1980b619c183221801730bbd0410"
+        private val FETC_URL_VALUE =
+            "h5sec".toByteArray(Charsets.US_ASCII) + byteArrayOf(0xA0.toByte())
 
         private const val GUEST_LOGIN_PATH = "/wefeed-mobile-bff/user-api/visitor-login"
         private const val MAX_RESPONSE_BYTES = 8 shl 20
