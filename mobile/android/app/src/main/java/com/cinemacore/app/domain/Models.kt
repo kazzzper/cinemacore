@@ -79,7 +79,20 @@ data class CastMember(
 data class ResourceDetector(
     val resourceId: String,
     val name: String,
-)
+    /** Detector that found the resource, e.g. `thenkiri`; null for MovieBox dubs. */
+    val provider: String? = null,
+    /** `download` for a detector file; never played. */
+    val kind: String? = null,
+    /** Detector download page (gate); the device resolves it at download time. */
+    val url: String? = null,
+    val quality: String? = null,
+    val size: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+) {
+    val isDownload: Boolean
+        get() = kind == "download" && !url.isNullOrBlank()
+}
 
 @Serializable
 data class Section(

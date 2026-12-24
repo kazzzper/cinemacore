@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -21,6 +22,8 @@ import (
 	"github.com/solo12345689/cinemacore/core/provider"
 	"github.com/solo12345689/cinemacore/core/provider/moviebox"
 	"github.com/solo12345689/cinemacore/core/provider/streamhype"
+	"github.com/solo12345689/cinemacore/core/resources"
+	"github.com/solo12345689/cinemacore/core/resources/thenkiri"
 	"github.com/solo12345689/cinemacore/core/session"
 	"github.com/solo12345689/cinemacore/server"
 )
@@ -51,12 +54,19 @@ func main() {
 		os.Exit(1)
 	}
 
+	resRegistry, err := buildResources(log)
+	if err != nil {
+		log.Error("resource configuration failed", "err", err)
+		os.Exit(1)
+	}
+
 	srv := server.New(server.Options{
-		Catalog:  catalog.New(providers...),
-		Version:  version,
-		SpecPath: envOr("CINEMACORE_SPEC", "contracts/openapi.yaml"),
-		Logger:   log,
-		Session:  mbClient,
+		Catalog:   catalog.New(providers...),
+		Version:   version,
+		SpecPath:  envOr("CINEMACORE_SPEC", "contracts/openapi.yaml"),
+		Logger:    log,
+		Session:   mbClient,
+		Resources: resRegistry,
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -105,6 +115,38 @@ func buildProviders(log *slog.Logger, mbClient *session.Client) ([]provider.Prov
 	default:
 		return nil, fmt.Errorf("unknown CINEMACORE_PROVIDER %q: want moviebox, streamhype or all", os.Getenv("CINEMACORE_PROVIDER"))
 	}
+}
+
+// buildResources resolves CINEMACORE_RESOURCES (comma-separated detector
+// names; empty = off). When off no detector exists, so the route is not
+// mounted and no upstream request is ever made.
+func buildResources(log *slog.Logger) (*resources.Registry, error) {
+	raw := strings.TrimSpace(os.Getenv("CINEMACORE_RESOURCES"))
+	if raw == "" {
+		return nil, nil
+	}
+	list := make([]resources.Detector, 0)
+	for _, part := range strings.Split(raw, ",") {
+		token := strings.TrimSpace(part)
+		if token == "" {
+			continue
+		}
+		switch token {
+		case thenkiri.ID:
+			list = append(list, thenkiri.New(&http.Client{Timeout: 8 * time.Second}))
+		default:
+			return nil, fmt.Errorf("unknown CINEMACORE_RESOURCES %q: want thenkiri", token)
+		}
+	}
+	if len(list) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(list))
+	for _, d := range list {
+		ids = append(ids, d.ID())
+	}
+	log.Info("resource detectors enabled", "detectors", strings.Join(ids, ","))
+	return resources.NewRegistry(log, list...), nil
 }
 
 // newMovieboxClient boots the signed session client and warms the guest

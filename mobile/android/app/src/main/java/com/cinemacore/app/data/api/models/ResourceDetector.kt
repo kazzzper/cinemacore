@@ -21,10 +21,17 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Contextual
 
 /**
- * One provider playable mirror/upload resource for a title.
+ * One resource for a title. MovieBox fills resourceId + name only. A resource detector fills provider, kind, url and the file metadata; its `kind` is `download`, so it is never treated as a playable stream.
  *
  * @param resourceId 
  * @param name 
+ * @param provider Detector that found the resource, e.g. `thenkiri`.
+ * @param kind How the resource is used. `download` is a file found by a resource detector; never hand it to the player.
+ * @param url Detector download page (gate). Never a direct file link.
+ * @param quality 
+ * @param propertySize 
+ * @param season 
+ * @param episode 
  */
 @Serializable
 
@@ -34,10 +41,43 @@ data class ResourceDetector (
     val resourceId: kotlin.String,
 
     @SerialName(value = "name")
-    val name: kotlin.String
+    val name: kotlin.String,
+
+    /* Detector that found the resource, e.g. `thenkiri`. */
+    @SerialName(value = "provider")
+    val provider: kotlin.String? = null,
+
+    /* How the resource is used. `download` is a file found by a resource detector; never hand it to the player. */
+    @SerialName(value = "kind")
+    val kind: ResourceDetector.Kind? = null,
+
+    /* Detector download page (gate). Never a direct file link. */
+    @SerialName(value = "url")
+    val url: kotlin.String? = null,
+
+    @SerialName(value = "quality")
+    val quality: kotlin.String? = null,
+
+    @SerialName(value = "size")
+    val propertySize: kotlin.String? = null,
+
+    @SerialName(value = "season")
+    val season: kotlin.Int? = null,
+
+    @SerialName(value = "episode")
+    val episode: kotlin.Int? = null
 
 ) {
 
+    /**
+     * How the resource is used. `download` is a file found by a resource detector; never hand it to the player.
+     *
+     * Values: DOWNLOAD
+     */
+    @Serializable
+    enum class Kind(val value: kotlin.String) {
+        @SerialName(value = "download") DOWNLOAD("download");
+    }
 
 }
 

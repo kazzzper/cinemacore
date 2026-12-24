@@ -90,6 +90,25 @@ struct PlaybackPreferencesScreen: View {
                     .fill(theme.surface.color)
             )
 
+            Toggle(
+                "Find downloads (resource detectors)",
+                isOn: Binding(
+                    get: { app.settings.resourceDetectorsEnabled },
+                    set: { value in
+                        Task { await app.updateSettings { $0.resourceDetectorsEnabled = value } }
+                    }
+                )
+            )
+            .tint(theme.brand.color)
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(theme.surface.color)
+            )
+            Text("Finds download files from third-party sites. Off by default; files may be slow or unavailable.")
+                .font(.caption)
+                .foregroundStyle(theme.textSecondary.color)
+
             Text("The quality a title starts on. A source that does not offer it falls back to the next best rendition.")
                 .font(.caption)
                 .foregroundStyle(theme.textSecondary.color)

@@ -36,11 +36,24 @@ type Dub struct {
 	Original     bool   `json:"isOriginal,omitempty"`
 }
 
-// ResourceDetector is one provider playable mirror/upload resource.
+// ResourceDetector is one resource for a title. MovieBox fills ResourceID and
+// Name only. A resource detector fills Provider, Kind, URL and file metadata;
+// KindDownload marks a file that is never handed to the player.
 type ResourceDetector struct {
 	ResourceID string `json:"resourceId"`
 	Name       string `json:"name"`
+	Provider   string `json:"provider,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	URL        string `json:"url,omitempty"`
+	Quality    string `json:"quality,omitempty"`
+	Size       string `json:"size,omitempty"`
+	Season     int    `json:"season,omitempty"`
+	Episode    int    `json:"episode,omitempty"`
 }
+
+// KindDownload marks a resource detector result that is downloaded, never
+// played.
+const KindDownload = "download"
 
 // Episode identifies one season/episode of a series subject.
 type Episode struct {

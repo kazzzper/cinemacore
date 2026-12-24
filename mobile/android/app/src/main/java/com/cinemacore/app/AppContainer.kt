@@ -12,6 +12,7 @@ import com.cinemacore.app.data.FeatureTracker
 import com.cinemacore.app.data.FreeSubtitles
 import com.cinemacore.app.data.GatewayCatalogRepository
 import com.cinemacore.app.data.LibraryStore
+import com.cinemacore.app.data.ResourceGateResolver
 import com.cinemacore.app.data.SettingsStore
 import com.cinemacore.app.data.SourceResolution
 import com.cinemacore.app.data.SubtitleCache
@@ -57,6 +58,7 @@ class AppContainer(context: Context) {
         it.configure(settings.value.downloadTuning)
     }
     val freeSubtitles = FreeSubtitles(okHttp)
+    val resourceGate = ResourceGateResolver(okHttp)
 
     private val resolver = CatalogResolver(
         http = okHttp,

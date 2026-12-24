@@ -1,0 +1,65 @@
+import Foundation
+import Testing
+@testable import CinemacoreCore
+
+private struct GateVectors: Decodable {
+    let gate_html: String
+    let gate_fields: [String: String]
+    let direct_html: String
+    let direct_url: String
+}
+
+private func loadGateVectors() throws -> GateVectors {
+    var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    for _ in 0..<10 {
+        let candidate = dir.appendingPathComponent("contracts/resource-gate-vectors.json")
+        if FileManager.default.fileExists(atPath: candidate.path) {
+            return try JSONDecoder().decode(GateVectors.self, from: Data(contentsOf: candidate))
+        }
+        dir = dir.deletingLastPathComponent()
+    }
+    throw NSError(domain: "ResourceGateTests", code: 1, userInfo: [
+        NSLocalizedDescriptionKey: "contracts/resource-gate-vectors.json not found",
+    ])
+}
+
+@Test func gateVectors_parseGateFormAndDirectLink() throws {
+    let vectors = try loadGateVectors()
+    let fields = try #require(ResourceGateResolver.gateForm(from: vectors.gate_html))
+    for (key, value) in vectors.gate_fields {
+        #expect(fields[key] == value)
+    }
+    let direct = try #require(ResourceGateResolver.directLink(from: vectors.direct_html))
+    #expect(direct.absoluteString == vectors.direct_url)
+}
+
+@Test func gateParser_rejectsPagesWithoutFormOrWrongHost() {
+    #expect(ResourceGateResolver.gateForm(from: "<html><body>no form</body></html>") == nil)
+    let wrong = #"<a href="https://downloadwella.com/other/page.html">x</a>"#
+    #expect(ResourceGateResolver.directLink(from: wrong) == nil)
+}
+
+@Test func resourceDetector_decodesDetectorFieldsAndKeepsDubFields() throws {
+    let json = Data(#"""
+    {"resourceId":"thenkiri:code/file.mkv","name":"file.mkv","provider":"thenkiri",
+     "kind":"download","url":"https://downloadwella.com/code/file.mkv.html",
+     "quality":"1080p","size":"2 GB","season":1,"episode":2}
+    """#.utf8)
+    let item = try JSONDecoder().decode(ResourceDetector.self, from: json)
+    #expect(item.isDownload)
+    #expect(item.quality == "1080p")
+    #expect(item.season == 1 && item.episode == 2)
+
+    let dub = try JSONDecoder().decode(
+        ResourceDetector.self,
+        from: Data(#"{"resourceId":"dub_1","name":"Hindi"}"#.utf8)
+    )
+    #expect(!dub.isDownload)
+    #expect(dub.isDub)
+}
+
+@Test func settings_resourceDetectorsDefaultOff() throws {
+    #expect(LibrarySettings().resourceDetectorsEnabled == false)
+    let decoded = try JSONDecoder().decode(LibrarySettings.self, from: Data("{}".utf8))
+    #expect(decoded.resourceDetectorsEnabled == false)
+}

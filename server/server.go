@@ -16,16 +16,18 @@ import (
 	"github.com/solo12345689/cinemacore/core/catalog"
 	"github.com/solo12345689/cinemacore/core/models"
 	"github.com/solo12345689/cinemacore/core/provider"
+	"github.com/solo12345689/cinemacore/core/resources"
 	"github.com/solo12345689/cinemacore/core/session"
 )
 
 // Server is the HTTP surface for the catalog.
 type Server struct {
-	cat      *catalog.Catalog
-	version  string
-	specPath string
-	log      *slog.Logger
-	session  *session.Client
+	cat       *catalog.Catalog
+	version   string
+	specPath  string
+	log       *slog.Logger
+	session   *session.Client
+	resources *resources.Registry
 }
 
 // Options configures a Server.
@@ -36,6 +38,9 @@ type Options struct {
 	Logger   *slog.Logger
 	// Session backs the opt-in add-on routes; nil leaves the routes unmounted.
 	Session *session.Client
+	// Resources backs the opt-in resource detector route; nil or empty leaves
+	// the route unmounted.
+	Resources *resources.Registry
 }
 
 // New builds a Server.
@@ -43,7 +48,7 @@ func New(o Options) *Server {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
-	return &Server{cat: o.Catalog, version: o.Version, specPath: o.SpecPath, log: o.Logger, session: o.Session}
+	return &Server{cat: o.Catalog, version: o.Version, specPath: o.SpecPath, log: o.Logger, session: o.Session, resources: o.Resources}
 }
 
 // Handler returns the routed HTTP handler.
@@ -71,7 +76,47 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET /v1/addons/live/channels", s.liveChannels)
 		mux.HandleFunc("GET /v1/addons/live/channels/{id}", s.liveChannel)
 	}
+	if s.resources != nil && s.resources.Len() > 0 {
+		mux.HandleFunc("GET /v1/resources", s.resourcesHandler)
+	}
 	return mux
+}
+
+// resourcesHandler answers with the files enabled detectors find. An empty
+// list is a normal answer; the route exists only when a detector is enabled.
+func (s *Server) resourcesHandler(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	title := q.Get("title")
+	if title == "" {
+		writeErr(w, http.StatusBadRequest, "missing_title", "query parameter title is required")
+		return
+	}
+	year, err := intParam(q.Get("year"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_year", err.Error())
+		return
+	}
+	season, err := intParam(q.Get("season"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_season", err.Error())
+		return
+	}
+	episode, err := intParam(q.Get("episode"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_episode", err.Error())
+		return
+	}
+	items, err := s.resources.Find(r.Context(), resources.Request{
+		Title: title, Year: year, Season: season, Episode: episode, Kind: q.Get("kind"),
+	})
+	if err != nil {
+		s.fail(w, "resources", err)
+		return
+	}
+	if items == nil {
+		items = []models.ResourceDetector{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 // discovery answers with an empty list when the provider has no curated feed.

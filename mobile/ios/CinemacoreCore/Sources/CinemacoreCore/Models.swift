@@ -159,17 +159,46 @@ public struct Dub: Identifiable, Hashable, Sendable, Codable {
     }
 }
 
-/// One selectable playback resource the provider offers (a mirror/upload variant).
+/// One resource for a title. MovieBox fills resourceId + name only (its dub
+/// list). A resource detector fills provider, kind, url and file metadata;
+/// kind == "download" is a file found by a detector and is never played.
 public struct ResourceDetector: Identifiable, Hashable, Sendable, Codable {
     public let resourceId: String
     public let name: String
+    public let provider: String?
+    public let kind: String?
+    public let url: String?
+    public let quality: String?
+    public let size: String?
+    public let season: Int?
+    public let episode: Int?
 
-    public init(resourceId: String, name: String) {
+    public init(
+        resourceId: String,
+        name: String,
+        provider: String? = nil,
+        kind: String? = nil,
+        url: String? = nil,
+        quality: String? = nil,
+        size: String? = nil,
+        season: Int? = nil,
+        episode: Int? = nil
+    ) {
         self.resourceId = resourceId
         self.name = name
+        self.provider = provider
+        self.kind = kind
+        self.url = url
+        self.quality = quality
+        self.size = size
+        self.season = season
+        self.episode = episode
     }
 
     public var id: String { resourceId }
+
+    /// A detector result: the gate page the device resolves at download time.
+    public var isDownload: Bool { kind == "download" && url != nil }
 
     /// The provider marks dubs in the identifier, not reliably in the label.
     public var isDub: Bool {

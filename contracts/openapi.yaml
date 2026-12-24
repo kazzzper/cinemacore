@@ -18,6 +18,8 @@ tags:
     description: Per-title detail, episode trees and playback resolution.
   - name: addon-live-tv
     description: Opt-in Live TV add-on routes (mounted only with CINEMACORE_ADDONS=live-tv).
+  - name: resources
+    description: Opt-in resource detectors (mounted only when CINEMACORE_RESOURCES names one).
 # Unauthenticated by design: this runs on localhost, and on the user's own
 # gateway in the app. Declared explicitly so the contract says so rather
 # than leaving the auth model undefined.
@@ -272,6 +274,54 @@ paths:
                   items:
                     type: array
                     items: { type: string }
+        "400":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Upstream"
+  /v1/resources:
+    get:
+      tags: [resources]
+      summary: Downloadable files found by enabled resource detectors
+      operationId: resources
+      description: |
+        Files that enabled resource detectors find for a title. `url` is the
+        detector's download page (gate), never a direct file link: the final
+        link is bound to the requesting device and expires, so the device
+        resolves the gate at download time. An empty list is a normal answer.
+        A `kind` of `download` must never be handed to the player.
+      parameters:
+        - name: title
+          in: query
+          required: true
+          schema: { type: string }
+        - name: year
+          in: query
+          required: false
+          schema: { type: integer }
+        - name: season
+          in: query
+          required: false
+          schema: { type: integer }
+        - name: episode
+          in: query
+          required: false
+          schema: { type: integer }
+        - name: kind
+          in: query
+          required: false
+          schema: { type: string, enum: [movie, series] }
+      responses:
+        "200":
+          description: Detected download resources; an empty list when none match
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/ResourceDetector" }
         "400":
           $ref: "#/components/responses/Error"
         "502":
@@ -639,11 +689,30 @@ components:
         total: { type: integer }
     ResourceDetector:
       type: object
-      description: One provider playable mirror/upload resource for a title.
+      description: >-
+        One resource for a title. MovieBox fills resourceId + name only. A
+        resource detector fills provider, kind, url and the file metadata; its
+        `kind` is `download`, so it is never treated as a playable stream.
       required: [resourceId, name]
       properties:
         resourceId: { type: string }
         name: { type: string }
+        provider:
+          type: string
+          description: Detector that found the resource, e.g. `thenkiri`.
+        kind:
+          type: string
+          description: >-
+            How the resource is used. `download` is a file found by a resource
+            detector; never hand it to the player.
+          enum: [download]
+        url:
+          type: string
+          description: Detector download page (gate). Never a direct file link.
+        quality: { type: string }
+        size: { type: string }
+        season: { type: integer }
+        episode: { type: integer }
     Season:
       type: object
       required: [number, episodes]

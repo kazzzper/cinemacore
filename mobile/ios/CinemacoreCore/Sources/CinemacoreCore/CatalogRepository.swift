@@ -40,6 +40,14 @@ public protocol CatalogRepository: Sendable {
     func liveChannels(country: String, page: Int) async throws(CinemacoreError) -> LiveChannelPage
     /// T-068: one row per streaming service the catalogue exposes; empty rows hidden.
     func ott() async throws(CinemacoreError) -> [Section]
+    /// Opt-in resource detectors: download gate pages for a title. Empty hides
+    /// the downloads block; the URL is resolved on the device at download time.
+    func resourceDetectors(
+        title: String,
+        year: Int?,
+        season: Int?,
+        episode: Int?
+    ) async throws(CinemacoreError) -> [ResourceDetector]
 
     /// Where the data came from, shown in Settings.
     var sourceName: String { get }
@@ -82,6 +90,13 @@ extension CatalogRepository {
     }
 
     public func ott() async throws(CinemacoreError) -> [Section] { [] }
+
+    public func resourceDetectors(
+        title: String,
+        year: Int?,
+        season: Int?,
+        episode: Int?
+    ) async throws(CinemacoreError) -> [ResourceDetector] { [] }
 }
 
 /// A catalogue that cannot answer because the source is unreachable.
@@ -173,6 +188,24 @@ public struct RemoteCatalogRepository: CatalogRepository {
         return response.items
     }
 
+    public func resourceDetectors(
+        title: String,
+        year: Int?,
+        season: Int?,
+        episode: Int?
+    ) async throws(CinemacoreError) -> [ResourceDetector] {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        var query = ["title": trimmed]
+        if let year, year > 0 { query["year"] = String(year) }
+        if let season, season > 0 { query["season"] = String(season) }
+        if let episode, episode > 0 { query["episode"] = String(episode) }
+        let response: ResourceListResponse = try await client.send(
+            APIRequest(path: "/v1/resources", query: query)
+        )
+        return response.items
+    }
+
     public func searchSubtitles(query: String) async throws(CinemacoreError) -> [CaptionHit] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
@@ -245,6 +278,7 @@ public struct RemoteCatalogRepository: CatalogRepository {
     struct SeasonsResponse: Decodable, Sendable { let seasons: [Season] }
     struct SuggestionsResponse: Decodable, Sendable { let items: [String] }
     struct RelatedResponse: Decodable, Sendable { let items: [Subject] }
+    struct ResourceListResponse: Decodable, Sendable { let items: [ResourceDetector] }
     struct CaptionSearchResponse: Decodable, Sendable { let items: [CaptionHit] }
     struct FiltersResponse: Decodable, Sendable { let groups: [FilterGroup] }
     struct LiveCountriesResponse: Decodable, Sendable { let items: [LiveCountry] }

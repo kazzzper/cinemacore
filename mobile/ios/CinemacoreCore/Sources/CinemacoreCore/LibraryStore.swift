@@ -83,6 +83,9 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
     public var liveTvEnabled: Bool
     /// OTT Hub icon visibility on Home top bar, default on.
     public var ottHubEnabled: Bool
+    /// Opt-in resource detectors (download files from third-party sites),
+    /// default off. Off means no detector request and no downloads UI.
+    public var resourceDetectorsEnabled: Bool
     /// User-defined watchlist categories for organizing saved titles.
     public var watchlistCategories: [String]
     /// T-069 Stremio addon URLs installed on the device; Cinemeta is preinstalled.
@@ -115,6 +118,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         providerRegion: String = ProviderRegion.defaultCode,
         liveTvEnabled: Bool = true,
         ottHubEnabled: Bool = true,
+        resourceDetectorsEnabled: Bool = false,
         watchlistCategories: [String] = ["Favorites", "Watch Tonight", "Weekend"],
         stremioAddonUrls: [String] = StremioProtocol.defaultAddons,
         hasCompletedOnboarding: Bool = false
@@ -140,6 +144,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         self.providerRegion = ProviderRegion.code(providerRegion)
         self.liveTvEnabled = liveTvEnabled
         self.ottHubEnabled = ottHubEnabled
+        self.resourceDetectorsEnabled = resourceDetectorsEnabled
         self.watchlistCategories = watchlistCategories
         self.stremioAddonUrls = stremioAddonUrls
         self.hasCompletedOnboarding = hasCompletedOnboarding
@@ -156,7 +161,7 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         case videoQuality
         case watchlistSortKey, watchlistSortAscending
         case downloadSortKey, downloadSortAscending, downloadGrouping, downloadGroupingMigrated
-        case maxConcurrentDownloads, connectionsPerFile, providerRegion, liveTvEnabled, ottHubEnabled, watchlistCategories, stremioAddonUrls
+        case maxConcurrentDownloads, connectionsPerFile, providerRegion, liveTvEnabled, ottHubEnabled, resourceDetectorsEnabled, watchlistCategories, stremioAddonUrls
         case hasCompletedOnboarding
     }
 
@@ -219,6 +224,10 @@ public struct LibrarySettings: Codable, Hashable, Sendable {
         )
         liveTvEnabled = try container.decodeIfPresent(Bool.self, forKey: .liveTvEnabled) ?? true
         ottHubEnabled = try container.decodeIfPresent(Bool.self, forKey: .ottHubEnabled) ?? true
+        resourceDetectorsEnabled = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .resourceDetectorsEnabled
+        ) ?? false
         watchlistCategories = try container.decodeIfPresent([String].self, forKey: .watchlistCategories)
             ?? ["Favorites", "Watch Tonight", "Weekend"]
         stremioAddonUrls = try container.decodeIfPresent([String].self, forKey: .stremioAddonUrls)

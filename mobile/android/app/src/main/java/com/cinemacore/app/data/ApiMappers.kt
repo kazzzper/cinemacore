@@ -111,6 +111,13 @@ object ApiMappers {
         com.cinemacore.app.domain.ResourceDetector(
             resourceId = value.resourceId,
             name = value.name,
+            provider = value.provider,
+            kind = value.kind?.value,
+            url = value.url,
+            quality = value.quality,
+            size = value.propertySize,
+            season = value.season,
+            episode = value.episode,
         )
 }
 

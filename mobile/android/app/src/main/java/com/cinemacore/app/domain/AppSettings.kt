@@ -144,6 +144,8 @@ data class AppSettings(
     /** T-070 add-on flag, default off. Off means no tab and zero Live TV requests. */
     val liveTvEnabled: Boolean = true,
     val ottHubEnabled: Boolean = true,
+    /** Opt-in resource detectors (download files from third-party sites), default off. */
+    val resourceDetectorsEnabled: Boolean = false,
     val watchlistCategories: List<String> = listOf("Favorites", "Watch Tonight", "Weekend"),
     /** T-069 Stremio addon URLs installed on the device; Cinemeta is preinstalled. */
     val stremioAddonUrls: List<String> = listOf("https://v3-cinemeta.strem.io"),

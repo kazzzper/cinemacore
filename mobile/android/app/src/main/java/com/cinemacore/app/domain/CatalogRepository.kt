@@ -64,4 +64,15 @@ interface CatalogRepository {
 
     /** T-068: one row per streaming service the catalogue exposes; empty rows hidden. */
     suspend fun ott(): List<Section> = emptyList()
+
+    /**
+     * Opt-in resource detectors: download gate pages for a title. Empty hides
+     * the downloads block; the gate is resolved on the device at download time.
+     */
+    suspend fun resourceDetectors(
+        title: String,
+        year: Int?,
+        season: Int?,
+        episode: Int?,
+    ): List<ResourceDetector> = emptyList()
 }

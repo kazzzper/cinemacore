@@ -221,6 +221,33 @@ fun PlaybackPreferencesScreen(
                     onCheckedChange = { enabled -> scope.launch { app.setOttHubEnabled(enabled) } },
                 )
             }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CinemaColors.Surface)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Find downloads (resource detectors)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CinemaColors.TextPrimary,
+                    )
+                    Text(
+                        text = "Finds download files from third-party sites. Off by default.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CinemaColors.TextSecondary,
+                    )
+                }
+                Switch(
+                    checked = app.settings.resourceDetectorsEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch { app.setResourceDetectorsEnabled(enabled) }
+                    },
+                )
+            }
             RegionSection(app)
             DownloadLimitsSection(app)
             Spacer(Modifier.height(12.dp))

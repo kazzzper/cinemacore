@@ -93,6 +93,26 @@ class GatewayCatalogRepository(
 
     override suspend fun discovery(): List<Subject> = rawGet<SubjectItems>("/v1/discovery").items
 
+    override suspend fun resourceDetectors(
+        title: String,
+        year: Int?,
+        season: Int?,
+        episode: Int?,
+    ): List<com.cinemacore.app.domain.ResourceDetector> {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val parts = mutableListOf("title=" + java.net.URLEncoder.encode(trimmed, "UTF-8"))
+        year?.takeIf { it > 0 }?.let { parts += "year=$it" }
+        season?.takeIf { it > 0 }?.let { parts += "season=$it" }
+        episode?.takeIf { it > 0 }?.let { parts += "episode=$it" }
+        return rawGet<ResourceItems>("/v1/resources?" + parts.joinToString("&")).items
+    }
+
+    @Serializable
+    private data class ResourceItems(
+        val items: List<com.cinemacore.app.domain.ResourceDetector> = emptyList(),
+    )
+
     override suspend fun searchSubtitles(query: String): List<com.cinemacore.app.domain.CaptionHit> {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return emptyList()
