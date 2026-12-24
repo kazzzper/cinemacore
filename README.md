@@ -1,16 +1,79 @@
-# Cinemacore
+<p align="center">
+  <img src="public/icon.jpg" alt="Cinemacore glass play logo" width="280">
+</p>
 
-A single Go core, a REST API, and native clients for one movie product. Signing, sessions, providers, catalog, caching and downloads live once in `core/`; every surface is thin, and each client talks to the same contract.
+<h1 align="center">Cinemacore</h1>
 
-## What it does
+<p align="center">
+  <b>Movies, series, and live TV — native on iOS and Android, powered by one Go core.</b><br>
+  A content-first streaming experience with first-class playback, offline downloads, and a contract-driven gateway.
+</p>
 
-- **Gateway** — `server/` exposes a REST API over `core/`: home rails, search, detail, seasons, play (resolved streams + subtitles).
-- **Signing** — HMAC-MD5 canonical-string request signing, pinned by golden vectors tested in both Go and Swift.
-- **Native clients** — SwiftUI + AVPlayer on iOS, Jetpack Compose + Media3 on Android, Rust TUI planned.
-- **Offline** — direct progressive downloads with captions saved beside them, resumable.
-- **Testable on Linux** — iOS logic ships as a pure Foundation package; 411 Swift tests + the Go race suite run on the host.
+<p align="center">
+  <a href="https://github.com/kazzzper/cinemacore/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/kazzzper/cinemacore/ci.yml?branch=main&style=for-the-badge&label=ci" alt="CI status">
+  </a>
+  <a href="https://github.com/kazzzper/cinemacore/tags">
+    <img src="https://img.shields.io/github/v/tag/kazzzper/cinemacore?include_prereleases&sort=semver&style=for-the-badge&label=version&color=E50914" alt="Latest version tag">
+  </a>
+  <img src="https://img.shields.io/badge/platform-iOS%20%7C%20Android-141414?style=for-the-badge" alt="Platforms: iOS and Android">
+  <img src="https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27">
+  <img src="https://img.shields.io/badge/Swift-6.4-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift 6.4">
+  <img src="https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Compose">
+</p>
 
-## Prerequisites
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#install-on-a-device">Install</a> ·
+  <a href="#platform-status">Status</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#releases">Releases</a> ·
+  <a href="#documentation">Docs</a>
+</p>
+
+## Why Cinemacore
+
+Streaming apps often end up as thin web wrappers with duplicated logic on every platform. Cinemacore takes the opposite route: a pure Go core owns the hard parts, native clients own the experience, and a versioned contract keeps them honest. The result is a media app that feels fast on a phone, keeps working offline, and adapts when providers change.
+
+## Features
+
+- **Native on both platforms** — SwiftUI + AVPlayer on iOS, Jetpack Compose + Media3 on Android, sharing a dark, content-first design language.
+- **Discovery that feels instant** — Hero rails, featured titles, trending and recent searches, filters, person pages, rankings, related titles, and a curated discovery feed.
+- **A player built for phones** — Quality ladders, audio/dub tracks, playback speed, resume, picture-in-picture, fullscreen, edge gestures for brightness and volume, double-tap seek, and lock mode.
+- **Offline when you need it** — Resumable progressive downloads with pause/resume, queue management, and local playback with captions saved beside the media.
+- **Subtitles without the guesswork** — Provider, community (OpenSubtitles v3), and downloaded subtitle tracks; per-episode cache, delay nudges, drift correction, and language lock.
+- **Sources that adapt** — MovieBox direct, StreamHype web, or Gateway modes, switchable in place. Provider play-info decoys fall back through H5 and native ladders automatically.
+- **More than movies** — Opt-in Live TV, Stremio add-ons, an OTT hub, and community subtitle search.
+- **One source of truth** — Signing, sessions, providers, catalog, and cache logic live once in `core/`; OpenAPI and golden signing vectors keep Go, Swift, and Kotlin on the same contract.
+
+## Quick start
+
+```bash
+# Build and run the gateway
+go build ./...
+go test ./... -race
+go run ./cmd/cinemacore        # http://localhost:8080
+curl -s localhost:8080/health
+
+# Test the mobile shared cores
+(cd mobile/ios/CinemacoreCore && swift test)
+(cd mobile/android && ./gradlew :app:testDebugUnitTest)
+```
+
+The gateway serves MovieBox by default. Set `CINEMACORE_PROVIDER` to `moviebox`, `streamhype` (TMDB catalog, needs `TMDB_API_KEY`), or `all` (merged search).
+
+```bash
+# One-shot verification across every surface
+make test
+
+# Build release artifacts into release/
+make ios-release
+make android-release
+```
+
+<details>
+<summary><b>Toolchain requirements</b></summary>
 
 | Tool | Version | Notes |
 |---|---|---|
@@ -44,67 +107,51 @@ export XTL_TMPDIR="$PWD/.tmp" TMPDIR="$PWD/.tmp" XDG_CACHE_HOME="$PWD/.cache"
 export GOCACHE="$PWD/.gocache" GOPATH="$PWD/.gopath"
 ```
 
-## Quick start
-```bash
-go build ./... && go test ./...
-go run ./cmd/cinemacore                 # :8080
-curl -s localhost:8080/health
-```
+</details>
+
+## Install on a device
 
 ```bash
-cd mobile/ios/CinemacoreCore && swift test
-cd mobile/android && ./gradlew :app:assembleDebug
+make dev-ios ARGS="--usb"   # build, install and launch on a paired iPhone
+make dev-android            # install the debug APK on an adb device/emulator
 ```
 
-The gateway serves MovieBox by default. `CINEMACORE_PROVIDER` selects the source: `moviebox`,
-`streamhype` (TMDB catalog, needs `TMDB_API_KEY`) or `all` (merged search).
+`make ios-release` writes an unsigned device `.ipa` and a simulator `.app.zip` to `release/`. `make android-release` writes an installable APK signed with the debug key unless `CINEMACORE_KEYSTORE*` is configured. See [`docs/IOS-CI.md`](docs/IOS-CI.md) for sideloading.
 
-## Status
+## Platform status
 
-| Surface | State | Verified by |
+| Surface | What ships | Verified by |
 |---|---|---|
-| `core/` + `server/` | Builds, tests green. Live catalog works. | `go build ./... && go test ./...` |
-| `mobile/ios/` | Builds to `Cinemacore.app`. 5 tabs, AVPlayer, PiP, downloads. | `make ios-test` (simulator) + `make ios-xcode` |
-| `mobile/android/` | Direct MovieBox source, Media3 player, downloads. Verified on a physical Samsung SM-G960F. | `./gradlew :app:assembleDebug` + `:app:testDebugUnitTest` |
+| `core/` + `server/` | Go core, REST gateway, live catalog | `go build ./...` + `go test ./... -race` |
+| `mobile/ios/` | Native SwiftUI app, AVPlayer, PiP, downloads, offline library | Swift core tests, simulator tests, and a physical iPhone |
+| `mobile/android/` | Direct MovieBox source, Media3 player, downloads | `:app:testDebugUnitTest`, `:app:assembleDebug`, and a physical Samsung SM-G960F |
 | `tools/tui/` | Placeholder | — |
 
-The iOS app has not run on a device yet. Android has: the built-in direct source, home feed, detail,
-seasons, episodes and HEVC playback are verified on a Samsung SM-G960F.
-
-## Versions
-
-`VERSION` is the single source of truth; tags are `v<version>` and GitHub
-Releases are built from them. The current baseline is `v0.0.1-beta.1`. Release
-tags are immutable; `stable` and `beta` are the only moving tags.
-
-```bash
-git fetch --tags --force
-git checkout v0.0.1-beta.1   # exact
-# git checkout stable        # newest stable
-```
-
-`make ios-xtool`, `make ios-release` and `make android` embed the tag, build and
-commit; raw local builds fall back to `v0.0.0-dev (…) local`. CI uses the same
-scripts for iOS, Android and any future `web/` build. See
-[`RELEASING.md`](RELEASING.md), [`docs/BUILDING.md`](docs/BUILDING.md) and
-[`docs/IOS-CI.md`](docs/IOS-CI.md).
+The iOS app has been tested on a physical iPhone, and Android has been verified on a physical Samsung SM-G960F (home feed, detail, seasons, episodes, and HEVC playback).
 
 ## Architecture
 
 ```
-core/        Go, pure — imports nothing from server/, mobile/ or tools/
-server/      REST API over the core
-contracts/   openapi.yaml (wire API) · signing-vectors.json (signing)
-mobile/ios/  CinemacoreCore (pure) + Cinemacore (SwiftUI app)
-mobile/android/  Kotlin/Compose · generated OpenAPI types · Media3
+             contracts/  OpenAPI 3.1 + signing vectors
+                 │
+core/ (Go, pure) ┴─► server/ (HTTP gateway) ──► iOS / Android / TUI
 ```
 
-iOS is split into two packages because there is no iOS Simulator on Linux: a single
-package's `swift test` tries to build the SwiftUI target and fails. Splitting makes the
-boundary compiler-enforced, so models, signing, networking and view models stay testable
-on the host. See `docs/adr/0004`.
+`core/` imports nothing from `server/`, `mobile/`, or `tools/`. Everything flows inward: provider, signing, session, cache, and download logic lives once in `core/`; every surface is thin.
 
-## Wire API
+| Path | What lives there | Stack |
+|---|---|---|
+| `core/` | Signing, sessions, providers, catalog, cache, download primitives | Go 1.27 |
+| `server/`, `cmd/cinemacore/` | REST API and provider gateway | Go stdlib `net/http` |
+| `contracts/` | OpenAPI spec + shared fixtures and signing vectors | YAML / JSON |
+| `mobile/ios/` | `CinemacoreCore` package (pure Foundation) + SwiftUI app | Swift 6.4, SwiftUI, AVPlayer |
+| `mobile/android/` | Jetpack Compose app + generated API client | Kotlin, Compose, Media3 |
+| `tools/tui/` | Terminal client (planned) | Rust |
+| `web/` | Future web surface | TBD |
+
+iOS is split into two packages because there is no iOS Simulator on Linux: a single package's `swift test` would build the SwiftUI target and fail. Splitting makes the boundary compiler-enforced, so models, signing, networking, and view models stay testable on the host. See [`docs/adr/0004`](docs/adr/0004-split-cinemacorecore-swiftpm-package.md).
+
+## Gateway API
 
 `contracts/openapi.yaml` is the source of truth.
 
@@ -128,12 +175,36 @@ on the host. See `docs/adr/0004`.
 | `CINEMACORE_SPEC` | server | OpenAPI spec path (default `contracts/openapi.yaml`) |
 | `TMDB_API_KEY` | server / clients | TMDB key for StreamHype (required for `streamhype`) |
 
+## Releases
+
+`VERSION` is the single source of truth. Tags are `v<version>`, and pushing a tag runs `.github/workflows/release.yml` to build and publish the release artifacts. Local release cuts are previewed first:
+
+```bash
+make release-dry-run ARGS="patch --channel rc"
+make release ARGS="patch --channel rc"
+```
+
+Release artifacts land in `release/` (gitignored) with the version, build number, and commit embedded. `make release` bumps `VERSION`, prepends the generated changelog section, commits `chore(release): v<version>`, and creates the annotated tag locally; it never pushes.
+
+See [`RELEASING.md`](RELEASING.md) for channels, build numbers, tags, and hotfixes.
+
+## Testing
+
+```bash
+go test ./... -race
+(cd mobile/ios/CinemacoreCore && swift test)
+(cd mobile/android && ./gradlew :app:testDebugUnitTest)
+```
+
+Both Go (`core/sign`) and Swift load `contracts/signing-vectors.json`, including 53 `resourceVectors` cases generated from the Go reference.
+
 ## Documentation
 
 - [`AGENTS.md`](AGENTS.md) — operating contract for all agents and harnesses.
 - [`ANDROID.md`](ANDROID.md) — Android toolchain setup (JDK 17, Android CLI, SDK 37).
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — architecture and design direction.
 - [`docs/BUILDING.md`](docs/BUILDING.md) — make targets for iOS (xtool/Xcode) and Android.
+- [`docs/PARITY.md`](docs/PARITY.md) — iOS ⇄ Android feature parity matrix.
 - [`RELEASING.md`](RELEASING.md) — versions, channels, pinning and hotfixes.
 - [`docs/IOS-CI.md`](docs/IOS-CI.md) — unsigned iOS CI and the sideload notes.
 - [`docs/adr/`](docs/adr/) — architecture decision records.
@@ -142,21 +213,9 @@ on the host. See `docs/adr/0004`.
 - [`mobile/android/PLATFORM_NOTES.md`](mobile/android/PLATFORM_NOTES.md) — Android platform/API traps.
 - [`contracts/openapi.yaml`](contracts/openapi.yaml) — wire API source of truth.
 
-## Testing
-
-```bash
-go test ./... -race
-cd mobile/ios/CinemacoreCore && swift test
-cd mobile/android && ./gradlew :app:testDebugUnitTest
-```
-
-Both Go (`core/sign`) and Swift load `contracts/signing-vectors.json`, including 53
-`resourceVectors` cases generated from the Go reference.
-
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) first. Then [`rules/00-senior-doctrine.md`](rules/00-senior-doctrine.md)
-and [`rules/07-git-commits.md`](rules/07-git-commits.md). Enable the commit hook once per clone:
+Read [`AGENTS.md`](AGENTS.md) first, then [`rules/00-senior-doctrine.md`](rules/00-senior-doctrine.md) and [`rules/07-git-commits.md`](rules/07-git-commits.md). Enable the commit hook once per clone:
 
 ```bash
 git config core.hooksPath .githooks
@@ -164,14 +223,13 @@ git config core.hooksPath .githooks
 
 ## Known gaps
 
-- No iOS device verification yet; Android direct playback is verified on a Samsung SM-G960F.
-- Downloads are direct progressive files only (HLS/DASH refused).
-- `core/store/library` is empty — watchlist/history live only in each app's store.
-- iOS uses hand-written request paths; Android uses the generated OpenAPI client for the gateway
-  source and a hand-written client for the default built-in source.
-- `Subject.kind` is inconsistent between contract (`1`/`2`) and live responses (`"series"`).
+- Downloads are direct progressive files only; HLS/DASH downloads are deliberately refused.
+- `core/store/library` is empty — watchlist and history live in each app's store.
+- iOS uses hand-written request paths; Android uses the generated OpenAPI client for the gateway source and a hand-written client for the default built-in source.
+- `Subject.kind` is inconsistent between the contract (`1`/`2`) and live responses (`"series"`).
+- The Rust TUI is a placeholder, and the web surface does not exist yet.
+- Broader device/OS coverage is still welcome beyond the verified iPhone and Samsung SM-G960F.
 
 ## License
 
-Not yet specified. Third-party components keep their own licences; Apple's Developer Program
-License Agreement governs where the Apple SDKs may be used.
+Not yet specified. Third-party components keep their own licences; Apple's Developer Program License Agreement governs where the Apple SDKs may be used.
