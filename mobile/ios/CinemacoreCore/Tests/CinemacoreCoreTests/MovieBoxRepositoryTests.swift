@@ -112,6 +112,46 @@ final class MovieBoxStubURLProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
+private final class MovieBoxWebStub: @unchecked Sendable {
+    struct Call: Sendable {
+        let url: String
+        let headers: [(String, Data)]
+    }
+
+    private let lock = NSLock()
+    private var stored: [Call] = []
+
+    private func record(url: String, headers: [(String, Data)]) {
+        lock.lock()
+        stored.append(Call(url: url, headers: headers))
+        lock.unlock()
+    }
+
+    var getter: RawHTTPGetter {
+        { [self] url, headers, _ in
+            record(url: url, headers: headers)
+            if url.contains("/wefeed-h5api-bff/detail?") {
+                return (200, Data(#"{"code":0,"data":{"subject":{"detailPath":"dune-slug"}}}"#.utf8))
+            }
+            if url.contains("/wefeed-h5api-bff/subject/play?") {
+                return (
+                    200,
+                    Data(
+                        #"{"code":0,"data":{"streams":[{"url":"https://cdn.test/dune-1080.mp4","resolutions":"1080","duration":7200,"size":"100"},{"url":"https://cdn.test/notice.mp4","resolutions":"720","duration":23}]}}"#.utf8
+                    )
+                )
+            }
+            return (404, Data())
+        }
+    }
+
+    var calls: [Call] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+}
+
 /// The gateway filters on the device identity: an IMEI-shaped 15-digit
 /// `device_id` is answered 406 "find no content" by every content endpoint, so
 /// the header must carry the 32-hex Android id shape.
@@ -136,13 +176,14 @@ struct MovieBoxIdentityTests {
 /// because `MovieBoxStubURLProtocol`'s route table is process-global.
 @Suite("MovieBox episode selection", .serialized)
 struct MovieBoxEpisodeSelectionTests {
-    private func repository() -> MovieBoxCatalogRepository {
+    private func repository(rawHTTP: RawHTTPGetter? = nil) -> MovieBoxCatalogRepository {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MovieBoxStubURLProtocol.self]
         let session = MovieBoxSession(
             hosts: ["http://gateway.test"],
             cacheTTL: 0,
-            session: URLSession(configuration: config)
+            session: URLSession(configuration: config),
+            rawHTTP: rawHTTP ?? { _, _, _ in (404, Data()) }
         )
         return MovieBoxCatalogRepository(session: session)
     }
@@ -304,6 +345,36 @@ struct MovieBoxEpisodeSelectionTests {
             #expect(error.isRetryable)
             #expect(error.userMessage == "The provider is not offering this title right now. Try again later.")
         }
+    }
+
+    @Test("a decoy play-info falls through to web H5 play with the detail slug")
+    func decoyFallsThroughToWebPlay() async throws {
+        MovieBoxStubURLProtocol.reset()
+        MovieBoxStubURLProtocol.stub(
+            "/wefeed-mobile-bff/subject-api/play-info",
+            .json(#"""
+            {"code":0,"data":{"streams":[
+            {"url":"https://macdn.aoneroom.com/other/2026/10/10/placeholder.mp4","resolutions":"1080","signCookie":""}
+            ]}}
+            """#)
+        )
+        let web = MovieBoxWebStub()
+
+        let info = try await repository(rawHTTP: web.getter).playInfo(
+            subjectID: "9048868765454191080",
+            season: nil,
+            episode: nil
+        )
+
+        #expect(info.streams.map(\.url) == ["https://cdn.test/dune-1080.mp4"])
+        #expect(info.streams.map(\.quality) == ["1080p"])
+        #expect(info.streams.first?.referer == "https://123moviesfree.club/")
+        let calls = web.calls
+        #expect(calls.count == 2)
+        #expect(calls[0].url.contains("/wefeed-h5api-bff/detail?subjectId=9048868765454191080"))
+        #expect(calls[1].url.contains("detailPath=dune-slug"))
+        #expect(calls[1].headers.first { $0.0.lowercased() == "referer" }?.1 == Data("https://123moviesfree.club/detail/dune-slug".utf8))
+        #expect(calls[1].headers.first { $0.0.lowercased() == "x-fetc-url" }?.1 == Data(Array("h5sec".utf8) + [0xA0]))
     }
 
     // MARK: - UGC collection matcher

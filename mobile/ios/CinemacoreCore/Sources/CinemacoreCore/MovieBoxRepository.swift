@@ -296,16 +296,11 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         )
     }
 
-    /// The last path segment of the title's web detail page, which the H5 play
-    /// endpoint requires alongside the subject id. Empty when the detail
-    /// payload carries no page link.
+    /// The title's web detail page slug, required by H5 play. The native
+    /// `/subject-api/get` payload now carries an empty `detailUrl`, so the H5
+    /// BFF detail endpoint is the authoritative lookup.
     private func detailPagePath(subjectID: String) async -> String? {
-        struct DetailLink: Decodable { let detailUrl: String? }
-        guard let out: Envelope<DetailLink> = try? await envelope(
-            "GET", "/wefeed-mobile-bff/subject-api/get?subjectId=\(subjectID)"
-        ), let raw = out.data?.detailUrl, !raw.isEmpty else { return nil }
-        guard let slug = raw.split(separator: "/").last.map(String.init), !slug.isEmpty else { return nil }
-        return slug
+        await session.webDetailPath(subjectID: subjectID)
     }
 
     /// Attaches the title's caption tracks to a resolved stream payload.
