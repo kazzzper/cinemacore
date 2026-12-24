@@ -127,6 +127,10 @@ fun DownloadsScreen(
             },
         )
 
+        if (app.settings.resourceDetectorsEnabled) {
+            FindDownloadsPanel(app)
+        }
+
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             StateView(
                 state = state,

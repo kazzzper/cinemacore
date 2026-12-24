@@ -1,0 +1,156 @@
+package thenkiri
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/solo12345689/cinemacore/core/models"
+	"github.com/solo12345689/cinemacore/core/resources"
+)
+
+func testDetector(t *testing.T, withEpisode bool) *Detector {
+	t.Helper()
+	search, err := os.ReadFile("testdata/wp-search.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, err := os.ReadFile("testdata/post.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if withEpisode {
+		post = []byte(`<a href="https://downloadwella.com/code/Some.Show.S01E02.1080p.WEB-DL.mkv.html">x</a>`)
+	}
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/wp-json/wp/v2/posts"):
+			if withEpisode {
+				_, _ = w.Write([]byte(`[{"id":1,"link":"` + srv.URL + `/show/","title":{"rendered":"Some Show (2026) | Download"}}]`))
+				return
+			}
+			_, _ = w.Write([]byte(strings.ReplaceAll(string(search), "https://thenkiri.com", srv.URL)))
+		case strings.HasPrefix(r.URL.Path, "/the-cat-in-the-hat-2026"):
+			_, _ = w.Write(post)
+		case r.URL.Path == "/show/":
+			_, _ = w.Write(post)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	d := New(srv.Client())
+	d.base = srv.URL
+	return d
+}
+
+func TestFind_Movie(t *testing.T) {
+	d := testDetector(t, false)
+	items, err := d.Find(context.Background(), resources.Request{Title: "The Cat in the Hat", Year: 2026})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("got %d items, want 1: %#v", len(items), items)
+	}
+	it := items[0]
+	if it.Kind != models.KindDownload || it.Provider != ID || it.URL == "" {
+		t.Errorf("unexpected resource: %#v", it)
+	}
+	if it.ResourceID != "thenkiri:REDACTEDCODE/The.Cat.In.The.Hat.(THENKIRI.COM).2026.WEBRip.DOWNLOADED.FROM.THENKIRI.COM.mkv.html" {
+		t.Errorf("unexpected resourceId %q", it.ResourceID)
+	}
+	if strings.Contains(it.URL, "dwbe") {
+		t.Errorf("URL must be the gate page, not the direct link: %q", it.URL)
+	}
+	if it.Quality != "" {
+		t.Errorf("sample name has no resolution, got quality %q", it.Quality)
+	}
+	if it.Name != "The.Cat.In.The.Hat.(THENKIRI.COM).2026.WEBRip.DOWNLOADED.FROM.THENKIRI.COM.mkv" {
+		t.Errorf("unexpected name %q", it.Name)
+	}
+}
+
+func TestFind_YearMismatch_Empty(t *testing.T) {
+	d := testDetector(t, false)
+	items, err := d.Find(context.Background(), resources.Request{Title: "The Cat in the Hat", Year: 2003})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(items) != 0 {
+		t.Errorf("got %d items, want 0", len(items))
+	}
+}
+
+func TestFind_EpisodeFilter(t *testing.T) {
+	d := testDetector(t, true)
+	items, err := d.Find(context.Background(), resources.Request{Title: "Some Show", Season: 1, Episode: 2})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(items) != 1 || items[0].Season != 1 || items[0].Episode != 2 || items[0].Quality != "1080p" {
+		t.Fatalf("unexpected episode items: %#v", items)
+	}
+	items, err = d.Find(context.Background(), resources.Request{Title: "Some Show", Season: 1, Episode: 3})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(items) != 0 {
+		t.Errorf("got %d items for a different episode, want 0", len(items))
+	}
+}
+
+func TestFind_CacheReusesAnswer(t *testing.T) {
+	d := testDetector(t, false)
+	calls := 0
+	d.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	req := resources.Request{Title: "The Cat in the Hat", Year: 2026}
+	if _, err := d.Find(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	first := calls
+	if _, err := d.Find(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if calls != first {
+		t.Errorf("second call hit the network (%d -> %d)", first, calls)
+	}
+}
+
+func TestFind_RetryOnceAfterRateLimit(t *testing.T) {
+	d := testDetector(t, false)
+	d.retryWait = 0
+	attempts := 0
+	base := d.client.Transport
+	d.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		attempts++
+		if attempts == 1 {
+			return &http.Response{
+				StatusCode: http.StatusTooManyRequests,
+				Header:     http.Header{},
+				Body:       io.NopCloser(strings.NewReader("slow down")),
+				Request:    r,
+			}, nil
+		}
+		return base.RoundTrip(r)
+	})
+	items, err := d.Find(context.Background(), resources.Request{Title: "The Cat in the Hat", Year: 2026})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(items) != 1 || attempts < 2 {
+		t.Fatalf("attempts=%d items=%d, want a retry and one item", attempts, len(items))
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

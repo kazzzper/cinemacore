@@ -33,6 +33,10 @@ struct DownloadsScreen: View {
             VStack(spacing: 0) {
                 if !app.downloads.isEmpty { storageHeader }
 
+                if app.settings.resourceDetectorsEnabled {
+                    FindDownloadsPanel(app: app)
+                }
+
                 StateView(
                     state: model.state(app.downloads),
                     emptyTitle: "No downloads yet",

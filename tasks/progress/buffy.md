@@ -663,3 +663,13 @@ acceptance text and the sequence.
 ## 2026-12-24 — MovieBox H5 web-play refresh (T-078)
 
 - 2026-12-24T20:16:52.453Z — updated T-078: live MovieBox `play-info` still answers with the 23s decoy and native `subject-api/get` now returns an empty `detailUrl`; the H5 rung resolves the slug from `/wefeed-h5api-bff/detail` and plays with the raw-byte `x-fetc-url` header (`h5sec` + `0xA0`) and fixed `123moviesfree.club/detail/<slug>` referer, with no web-token bootstrap; live Android repo play returns 1080/720/480/360, Core 521 tests, Android unit tests/lint/assemble and `xtool dev build` green
+
+## 2026-12-24 — resource detectors, Phases 0–4 (T-081…T-085)
+
+Ready in branch `feat/resource-detectors`, rebased onto main (2e601ac).
+
+- **Contract/fixtures (T-081):** `GET /v1/resources` + extra `ResourceDetector` fields (`provider`, `kind: download`, `url`, `quality`, `size`, `season`, `episode`), additive; Android client regenerated; redacted fixtures under `core/resources/thenkiri/testdata` and `core/resources/downloadwella/testdata`; `contracts/resource-gate-vectors.json` shared by Go/Swift/Kotlin.
+- **Core (T-082):** `core/resources` registry (dedupe, failing detector skipped, all-fail = error, empty = 200); `downloadwella` gate/direct parsers; `thenkiri` WP search -> post -> DownloadWella gate links (title/year match, `SxxEyy`, cap 20, 10-min cache, 8 s timeout); route mounted only when `CINEMACORE_RESOURCES=thenkiri`.
+- **Mobile (T-083/084):** default-off `resourceDetectorsEnabled` setting in Playback preferences; `FindDownloadsPanel` in Downloads and `SearchDownloadsBlock` under Search results (top 3 titles, max 3 files each); device `ResourceGateResolver` in Swift and Kotlin resolves the gate and queues the direct file through the existing download engine; third-party notice shown.
+- **Hardening (T-085):** Thenkiri caps upstream calls at 2 and retries once after 429/403 with 1 s wait; no direct URLs logged. 8 MB range speed test NOT run (needs explicit approval); downloads stay single-stream.
+- **Verified:** `go test ./... -race` green; Swift core `swift test` 521 tests / 76 suites green; `./scripts/xtool dev build` Build complete; Android `:app:testDebugUnitTest` + `:app:compileDebugKotlin` green. No device or simulator check was possible here.

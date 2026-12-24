@@ -162,6 +162,7 @@ fun SearchScreen(
                         suggestions = viewModel.suggestions,
                         onSuggestion = { submitQuery(it) },
                         onOpenDetail = onOpenDetail,
+                        app = app,
                     )
                 }
             }
@@ -390,6 +391,7 @@ private fun SearchResults(
     suggestions: List<String>,
     onSuggestion: (String) -> Unit,
     onOpenDetail: (Subject) -> Unit,
+    app: CinemacoreViewModel,
 ) {
     Column(Modifier.fillMaxSize()) {
         if (suggestions.isNotEmpty()) {
@@ -426,6 +428,12 @@ private fun SearchResults(
                     }
                 }
             }
+        }
+        if (app.settings.resourceDetectorsEnabled) {
+            com.cinemacore.app.ui.downloads.SearchDownloadsBlock(
+                app = app,
+                subjects = subjects,
+            )
         }
         PosterGrid(
             subjects = subjects,

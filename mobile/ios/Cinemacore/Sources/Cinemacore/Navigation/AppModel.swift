@@ -101,6 +101,8 @@ final class AppModel {
         )
     }
 
+    private let resourceGateResolver = ResourceGateResolver()
+
     deinit {
         updatesTask?.cancel()
     }
@@ -749,6 +751,94 @@ final class AppModel {
 
     /// The engine's stable key: `"<subjectID>-s<S>e<E>-<quality>"`, without the
     /// season/episode pair for a movie.
+    // MARK: - Resource detectors
+
+    /// Opt-in detector lookup. Off by default, and off makes no request.
+    func findResources(
+        title: String,
+        year: Int? = nil,
+        season: Int? = nil,
+        episode: Int? = nil
+    ) async -> [ResourceDetector] {
+        guard settings.resourceDetectorsEnabled else { return [] }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        return (try? await repository.resourceDetectors(
+            title: trimmed,
+            year: year,
+            season: season,
+            episode: episode
+        )) ?? []
+    }
+
+    /// Resolves a detector's gate page on the device, then queues the direct
+    /// file. The gate link is the only thing that crossed the wire to us; the
+    /// direct link is bound to this IP and expires, so it is never stored.
+    func enqueueResourceDownload(
+        subject: Subject,
+        resource: ResourceDetector
+    ) async -> DownloadQueueOutcome {
+        guard settings.resourceDetectorsEnabled else {
+            return DownloadQueueOutcome(
+                requested: 1, added: 0, failed: 1,
+                failureReason: "Resource detectors are switched off."
+            )
+        }
+        guard resource.isDownload, let raw = resource.url, let gateURL = URL(string: raw) else {
+            return DownloadQueueOutcome(
+                requested: 1, added: 0, failed: 1,
+                failureReason: "That download has no page link."
+            )
+        }
+        let resolved: ResolvedResource
+        do {
+            resolved = try await resourceGateResolver.resolve(gateURL: gateURL)
+        } catch let error as ResourceGateError {
+            return DownloadQueueOutcome(
+                requested: 1, added: 0, failed: 1,
+                failureReason: error.message
+            )
+        } catch {
+            return DownloadQueueOutcome(
+                requested: 1, added: 0, failed: 1,
+                failureReason: "The download link could not be resolved."
+            )
+        }
+        let container = MediaContainer.classify(url: resolved.url)
+        guard container.isDirectDownload else {
+            return DownloadQueueOutcome(
+                requested: 1, added: 0, failed: 1,
+                failureReason: "The \(container.displayName) downloader is not enabled in this build."
+            )
+        }
+        let qualityText = resource.quality?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let quality = qualityText.isEmpty ? "Download" : qualityText
+        let season = resource.season.flatMap { $0 > 0 ? $0 : nil }
+        let episode = resource.episode.flatMap { $0 > 0 ? $0 : nil }
+        let id = Self.downloadID(
+            subjectID: subject.id,
+            season: season,
+            episode: episode,
+            quality: quality
+        )
+        let item = DownloadItem(
+            id: id,
+            subjectID: subject.id,
+            title: subject.title,
+            poster: subject.poster,
+            season: season,
+            episode: episode,
+            episodeTitle: nil,
+            quality: quality,
+            remoteURL: resolved.url,
+            referer: resolved.referer,
+            container: container,
+            status: .queued,
+            localFileName: Self.fileName(for: id, container: container)
+        )
+        return await enqueue([item], requested: 1, failed: 0, reason: nil)
+    }
+
     private static func downloadID(
         subjectID: String,
         season: Int?,

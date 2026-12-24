@@ -12,6 +12,7 @@ import com.cinemacore.app.data.DownloadRequest
 import com.cinemacore.app.data.DownloadService
 import com.cinemacore.app.data.Feature
 import com.cinemacore.app.data.FeatureEvent
+import com.cinemacore.app.data.ResourceGateException
 import com.cinemacore.app.domain.AppSettings
 import com.cinemacore.app.domain.CatalogRepository
 import com.cinemacore.app.domain.DownloadGrouping
@@ -25,6 +26,7 @@ import com.cinemacore.app.domain.LibraryEntry
 import com.cinemacore.app.domain.PlaybackPolicy
 import com.cinemacore.app.domain.ProviderRegion
 import com.cinemacore.app.domain.PlaybackRequest
+import com.cinemacore.app.domain.ResourceDetector
 import com.cinemacore.app.domain.ResumePoint
 import com.cinemacore.app.domain.SourceMode
 import com.cinemacore.app.domain.StreamRendition
@@ -334,6 +336,9 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun setOttHubEnabled(enabled: Boolean) =
         updateSettings { it.copy(ottHubEnabled = enabled) }
 
+    suspend fun setResourceDetectorsEnabled(enabled: Boolean) =
+        updateSettings { it.copy(resourceDetectorsEnabled = enabled) }
+
     suspend fun setMaxConcurrentDownloads(value: Int) =
         updateSettings { it.copy(maxConcurrentDownloads = DownloadTuning.clampConcurrent(value)) }
 
@@ -436,6 +441,71 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
         } else {
             null
         }
+
+    /** Detector lookup for the Downloads and Search screens; empty when off. */
+    suspend fun findResources(
+        title: String,
+        year: Int? = null,
+        season: Int? = null,
+        episode: Int? = null,
+    ): List<ResourceDetector> {
+        if (!settings.resourceDetectorsEnabled) return emptyList()
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return repository.resourceDetectors(trimmed, year, season, episode)
+    }
+
+    /**
+     * Resolves a detector's gate page on the device and queues the direct file.
+     * The direct link is never stored by the gateway or sent anywhere else.
+     */
+    suspend fun downloadDetectedResource(
+        subject: Subject,
+        resource: ResourceDetector,
+    ): DownloadQueueOutcome {
+        if (!settings.resourceDetectorsEnabled) {
+            return DownloadQueueOutcome(1, 0, 1, "Resource detectors are switched off.")
+        }
+        val gate = resource.url?.takeIf { it.isNotBlank() }
+            ?: return DownloadQueueOutcome(1, 0, 1, "That download has no page link.")
+        if (resource.kind != null && resource.kind != "download") {
+            return DownloadQueueOutcome(1, 0, 1, "That resource cannot be downloaded.")
+        }
+        val resolved = try {
+            container.resourceGate.resolve(gate)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: ResourceGateException) {
+            return DownloadQueueOutcome(1, 0, 1, error.message ?: "The download link could not be resolved.")
+        } catch (error: Exception) {
+            return DownloadQueueOutcome(1, 0, 1, "The download link could not be resolved.")
+        }
+        val stream = StreamRendition(
+            quality = resource.quality?.takeIf { it.isNotBlank() } ?: "Download",
+            url = resolved.url,
+            referer = resolved.referer,
+        )
+        val results = container.downloads.enqueue(
+            listOf(
+                DownloadRequest(
+                    subject = subject,
+                    season = resource.season?.takeIf { it > 0 },
+                    episode = resource.episode?.takeIf { it > 0 },
+                    episodeTitle = null,
+                    stream = stream,
+                ),
+            ),
+        )
+        val first = results.firstOrNull()
+        val added = if (first?.added == true) 1 else 0
+        if (added > 0) DownloadService.start(container.context)
+        return DownloadQueueOutcome(
+            requested = 1,
+            added = added,
+            failed = if (added == 1) 0 else 1,
+            failureReason = first?.message,
+        )
+    }
 
     suspend fun enqueueRendition(
         request: PlaybackRequest,

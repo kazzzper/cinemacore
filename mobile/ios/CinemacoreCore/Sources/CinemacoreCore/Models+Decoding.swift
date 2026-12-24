@@ -70,13 +70,20 @@ extension Dub {
 
 extension ResourceDetector {
     public enum CodingKeys: String, CodingKey {
-        case resourceId, name
+        case resourceId, name, provider, kind, url, quality, size, season, episode
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         resourceId = try container.decode(String.self, forKey: .resourceId)
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        provider = try container.decodeIfPresent(String.self, forKey: .provider)
+        kind = try container.decodeIfPresent(String.self, forKey: .kind)
+        url = try container.decodeIfPresent(String.self, forKey: .url)
+        quality = try container.decodeIfPresent(String.self, forKey: .quality)
+        size = try container.decodeIfPresent(String.self, forKey: .size)
+        season = try container.decodeIfPresent(Int.self, forKey: .season)
+        episode = try container.decodeIfPresent(Int.self, forKey: .episode)
     }
 }
 

@@ -964,6 +964,61 @@
       "acceptance": "P1: onboarding Skip sits below the status bar and is tappable; P1: a downloading episode either has a play entry that works from the .part prefix or the UI states the limitation and dead progressive code is removed; P2: bottom nav labels stay one line at 320dp, player quality rows show formatted sizes and select the playing stream, Home jank re-measured after fixes; P3 polish items from docs/QA-android-2026-12-18.md; :app:compileDebugKotlin, :app:testDebugUnitTest and :app:lintDebug green",
       "updatedAt": "2026-12-18T19:13:56.720Z",
       "links": []
+    },
+    {
+      "id": "T-081",
+      "title": "Phase 0 — resource detector contract, client regen and redacted fixtures",
+      "status": "done",
+      "module": "core",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "ResourceDetector fields (provider, kind, url, quality, size, season, episode) and GET /v1/resources added additively; Android client regenerated; redacted fixtures for WP search, post HTML, gate page and direct-link page; spec loads",
+      "updatedAt": "2026-12-24T20:11:38.166Z",
+      "links": []
+    },
+    {
+      "id": "T-082",
+      "title": "Phase 1 — core resource detector registry, Thenkiri detector and server route",
+      "status": "done",
+      "module": "core",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "core/resources Detector + registry; thenkiri detector over WP search and DownloadWella gate links; downloadwella parser; GET /v1/resources mounted only with CINEMACORE_RESOURCES=thenkiri; empty list is 200; failing detector skipped; go test green",
+      "updatedAt": "2026-12-24T20:11:38.553Z",
+      "links": []
+    },
+    {
+      "id": "T-083",
+      "title": "Phase 2 — resource detector downloads UI and device gate resolver (iOS + Android)",
+      "status": "done",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Gate resolver with shared vectors on both platforms; Downloads 'Find downloads' panel; device resolves gate and queues the file; flag default off, no calls when off",
+      "updatedAt": "2026-12-24T21:02:22.097Z",
+      "links": []
+    },
+    {
+      "id": "T-084",
+      "title": "Phase 3 — Search screen Downloads block (iOS + Android)",
+      "status": "done",
+      "module": "mobile",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Search results show detector files for top 3 titles, hidden when empty or off; Download starts a resolved download",
+      "updatedAt": "2026-12-24T21:02:22.158Z",
+      "links": []
+    },
+    {
+      "id": "T-085",
+      "title": "Phase 4 — resource detector caps, retry backoff, docs and parity",
+      "status": "done",
+      "module": "core",
+      "owner": "buffy",
+      "deps": [],
+      "acceptance": "Concurrent call cap + one bounded 429/403 retry; no direct URLs in logs; PARITY and plan updated; tests green",
+      "updatedAt": "2026-12-24T21:02:22.211Z",
+      "links": []
     }
   ]
 }

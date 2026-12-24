@@ -8,10 +8,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 import com.cinemacore.app.data.api.models.Error
+import com.cinemacore.app.data.api.models.Person
 import com.cinemacore.app.data.api.models.PlayInfo
 import com.cinemacore.app.data.api.models.Search200Response
 import com.cinemacore.app.data.api.models.Seasons200Response
 import com.cinemacore.app.data.api.models.Subject
+import com.cinemacore.app.data.api.models.SubtitleSearch200Response
 
 interface TitleApi {
     /**
@@ -27,6 +29,20 @@ interface TitleApi {
      */
     @GET("v1/detail/{id}")
     suspend fun detail(@Path("id") id: kotlin.String): Response<Subject>
+
+    /**
+     * GET v1/person
+     * Cast member page
+     * 
+     * Responses:
+     *  - 200: Cast member with credited titles
+     *  - 502: Provider call failed
+     *
+     * @param name 
+     * @return [Person]
+     */
+    @GET("v1/person")
+    suspend fun person(@Query("name") name: kotlin.String): Response<Person>
 
     /**
      * GET v1/play
@@ -72,5 +88,19 @@ interface TitleApi {
      */
     @GET("v1/detail/{id}/seasons")
     suspend fun seasons(@Path("id") id: kotlin.String): Response<Seasons200Response>
+
+    /**
+     * GET v1/subtitles/search
+     * Search provider captions by text
+     * 
+     * Responses:
+     *  - 200: Caption hits; empty items hide the picker field
+     *  - 502: Provider call failed
+     *
+     * @param q 
+     * @return [SubtitleSearch200Response]
+     */
+    @GET("v1/subtitles/search")
+    suspend fun subtitleSearch(@Query("q") q: kotlin.String): Response<SubtitleSearch200Response>
 
 }
