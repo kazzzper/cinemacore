@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.0-rc.2] - 2026-12-24
+
+### Bug Fixes
+
+- **mobile:** restore MovieBox playback past update decoy
+
 ## [0.1.0-rc.1] - 2026-12-18
 
 ### Bug Fixes
