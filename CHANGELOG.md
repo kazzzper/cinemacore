@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1-beta.3] - 2026-12-25
+
+No changes recorded.
+
 ## [0.1.1-beta.2] - 2026-12-25
 
 ### Features
