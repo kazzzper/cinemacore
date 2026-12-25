@@ -62,7 +62,9 @@ import androidx.compose.ui.unit.dp
 import com.cinemacore.app.R
 import com.cinemacore.app.domain.CastMember
 import com.cinemacore.app.data.Feature
+import com.cinemacore.app.domain.CinemacoreError
 import com.cinemacore.app.domain.DownloadTarget
+import com.cinemacore.app.domain.ResourceDetector
 import com.cinemacore.app.domain.Episode
 import com.cinemacore.app.domain.PlaybackPolicy
 import com.cinemacore.app.domain.PlaybackRequest
@@ -183,18 +185,53 @@ fun DetailScreen(
             queueing = true
             val choice = try {
                 withContext(NonCancellable) {
-                    val info = app.repository.play(subjectToQueue.id, season, episode?.number)
-                    val streams = PlaybackPolicy.orderedDirect(info.streams).filter {
-                        PlaybackPolicy.downloadRejection(it, it.isWeb) == null
+                    val info = try {
+                        app.repository.play(subjectToQueue.id, season, episode?.number)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (app.settings.resourceDetectorsEnabled && targets.size == 1) {
+                            null
+                        } else {
+                            throw error
+                        }
                     }
-                    if (streams.isEmpty()) {
-                        val rejection = info.streams.firstOrNull()?.let {
+                    val streams = info?.let {
+                        PlaybackPolicy.orderedDirect(it.streams).filter { s ->
+                            PlaybackPolicy.downloadRejection(s, s.isWeb) == null
+                        }
+                    }.orEmpty()
+                    var resources: List<ResourceDetector> = emptyList()
+                    var resourceError: String? = null
+                    if (app.settings.resourceDetectorsEnabled && targets.size == 1) {
+                        try {
+                            resources = app.findResources(
+                                title = subjectToQueue.title,
+                                year = subjectToQueue.year,
+                                season = season,
+                                episode = episode?.number,
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Throwable) {
+                            resourceError = (error as? CinemacoreError)?.userMessage
+                                ?: "Could not check extra download sources."
+                        }
+                    }
+                    if (streams.isEmpty() && resources.isEmpty()) {
+                        val rejection = info?.streams?.firstOrNull()?.let {
                             PlaybackPolicy.downloadRejection(it, it.isWeb)
                         }
-                        notice = rejection ?: noDownloadText
+                        notice = resourceError ?: rejection ?: noDownloadText
                         null
                     } else {
-                        DownloadQualityChoice(subjectToQueue, targets, streams)
+                        DownloadQualityChoice(
+                            subject = subjectToQueue,
+                            targets = targets,
+                            streams = streams,
+                            resources = resources,
+                            resourceError = resourceError,
+                        )
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -342,6 +379,8 @@ fun DetailScreen(
     qualityPicker?.let { pending ->
         DownloadQualityDialog(
             streams = pending.streams,
+            resources = pending.resources,
+            resourceError = pending.resourceError,
             onDismiss = { qualityPicker = null },
             onQuality = { rendition ->
                 qualityPicker = null
@@ -350,6 +389,23 @@ fun DetailScreen(
                     targets = pending.targets,
                     quality = rendition.quality,
                 )
+            },
+            onResource = { resource ->
+                qualityPicker = null
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    queueing = true
+                    val outcome = try {
+                        withContext(NonCancellable) {
+                            app.downloadDetectedResource(
+                                subject = pending.subject,
+                                resource = resource,
+                            )
+                        }
+                    } finally {
+                        queueing = false
+                    }
+                    notice = outcome.message
+                }
             },
         )
     }
@@ -921,13 +977,18 @@ private data class DownloadQualityChoice(
     val subject: Subject,
     val targets: List<DownloadTarget>,
     val streams: List<StreamRendition>,
+    val resources: List<ResourceDetector> = emptyList(),
+    val resourceError: String? = null,
 )
 
 @Composable
 private fun DownloadQualityDialog(
     streams: List<StreamRendition>,
+    resources: List<ResourceDetector>,
+    resourceError: String?,
     onDismiss: () -> Unit,
     onQuality: (StreamRendition) -> Unit,
+    onResource: (ResourceDetector) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -938,29 +999,94 @@ private fun DownloadQualityDialog(
                     .fillMaxWidth()
                     .heightIn(max = 420.dp),
             ) {
-                item(key = "hint") {
-                    Text(
-                        text = stringResource(R.string.detail_download_quality_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = CinemaColors.TextSecondary,
-                        modifier = Modifier.padding(bottom = CinemaSpacing.x2),
-                    )
+                if (streams.isNotEmpty()) {
+                    item(key = "hint") {
+                        Text(
+                            text = stringResource(R.string.detail_download_quality_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CinemaColors.TextSecondary,
+                            modifier = Modifier.padding(bottom = CinemaSpacing.x2),
+                        )
+                    }
+                    items(streams, key = { "${it.quality}-${it.url}" }) { rendition ->
+                        TextButton(
+                            onClick = { onQuality(rendition) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = rendition.quality.ifBlank {
+                                        stringResource(R.string.player_quality_auto)
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Start,
+                                )
+                                Text(
+                                    text = renditionDetail(rendition),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = CinemaColors.TextSecondary,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Start,
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = CinemaColors.Separator)
+                    }
                 }
-                items(streams, key = { "${it.quality}-${it.url}" }) { rendition ->
+                if (resources.isNotEmpty() || resourceError != null) {
+                    item(key = "more-sources-header") {
+                        Column(
+                            modifier = Modifier.padding(
+                                top = if (streams.isEmpty()) 0.dp else CinemaSpacing.x3,
+                                bottom = CinemaSpacing.x1,
+                            ),
+                        ) {
+                            Text(
+                                text = "More sources",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = CinemaColors.TextPrimary,
+                            )
+                            Text(
+                                text = "Files come from a third-party site and may be slow or unavailable.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CinemaColors.TextSecondary,
+                            )
+                        }
+                    }
+                }
+                if (resourceError != null) {
+                    item(key = "resource-error") {
+                        Text(
+                            text = resourceError,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CinemaColors.TextSecondary,
+                            modifier = Modifier.padding(vertical = CinemaSpacing.x1),
+                        )
+                    }
+                }
+                items(resources, key = { "res-${it.resourceId}" }) { resource ->
                     TextButton(
-                        onClick = { onQuality(rendition) },
+                        onClick = { onResource(resource) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = rendition.quality.ifBlank {
-                                    stringResource(R.string.player_quality_auto)
-                                },
+                                text = resource.name,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.Start,
                             )
+                            val meta = buildList {
+                                resource.quality?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                resource.size?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                val s = resource.season ?: 0
+                                val e = resource.episode ?: 0
+                                if (s > 0 && e > 0) add("S${s}E$e") else if (s > 0) add("S$s")
+                                add(resource.provider ?: "third-party")
+                            }.joinToString(" \u00B7 ")
                             Text(
-                                text = renditionDetail(rendition),
+                                text = meta,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = CinemaColors.TextSecondary,
                                 modifier = Modifier.fillMaxWidth(),

@@ -100,19 +100,27 @@ func (d *Detector) Find(ctx context.Context, req resources.Request) ([]models.Re
 	}
 	out := make([]models.ResourceDetector, 0)
 	seen := map[string]struct{}{}
+	postChecked := 0
+	postFailures := 0
+	var firstPostErr error
 	for _, post := range posts {
 		if len(out) >= maxResults {
 			break
 		}
 		name, year := splitPostTitle(post.Title.Rendered)
-		if n := normalize(name); n != "" && n != normalize(title) {
+		if !titleMatches(name, title) {
 			continue
 		}
 		if req.Year != 0 && year != 0 && req.Year != year {
 			continue
 		}
+		postChecked++
 		page, err := d.get(ctx, post.Link)
 		if err != nil {
+			postFailures++
+			if firstPostErr == nil {
+				firstPostErr = err
+			}
 			continue
 		}
 		for _, gate := range gateLinks(page) {
@@ -129,6 +137,13 @@ func (d *Detector) Find(ctx context.Context, req resources.Request) ([]models.Re
 			seen[item.ResourceID] = struct{}{}
 			out = append(out, item)
 		}
+	}
+	if len(out) == 0 && postFailures > 0 {
+		if postFailures == postChecked && firstPostErr != nil {
+			return nil, firstPostErr
+		}
+		// Partial failure: return empty without poisoning the cache.
+		return out, nil
 	}
 	d.store(key, out)
 	return out, nil
@@ -202,13 +217,30 @@ func (d *Detector) get(ctx context.Context, target string) (string, error) {
 }
 
 var (
-	anchorRe   = regexp.MustCompile(`(?is)<a\b[^>]*\bhref\s*=\s*"([^"]+)"`)
-	titleYear  = regexp.MustCompile(`\((\d{4})\)`)
-	qualityRe  = regexp.MustCompile(`(?i)\b(2160p|1080p|720p|480p|360p)\b`)
-	episodeRe  = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:[^0-9]|$)`)
-	nonAlnumRe = regexp.MustCompile(`[^a-z0-9 ]+`)
-	spaceRe    = regexp.MustCompile(`\s+`)
+	anchorRe     = regexp.MustCompile(`(?is)<a\b[^>]*\bhref\s*=\s*"([^"]+)"`)
+	titleYear    = regexp.MustCompile(`\((\d{4})\)`)
+	qualityRe    = regexp.MustCompile(`(?i)\b(2160p|1080p|720p|480p|360p)\b`)
+	episodeRe    = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:[^0-9]|$)`)
+	nonAlnumRe   = regexp.MustCompile(`[^a-z0-9 ]+`)
+	spaceRe      = regexp.MustCompile(`\s+`)
+	titleNoiseRe = regexp.MustCompile(`(?i)\b(?:season\s+\d+(?:\s*[-–]\s*\d+)?|s\d{1,2}(?:\s*e\d{1,3})?|episode\s+\d+|ep\s*\d+|complete(?:\s+series|\s+season)?|full\s+movie|series|movie|hindi\s+dubbed|dual\s+audio|web\s*-?rip|web\s*-?dl|blu\s*-?ray|hdrip|hdcam)\b.*$`)
 )
+
+// titleMatches reports whether a WordPress post title matches the requested
+// title after ignoring trailing season/episode/release descriptors.
+func titleMatches(postName, reqTitle string) bool {
+	p := normalize(postName)
+	q := normalize(reqTitle)
+	if p == "" || q == "" {
+		return true
+	}
+	if p == q {
+		return true
+	}
+	pClean := strings.TrimSpace(titleNoiseRe.ReplaceAllString(p, ""))
+	qClean := strings.TrimSpace(titleNoiseRe.ReplaceAllString(q, ""))
+	return pClean == qClean
+}
 
 // splitPostTitle reads "Name (2026) | Download ..." into a clean name and year.
 func splitPostTitle(rendered string) (string, int) {
@@ -271,10 +303,11 @@ func toResource(gate string, req resources.Request) (models.ResourceDetector, bo
 		return models.ResourceDetector{}, false
 	}
 	season, episode, hasEp := sessionEpisode(file)
-	if req.Season > 0 || req.Episode > 0 {
-		if !hasEp || season != req.Season || episode != req.Episode {
-			return models.ResourceDetector{}, false
-		}
+	if req.Season > 0 && (!hasEp || season != req.Season) {
+		return models.ResourceDetector{}, false
+	}
+	if req.Episode > 0 && (!hasEp || episode != req.Episode) {
+		return models.ResourceDetector{}, false
 	}
 	quality := ""
 	if m := qualityRe.FindStringSubmatch(file); m != nil {

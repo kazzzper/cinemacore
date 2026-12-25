@@ -429,12 +429,6 @@ private fun SearchResults(
                 }
             }
         }
-        if (app.settings.resourceDetectorsEnabled) {
-            com.cinemacore.app.ui.downloads.SearchDownloadsBlock(
-                app = app,
-                subjects = subjects,
-            )
-        }
         PosterGrid(
             subjects = subjects,
             onSubjectClick = onOpenDetail,

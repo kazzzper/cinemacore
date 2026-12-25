@@ -93,6 +93,8 @@ class GatewayCatalogRepository(
 
     override suspend fun discovery(): List<Subject> = rawGet<SubjectItems>("/v1/discovery").items
 
+    override val supportsResourceDetectors: Boolean = true
+
     override suspend fun resourceDetectors(
         title: String,
         year: Int?,

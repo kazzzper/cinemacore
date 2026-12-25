@@ -42,6 +42,7 @@ public protocol CatalogRepository: Sendable {
     func ott() async throws(CinemacoreError) -> [Section]
     /// Opt-in resource detectors: download gate pages for a title. Empty hides
     /// the downloads block; the URL is resolved on the device at download time.
+    var supportsResourceDetectors: Bool { get }
     func resourceDetectors(
         title: String,
         year: Int?,
@@ -90,6 +91,8 @@ extension CatalogRepository {
     }
 
     public func ott() async throws(CinemacoreError) -> [Section] { [] }
+
+    public var supportsResourceDetectors: Bool { false }
 
     public func resourceDetectors(
         title: String,
@@ -187,6 +190,8 @@ public struct RemoteCatalogRepository: CatalogRepository {
         let response: RelatedResponse = try await client.send(APIRequest(path: "/v1/discovery"))
         return response.items
     }
+
+    public var supportsResourceDetectors: Bool { true }
 
     public func resourceDetectors(
         title: String,
