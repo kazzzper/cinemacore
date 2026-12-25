@@ -40,12 +40,13 @@ private final class RawHTTPRecorder: @unchecked Sendable {
 @Suite("MovieBox H5 web play")
 struct MovieBoxWebPlayTests {
 
-    @Test("x-fetc-url keeps the raw 0xA0 byte instead of UTF-8 C2 A0")
+    @Test("x-fetc-url and x-fetch-thief keep the raw 0xA0 byte instead of UTF-8 C2 A0")
     func rawFetcHeaderBytes() throws {
         let headers: [RawHTTPHeader] = [
             .text("User-Agent", "test-agent"),
             .text("Referer", "https://123moviesfree.club/detail/dune-slug"),
             RawHTTPHeader(name: "x-fetc-url", value: MovieBoxSession.fetcURLValue),
+            RawHTTPHeader(name: "x-fetch-thief", value: MovieBoxSession.fetchThiefValue),
         ]
         let (target, request) = try RawHTTPRequestBuilder.build(
             url: "https://123moviesfree.club/wefeed-h5api-bff/subject/play?subjectId=1&se=0&ep=0&detailPath=dune-slug&streamSignType=1&supportCodecs%5Bhevc%5D=1&supportCodecs%5Bh264%5D=1",
@@ -66,6 +67,13 @@ struct MovieBoxWebPlayTests {
         #expect(bytes[index + marker.count + 1] == 0x0D)
         #expect(bytes[index + marker.count + 2] == 0x0A)
         #expect(MovieBoxSession.fetcURLValue == Array("h5sec".utf8) + [0xA0])
+
+        let thiefMarker = Array("x-fetch-thief: everyday".utf8)
+        let thiefIndex = try #require(firstIndex(of: thiefMarker, in: bytes))
+        #expect(bytes[thiefIndex + thiefMarker.count] == 0xA0)
+        #expect(bytes[thiefIndex + thiefMarker.count + 1] == 0x0D)
+        #expect(bytes[thiefIndex + thiefMarker.count + 2] == 0x0A)
+        #expect(MovieBoxSession.fetchThiefValue == Array("everyday".utf8) + [0xA0])
     }
 
     @Test("response parser handles content-length, chunked, and partial bodies")
@@ -136,11 +144,13 @@ struct MovieBoxWebPlayTests {
         let detailCall = calls[0]
         #expect(detailCall.url.hasPrefix("https://123moviesfree.club/wefeed-h5api-bff/detail?subjectId=9048868765454191080"))
         #expect(header("x-fetc-url", in: detailCall) == Data(Array("h5sec".utf8) + [0xA0]))
+        #expect(header("x-fetch-thief", in: detailCall) == Data(Array("everyday".utf8) + [0xA0]))
         #expect(header("referer", in: detailCall) == Data("https://123moviesfree.club/".utf8))
 
         let playCall = calls[1]
         #expect(playCall.url.hasPrefix("https://123moviesfree.club/wefeed-h5api-bff/subject/play?subjectId=9048868765454191080&se=0&ep=0&detailPath=dune-slug"))
         #expect(header("x-fetc-url", in: playCall) == Data(Array("h5sec".utf8) + [0xA0]))
+        #expect(header("x-fetch-thief", in: playCall) == Data(Array("everyday".utf8) + [0xA0]))
         #expect(header("referer", in: playCall) == Data("https://123moviesfree.club/detail/dune-slug".utf8))
     }
 

@@ -286,9 +286,9 @@ public actor MovieBoxSession {
     ///
     /// The native `/subject-api/get` payload now carries an empty `detailUrl`,
     /// so the H5 BFF detail endpoint is the authoritative lookup. The request
-    /// goes through [RawHTTPClient] because `x-fetc-url` must end in raw byte
-    /// `0xA0`, which URLSession re-encodes as UTF-8. Returns nil when every
-    /// domain misses.
+    /// goes through [RawHTTPClient] because the H5 identity headers end in raw
+    /// byte `0xA0`, which URLSession re-encodes as UTF-8. Returns nil when
+    /// every domain misses.
     public func webDetailPath(subjectID: String) async -> String? {
         let encodedID = Self.queryValueEncoded(subjectID)
         for domain in Self.webPlayDomains {
@@ -310,10 +310,10 @@ public actor MovieBoxSession {
     /// Since 2026-12 the native `play-info` endpoint answers every guest
     /// identity with the 23-second "update your app" decoy, and the UGC and
     /// resource recovery rungs are empty too. The web domains still return the
-    /// real signed MP4s when asked with the raw-byte `x-fetc-url` header and a
-    /// detail-page referer carrying the slug; no bearer token is needed. `nil`
-    /// means this rung produced nothing, so callers keep the native recovery
-    /// ladder as the fallback.
+    /// real signed MP4s when asked with the raw-byte `x-fetc-url` and
+    /// `x-fetch-thief` headers and a detail-page referer carrying the slug; no
+    /// bearer token is needed. `nil` means this rung produced nothing, so
+    /// callers keep the native recovery ladder as the fallback.
     public func webPlayStreams(
         subjectID: String,
         season: Int?,
@@ -358,6 +358,7 @@ public actor MovieBoxSession {
             .text("X-Client-Info", #"{"timezone":"Asia/Calcutta"}"#),
             .text("X-Request-Lang", "en"),
             RawHTTPHeader(name: "x-fetc-url", value: fetcURLValue),
+            RawHTTPHeader(name: "x-fetch-thief", value: fetchThiefValue),
         ]
     }
 
@@ -435,6 +436,8 @@ public actor MovieBoxSession {
     private static let webUserAgent = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36"
     /// The H5 gateway checks the exact bytes `h5sec` + raw `0xA0` (not UTF-8).
     static let fetcURLValue: [UInt8] = Array("h5sec".utf8) + [0xA0]
+    /// Required alongside `x-fetc-url`; without it play returns the 23 s decoy.
+    static let fetchThiefValue: [UInt8] = Array("everyday".utf8) + [0xA0]
 
     // MARK: - Pure helpers (static so they are testable without the actor)
 
