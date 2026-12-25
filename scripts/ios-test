@@ -32,18 +32,41 @@ if [ -z "$SCHEME" ]; then
   exit 1
 fi
 
-# Pick the first available iPhone rather than a hard-coded name: runner images
-# change their installed runtimes between releases.
-DESTINATION_ID=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
+# Pick an available iPhone on a runtime no newer than the installed Xcode.
+# Runner images ship several runtimes (27.1 and 27.2); a runtime newer than
+# Xcode can expose device classes this Xcode does not know (for example
+# "iPhone Duo", unknown class) and the test runner's service hub fails to
+# start, which stalls the whole suite on timeouts. Matching Xcode avoids that;
+# an older runtime is preferred to a newer one.
+XCODE_VERSION=$(xcodebuild -version | awk 'NR==1 {print $2}')
+DESTINATION_ID=$(xcrun simctl list devices available -j | XCODE_VERSION="$XCODE_VERSION" python3 -c '
+import json, os, re, sys
 devices = json.load(sys.stdin).get("devices", {})
-for runtime in sorted(devices, reverse=True):
-    if "iOS" not in runtime:
+want = tuple(int(part) for part in os.environ.get("XCODE_VERSION", "").split(".")[:2] if part.isdigit())
+candidates = []
+for runtime in devices:
+    match = re.search(r"iOS-(\d+)(?:-(\d+))?$", runtime)
+    if not match:
         continue
+    version = (int(match.group(1)), int(match.group(2) or 0))
     for device in devices[runtime]:
-        if device.get("isAvailable", True) and device.get("name", "").startswith("iPhone"):
-            print(device["udid"])
-            raise SystemExit
+        if not device.get("isAvailable", True):
+            continue
+        name = device.get("name", "")
+        if not name.startswith("iPhone"):
+            continue
+        # Ordinary iPhones first; special classes (Duo, etc.) are last resort.
+        rank = 1 if "Duo" in name else 0
+        candidates.append((version, rank, name, device["udid"]))
+if want:
+    matching = [c for c in candidates if c[0] <= want]
+    if matching:
+        candidates = matching
+if not candidates:
+    raise SystemExit
+# Highest runtime, then an ordinary iPhone over a special class.
+candidates.sort(key=lambda c: (c[0], -c[1], c[2]), reverse=True)
+print(candidates[0][3])
 ')
 if [ -z "$DESTINATION_ID" ]; then
   echo "ios-test: no available iPhone simulator" >&2
@@ -51,7 +74,13 @@ if [ -z "$DESTINATION_ID" ]; then
   exit 1
 fi
 
-echo "ios-test: scheme $SCHEME on simulator $DESTINATION_ID"
+# Boot and wait before handing the device to xcodebuild: an unbooted simulator
+# can race test launch with its service hub (DTServiceHubClient failure).
+echo "ios-test: booting simulator $DESTINATION_ID"
+xcrun simctl boot "$DESTINATION_ID" >/dev/null 2>&1 || true
+xcrun simctl bootstatus "$DESTINATION_ID" -b
+
+echo "ios-test: scheme $SCHEME on simulator $DESTINATION_ID (Xcode $XCODE_VERSION)"
 
 # Optional: a failure is only diagnosable from its bundle, and CI keeps it when
 # the job goes red. xcodebuild refuses to overwrite an existing one.
