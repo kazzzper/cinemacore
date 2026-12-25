@@ -90,10 +90,14 @@ Linux gate covers the logic; the simulator covers the SDK.
 `scripts/ios-test` runs `xcodebuild test` against the `CinemacoreCore` package
 with an iOS Simulator destination. The scheme name is discovered from
 `xcodebuild -list -json` (Xcode derives `<package>-Package` plus one scheme per
-product) and the simulator is the first available iPhone from
-`xcrun simctl list devices available`, so a runtime change in the runner image
-does not break the job. Set `IOS_RESULT_BUNDLE=/path/to/x.xcresult` to keep the
-bundle (CI sets it and uploads it on failure).
+product) and the simulator is an available iPhone on the highest runtime no
+newer than the installed Xcode, so a runtime change in the runner image does not
+break the job. A newer runtime can expose a device class this Xcode does not
+know (for example `iPhone Duo`, unknown class) and stall the suite on service
+hub and URL timeouts. The script boots the device and waits for `simctl bootstatus`
+before `xcodebuild test`, so test launch never races the simulator's service
+hub. Set `IOS_RESULT_BUNDLE=/path/to/x.xcresult` to keep the bundle (CI sets it
+and uploads it on failure).
 
 ### Signing
 
