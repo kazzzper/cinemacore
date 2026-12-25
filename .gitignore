@@ -22,6 +22,9 @@ XTLAuthToken
 *.out
 /cinemacore
 
+# Local test recordings and fixtures
+/test-assets/
+
 # Node (tasks CLI)
 node_modules/
 
