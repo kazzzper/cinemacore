@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.1-beta.2] - 2026-12-25
+
+### Features
+
+- **resources:** detect Thenkiri downloads on device
+
+### Bug Fixes
+
+- **ci:** match the simulator runtime to Xcode and boot it first
+- **mobile:** restore MovieBox H5 playback with x-fetch-thief
+
+### Other
+
+- **build:** ignore test assets and enable Gradle parallel tooling
+
 ## [0.1.1-beta.1] - 2026-12-24
 
 ### Features
