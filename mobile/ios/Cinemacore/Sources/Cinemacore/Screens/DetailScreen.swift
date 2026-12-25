@@ -12,6 +12,9 @@ struct DetailScreen: View {
     @State private var downloadNotice: String?
     /// Targets waiting for the quality picker, and the rungs it resolved.
     @State private var qualityTargets: [DownloadTarget]?
+    @State private var detectedResources: [ResourceDetector] = []
+    @State private var isLoadingResources = false
+    @State private var resourceError: String?
     @State private var qualityChoices: [StreamRendition] = []
     /// A resolve is in flight; the sheet appears when it lands.
     @State private var isResolvingQuality = false
@@ -145,21 +148,45 @@ struct DetailScreen: View {
         .sheet(
             isPresented: Binding(
                 get: { qualityTargets != nil },
-                set: { if !$0 { qualityTargets = nil; isResolvingQuality = false } }
+                set: {
+                    if !$0 {
+                        qualityTargets = nil
+                        isResolvingQuality = false
+                        isLoadingResources = false
+                        detectedResources = []
+                        resourceError = nil
+                    }
+                }
             )
         ) {
             DownloadQualitySheet(
                 choices: qualityChoices,
+                detectedResources: detectedResources,
                 isLoading: isResolvingQuality,
+                isLoadingResources: isLoadingResources,
+                resourceError: resourceError,
                 onSelect: { choice in
                     guard let targets = qualityTargets else { return }
                     let picked = targets.map { $0.at(choice.quality) }
                     qualityTargets = nil
                     Task { await queue(picked) }
                 },
+                onSelectResource: { resource in
+                    qualityTargets = nil
+                    Task {
+                        let outcome = await app.enqueueResourceDownload(
+                            subject: downloadSubject,
+                            resource: resource
+                        )
+                        downloadNotice = outcome.message
+                    }
+                },
                 onCancel: {
                     qualityTargets = nil
                     isResolvingQuality = false
+                    isLoadingResources = false
+                    detectedResources = []
+                    resourceError = nil
                 }
             )
         }
@@ -322,6 +349,10 @@ struct DetailScreen: View {
         guard !isResolvingQuality else { return }
         isResolvingQuality = true
         qualityChoices = []
+        detectedResources = []
+        resourceError = nil
+        let shouldDetect = app.settings.resourceDetectorsEnabled && targets.count == 1
+        isLoadingResources = shouldDetect
         qualityTargets = targets
         Task {
             let options = await app.downloadQualityOptions(
@@ -331,13 +362,41 @@ struct DetailScreen: View {
             )
             isResolvingQuality = false
             guard qualityTargets != nil else { return }
-            guard !options.choices.isEmpty else {
-                qualityTargets = nil
-                downloadNotice = options.rejection
-                    ?? "The provider offered no downloadable quality for that episode."
+            qualityChoices = options.choices
+
+            if !shouldDetect {
+                if options.choices.isEmpty {
+                    qualityTargets = nil
+                    downloadNotice = options.rejection
+                        ?? "The provider offered no downloadable quality for that episode."
+                }
                 return
             }
-            qualityChoices = options.choices
+
+            // Run resource detectors alongside download resolution so users
+            // get third-party files inside the same Download quality sheet.
+            do {
+                let found = try await app.findResources(
+                    title: downloadSubject.title,
+                    year: downloadSubject.year,
+                    season: season,
+                    episode: episode?.number
+                )
+                guard qualityTargets != nil else { return }
+                detectedResources = found
+            } catch let error as CinemacoreError {
+                guard qualityTargets != nil else { return }
+                resourceError = error.userMessage
+            } catch {
+                guard qualityTargets != nil else { return }
+                resourceError = "Could not check extra download sources."
+            }
+            isLoadingResources = false
+            if qualityChoices.isEmpty && detectedResources.isEmpty && resourceError == nil {
+                qualityTargets = nil
+                downloadNotice = options.rejection
+                    ?? "No downloadable files were found for this title."
+            }
         }
     }
 
@@ -607,8 +666,12 @@ struct DetailScreen: View {
 /// the caller, so every row here is a download that will run.
 private struct DownloadQualitySheet: View {
     let choices: [StreamRendition]
+    let detectedResources: [ResourceDetector]
     let isLoading: Bool
+    let isLoadingResources: Bool
+    let resourceError: String?
     let onSelect: (StreamRendition) -> Void
+    let onSelectResource: (ResourceDetector) -> Void
     let onCancel: () -> Void
 
     @Environment(\.theme) private var theme
@@ -616,11 +679,11 @@ private struct DownloadQualitySheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if isLoading && choices.isEmpty {
+                if (isLoading || isLoadingResources) && choices.isEmpty && detectedResources.isEmpty {
                     VStack(spacing: Layout.spacing3) {
                         ProgressView()
                             .tint(theme.brand.color)
-                        Text("Loading available qualities…")
+                        Text(isLoading ? "Loading available qualities…" : "Checking extra download sources…")
                             .font(Typography.metadata)
                             .foregroundStyle(theme.textSecondary.color)
                     }
@@ -628,31 +691,85 @@ private struct DownloadQualitySheet: View {
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: Layout.spacing2) {
-                            Text("The download keeps this quality. Playback can still pick another source later.")
-                                .font(Typography.metadata)
-                                .foregroundStyle(theme.textSecondary.color)
-                                .padding(.bottom, Layout.spacing2)
+                            if !choices.isEmpty {
+                                Text("The download keeps this quality. Playback can still pick another source later.")
+                                    .font(Typography.metadata)
+                                    .foregroundStyle(theme.textSecondary.color)
+                                    .padding(.bottom, Layout.spacing2)
 
-                            ForEach(choices) { choice in
-                                Button { onSelect(choice) } label: {
+                                ForEach(choices) { choice in
+                                    Button { onSelect(choice) } label: {
+                                        HStack(spacing: Layout.spacing2) {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(qualityLabel(choice))
+                                                    .font(Typography.body.weight(.medium))
+                                                    .foregroundStyle(theme.textPrimary.color)
+                                                Text(detail(choice))
+                                                    .font(Typography.metadata)
+                                                    .foregroundStyle(theme.textSecondary.color)
+                                            }
+                                            Spacer(minLength: 0)
+                                            if let size = choice.formattedSize {
+                                                Text(size)
+                                                    .font(Typography.metadata.weight(.semibold))
+                                                    .foregroundStyle(theme.textPrimary.color)
+                                                    .padding(.horizontal, 8)
+                                                    .padding(.vertical, 4)
+                                                    .background(theme.surface.color, in: Capsule())
+                                            }
+                                            Image(systemName: "arrow.down.circle")
+                                                .font(.system(size: 18))
+                                                .foregroundStyle(theme.brand.color)
+                                        }
+                                        .padding(Layout.spacing3)
+                                        .frame(maxWidth: .infinity, minHeight: Layout.minimumTarget, alignment: .leading)
+                                        .background(theme.surfaceElevated.color, in: RoundedRectangle(cornerRadius: 14))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Download \(qualityLabel(choice))")
+                                    .accessibilityHint(detail(choice))
+                                }
+                            }
+
+                            if isLoadingResources || !detectedResources.isEmpty || resourceError != nil {
+                                Text("More sources")
+                                    .font(Typography.rowTitle)
+                                    .foregroundStyle(theme.textPrimary.color)
+                                    .padding(.top, choices.isEmpty ? 0 : Layout.spacing3)
+                                Text("Files come from a third-party site and may be slow or unavailable.")
+                                    .font(.caption)
+                                    .foregroundStyle(theme.textSecondary.color)
+                            }
+
+                            if isLoadingResources {
+                                HStack(spacing: Layout.spacing2) {
+                                    ProgressView()
+                                        .tint(theme.brand.color)
+                                    Text("Checking extra download sources…")
+                                        .font(Typography.metadata)
+                                        .foregroundStyle(theme.textSecondary.color)
+                                }
+                                .padding(.vertical, Layout.spacing2)
+                            } else if let resourceError {
+                                Text(resourceError)
+                                    .font(Typography.metadata)
+                                    .foregroundStyle(theme.textSecondary.color)
+                                    .padding(.vertical, Layout.spacing1)
+                            }
+
+                            ForEach(detectedResources) { resource in
+                                Button { onSelectResource(resource) } label: {
                                     HStack(spacing: Layout.spacing2) {
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(qualityLabel(choice))
+                                            Text(resource.name)
                                                 .font(Typography.body.weight(.medium))
                                                 .foregroundStyle(theme.textPrimary.color)
-                                            Text(detail(choice))
+                                                .lineLimit(2)
+                                            Text(resourceMeta(resource))
                                                 .font(Typography.metadata)
                                                 .foregroundStyle(theme.textSecondary.color)
                                         }
                                         Spacer(minLength: 0)
-                                        if let size = choice.formattedSize {
-                                            Text(size)
-                                                .font(Typography.metadata.weight(.semibold))
-                                                .foregroundStyle(theme.textPrimary.color)
-                                                .padding(.horizontal, 8)
-                                                .padding(.vertical, 4)
-                                                .background(theme.surface.color, in: Capsule())
-                                        }
                                         Image(systemName: "arrow.down.circle")
                                             .font(.system(size: 18))
                                             .foregroundStyle(theme.brand.color)
@@ -662,8 +779,6 @@ private struct DownloadQualitySheet: View {
                                     .background(theme.surfaceElevated.color, in: RoundedRectangle(cornerRadius: 14))
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Download \(qualityLabel(choice))")
-                                .accessibilityHint(detail(choice))
                             }
                         }
                         .padding(Layout.spacing4)
@@ -692,6 +807,19 @@ private struct DownloadQualitySheet: View {
     private func detail(_ choice: StreamRendition) -> String {
         var parts = [choice.container.displayName]
         if let size = choice.formattedSize { parts.append(size) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func resourceMeta(_ resource: ResourceDetector) -> String {
+        var parts: [String] = []
+        if let quality = resource.quality, !quality.isEmpty { parts.append(quality) }
+        if let size = resource.size, !size.isEmpty { parts.append(size) }
+        if let season = resource.season, let episode = resource.episode, season > 0, episode > 0 {
+            parts.append("S\(season)E\(episode)")
+        } else if let season = resource.season, season > 0 {
+            parts.append("S\(season)")
+        }
+        parts.append(resource.provider ?? "third-party")
         return parts.joined(separator: " · ")
     }
 }

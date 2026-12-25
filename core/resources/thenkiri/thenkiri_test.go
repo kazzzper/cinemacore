@@ -151,6 +151,69 @@ func TestFind_RetryOnceAfterRateLimit(t *testing.T) {
 	}
 }
 
+func TestFind_SeasonOnlyAndSuffixTitle(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/wp-json/wp/v2/posts"):
+			_, _ = w.Write([]byte(`[{"id":1,"link":"` + srv.URL + `/show/","title":{"rendered":"Some Show Season 1 (2026) | Download Complete"}}]`))
+		case r.URL.Path == "/show/":
+			_, _ = w.Write([]byte(
+				`<a href="https://downloadwella.com/c1/Some.Show.S01E01.720p.mkv.html">1</a>` +
+					`<a href="https://downloadwella.com/c2/Some.Show.S01E02.1080p.mkv.html">2</a>` +
+					`<a href="https://downloadwella.com/c3/Some.Show.S02E01.1080p.mkv.html">3</a>`,
+			))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	d := New(srv.Client())
+	d.base = srv.URL
+
+	items, err := d.Find(context.Background(), resources.Request{Title: "Some Show", Season: 1})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("got %d items, want 2 S01 episodes: %#v", len(items), items)
+	}
+}
+
+func TestFind_PostFailureNotCached(t *testing.T) {
+	failPost := true
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/wp-json/wp/v2/posts"):
+			_, _ = w.Write([]byte(`[{"id":1,"link":"` + srv.URL + `/show/","title":{"rendered":"Some Show (2026) | Download"}}]`))
+		case r.URL.Path == "/show/":
+			if failPost {
+				http.Error(w, "boom", http.StatusBadGateway)
+				return
+			}
+			_, _ = w.Write([]byte(`<a href="https://downloadwella.com/c1/Some.Show.S01E01.1080p.mkv.html">1</a>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	d := New(srv.Client())
+	d.base = srv.URL
+
+	if _, err := d.Find(context.Background(), resources.Request{Title: "Some Show", Year: 2026}); err == nil {
+		t.Fatal("expected error when post fetch fails")
+	}
+	failPost = false
+	items, err := d.Find(context.Background(), resources.Request{Title: "Some Show", Year: 2026})
+	if err != nil {
+		t.Fatalf("second Find after recovery: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("got %d items, want 1", len(items))
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

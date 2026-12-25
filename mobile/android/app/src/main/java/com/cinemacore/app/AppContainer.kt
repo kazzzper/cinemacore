@@ -59,6 +59,7 @@ class AppContainer(context: Context) {
     }
     val freeSubtitles = FreeSubtitles(okHttp)
     val resourceGate = ResourceGateResolver(okHttp)
+    val thenkiriDetector = com.cinemacore.app.data.ThenkiriDetector(okHttp)
 
     private val resolver = CatalogResolver(
         http = okHttp,

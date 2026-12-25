@@ -102,6 +102,7 @@ final class AppModel {
     }
 
     private let resourceGateResolver = ResourceGateResolver()
+    private let thenkiriDetector = ThenkiriDetector()
 
     deinit {
         updatesTask?.cancel()
@@ -754,21 +755,44 @@ final class AppModel {
     // MARK: - Resource detectors
 
     /// Opt-in detector lookup. Off by default, and off makes no request.
+    /// Uses the gateway route when supported; falls back to the on-device
+    /// Thenkiri detector in direct mode or when the gateway has no route (404).
+    /// Real failures are thrown so the UI never masquerades an error as empty.
     func findResources(
         title: String,
         year: Int? = nil,
         season: Int? = nil,
         episode: Int? = nil
-    ) async -> [ResourceDetector] {
+    ) async throws -> [ResourceDetector] {
         guard settings.resourceDetectorsEnabled else { return [] }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
-        return (try? await repository.resourceDetectors(
+        if repository.supportsResourceDetectors {
+            do {
+                return try await repository.resourceDetectors(
+                    title: trimmed,
+                    year: year,
+                    season: season,
+                    episode: episode
+                )
+            } catch let error as CinemacoreError {
+                if case .http(status: 404, code: _, message: _) = error {
+                    return try await thenkiriDetector.find(
+                        title: trimmed,
+                        year: year,
+                        season: season,
+                        episode: episode
+                    )
+                }
+                throw error
+            }
+        }
+        return try await thenkiriDetector.find(
             title: trimmed,
             year: year,
             season: season,
             episode: episode
-        )) ?? []
+        )
     }
 
     /// Resolves a detector's gate page on the device, then queues the direct

@@ -69,6 +69,9 @@ interface CatalogRepository {
      * Opt-in resource detectors: download gate pages for a title. Empty hides
      * the downloads block; the gate is resolved on the device at download time.
      */
+    val supportsResourceDetectors: Boolean
+        get() = false
+
     suspend fun resourceDetectors(
         title: String,
         year: Int?,

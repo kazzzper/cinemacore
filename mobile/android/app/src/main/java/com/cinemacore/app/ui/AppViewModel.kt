@@ -16,6 +16,7 @@ import com.cinemacore.app.data.ResourceGateException
 import com.cinemacore.app.domain.AppSettings
 import com.cinemacore.app.domain.CatalogRepository
 import com.cinemacore.app.domain.DownloadGrouping
+import com.cinemacore.app.domain.CinemacoreError
 import com.cinemacore.app.domain.DownloadItem
 import com.cinemacore.app.domain.DownloadQueueOutcome
 import com.cinemacore.app.domain.DownloadSortKey
@@ -442,7 +443,12 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
             null
         }
 
-    /** Detector lookup for the Downloads and Search screens; empty when off. */
+    /**
+     * Detector lookup for Downloads, Detail, and Search screens; empty when off.
+     * Uses the gateway route when supported; falls back to the on-device
+     * Thenkiri detector in direct mode or when the gateway returns 404.
+     * Real failures are propagated so the UI never disguises an error as empty.
+     */
     suspend fun findResources(
         title: String,
         year: Int? = null,
@@ -452,7 +458,20 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
         if (!settings.resourceDetectorsEnabled) return emptyList()
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return emptyList()
-        return repository.resourceDetectors(trimmed, year, season, episode)
+        if (repository.supportsResourceDetectors) {
+            return try {
+                repository.resourceDetectors(trimmed, year, season, episode)
+            } catch (_: CinemacoreError.NotFound) {
+                container.thenkiriDetector.find(trimmed, year, season, episode)
+            } catch (error: CinemacoreError.Http) {
+                if (error.status == 404) {
+                    container.thenkiriDetector.find(trimmed, year, season, episode)
+                } else {
+                    throw error
+                }
+            }
+        }
+        return container.thenkiriDetector.find(trimmed, year, season, episode)
     }
 
     /**

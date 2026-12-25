@@ -43,10 +43,6 @@ struct SearchScreen: View {
                             suggestRow
                             PosterGrid(subjects: subjects)
                                 .padding(.top, Layout.spacing3)
-                            if app.settings.resourceDetectorsEnabled {
-                                SearchDownloadsBlock(app: app, subjects: subjects)
-                                    .padding(.top, Layout.spacing4)
-                            }
                         }
                         .scrollDismissesKeyboard(.interactively)
                     }

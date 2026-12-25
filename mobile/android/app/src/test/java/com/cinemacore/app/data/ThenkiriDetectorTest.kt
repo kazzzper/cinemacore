@@ -1,0 +1,54 @@
+package com.cinemacore.app.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ThenkiriDetectorTest {
+    private val page = """
+        <html><body>
+          <a href="https://downloadwella.com/c1/Some.Show.S01E01.720p.mkv.html?token=abc#top">1</a>
+          <a href="https://downloadwella.com/c2/Some.Show.S01E02.1080p.mkv.html">2</a>
+          <a href="https://downloadwella.com/c2/Some.Show.S01E02.1080p.mkv.html">duplicate</a>
+          <a href="https://downloadwella.com/other/page">not a gate</a>
+          <a href="https://example.com/c1/file.html">other host</a>
+        </body></html>
+    """.trimIndent()
+
+    @Test
+    fun gateLinksKeepOnlyDownloadWellaPages() {
+        val links = ThenkiriDetector.gateLinks(page)
+        assertEquals(
+            listOf(
+                "https://downloadwella.com/c1/Some.Show.S01E01.720p.mkv.html",
+                "https://downloadwella.com/c2/Some.Show.S01E02.1080p.mkv.html",
+            ),
+            links,
+        )
+    }
+
+    @Test
+    fun titleMatchesIgnoresReleaseNoise() {
+        assertTrue(ThenkiriDetector.titleMatches("Some Show Season 1", "Some Show"))
+        assertTrue(ThenkiriDetector.titleMatches("Some Show", "some show"))
+        assertFalse(ThenkiriDetector.titleMatches("Other Show", "Some Show"))
+    }
+
+    @Test
+    fun splitPostTitleAndEpisodeMarker() {
+        val (name, year) = ThenkiriDetector.splitPostTitle("Some Show (2026) | Download Complete")
+        assertEquals("Some Show", name)
+        assertEquals(2026, year)
+
+        val (season, episode, hasEp) = ThenkiriDetector.parseEpisode("Some.Show.S01E02.1080p.mkv")
+        assertEquals(1, season)
+        assertEquals(2, episode)
+        assertTrue(hasEp)
+
+        val (noSeason, noEpisode, missing) = ThenkiriDetector.parseEpisode("Some.Show.1080p.mkv")
+        assertEquals(0, noSeason)
+        assertEquals(0, noEpisode)
+        assertFalse(missing)
+    }
+}
