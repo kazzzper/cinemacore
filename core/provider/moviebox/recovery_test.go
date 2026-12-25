@@ -547,3 +547,83 @@ func TestStream_ResourceListingUsesAcceptedPageSize(t *testing.T) {
 		t.Fatalf("resource query = %q, want perPage=20 (the cluster rejects larger pages)", gotQuery)
 	}
 }
+
+// TestStream_TVBffRecoversWhenMobileServesDecoy pins the recovery rung that
+// recovers titles whose mobile play-info is only the update notice: the TV BFF
+// has its own visitor token and identity and returns the full media resources.
+func TestStream_TVBffRecoversWhenMobileServesDecoy(t *testing.T) {
+	var tvLogin, tvPlay bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/subject-api/play-info"):
+			_, _ = w.Write([]byte(`{"code":0,"data":{"streams":[
+				{"url":"https://macdn.aoneroom.com/other/2026/10/10/80da52722ee7de7a4303290af6783424.mp4","resolutions":"1080","duration":23}
+			]}}`))
+		case strings.HasSuffix(r.URL.Path, "/wefeed-tv-bff/user/visitor-login"):
+			tvLogin = r.Method == http.MethodPost &&
+				strings.HasPrefix(r.Header.Get("User-Agent"), "com.community.mbox.tv/") &&
+				r.Header.Get("X-M-Version") == "1.2.3.1113"
+			_, _ = w.Write([]byte(`{"code":0,"data":{"token":"tv-token"}}`))
+		case strings.HasSuffix(r.URL.Path, "/wefeed-tv-bff/subject/play-info/v2"):
+			q := r.URL.Query()
+			tvPlay = r.Header.Get("Authorization") == "Bearer tv-token" &&
+				q.Get("subjectId") == "5763815280346553160" &&
+				q.Get("se") == "1" && q.Get("ep") == "1" &&
+				q.Get("vipLevel") == "1" && q.Get("isVip") == "true"
+			_, _ = w.Write([]byte(`{"code":0,"data":{"streams":[],"resources":[
+				{"url":"https://cdn.test/hp-s1e1-480.mp4","resolution":"480p","duration":3689,"codec":"h264","se":1,"ep":1},
+				{"url":"https://macdn.aoneroom.com/other/2026/10/10/decoy.mp4","resolution":"1080p","duration":3689,"codec":"h264","se":1,"ep":1}
+			]}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	s, err := New(session.New(session.Config{Hosts: []string{srv.URL}})).Stream(
+		context.Background(), "5763815280346553160", 1, 1,
+	)
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if !tvLogin || !tvPlay {
+		t.Fatalf("TV rung not used correctly: login=%v play=%v", tvLogin, tvPlay)
+	}
+	if s.URL != "https://cdn.test/hp-s1e1-480.mp4" {
+		t.Fatalf("url = %q", s.URL)
+	}
+	if len(s.Qualities) != 1 || s.Qualities[0].Label != "480p" {
+		t.Fatalf("qualities = %+v", s.Qualities)
+	}
+	if s.Headers["User-Agent"] != streamUserAgent {
+		t.Fatalf("headers = %+v", s.Headers)
+	}
+}
+
+func TestStream_TVBffReplacesShortMobilePreview(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/subject-api/play-info"):
+			_, _ = w.Write([]byte(`{"code":0,"data":{"streams":[
+				{"url":"https://cdn.test/preview.mp4","resolutions":"720","duration":300}
+			]}}`))
+		case strings.HasSuffix(r.URL.Path, "/wefeed-tv-bff/user/visitor-login"):
+			_, _ = w.Write([]byte(`{"code":0,"data":{"token":"tv-token"}}`))
+		case strings.HasSuffix(r.URL.Path, "/wefeed-tv-bff/subject/play-info/v2"):
+			_, _ = w.Write([]byte(`{"code":0,"data":{"resources":[
+				{"url":"https://cdn.test/full-1080.mp4","resolution":"1080p","duration":7200,"codec":"h264"}
+			]}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	s, err := New(session.New(session.Config{Hosts: []string{srv.URL}})).Stream(context.Background(), "1", 0, 0)
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if s.URL != "https://cdn.test/full-1080.mp4" {
+		t.Fatalf("url = %q, want TV full stream", s.URL)
+	}
+}

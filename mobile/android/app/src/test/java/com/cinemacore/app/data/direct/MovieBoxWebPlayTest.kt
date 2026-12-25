@@ -91,7 +91,7 @@ class MovieBoxWebPlayTest {
 
         val detailWire = server.requestText(0)
         assertTrue(detailWire.startsWith("GET /wefeed-h5api-bff/detail?subjectId=9048868765454191080 HTTP/1.1\r\n"))
-        assertTrue(detailWire.contains("Referer: https://123moviesfree.club/\r\n"))
+        assertTrue(detailWire.contains("Referer: https://movieboxhd.net/\r\n"))
         assertRawHeader(server.rawRequest(0), "x-fetc-url", "h5sec")
         assertRawHeader(server.rawRequest(0), "x-fetch-thief", "everyday")
 
@@ -101,9 +101,69 @@ class MovieBoxWebPlayTest {
                 "GET /wefeed-h5api-bff/subject/play?subjectId=9048868765454191080&se=0&ep=0&detailPath=dune-slug",
             ),
         )
-        assertTrue(playWire.contains("Referer: https://123moviesfree.club/detail/dune-slug\r\n"))
+        assertTrue(playWire.contains("Referer: https://movieboxhd.net/detail/dune-slug\r\n"))
         assertRawHeader(server.rawRequest(1), "x-fetc-url", "h5sec")
         assertRawHeader(server.rawRequest(1), "x-fetch-thief", "everyday")
+    }
+
+    @Test
+    fun `tv play-info recovers full streams with tv identity and token`() = runBlocking {
+        val server = server { path ->
+            when {
+                path.startsWith("/wefeed-tv-bff/user/visitor-login") ->
+                    """{"code":0,"data":{"token":"tv-token"}}"""
+                path.startsWith("/wefeed-tv-bff/subject/play-info/v2") ->
+                    """{"code":0,"data":{"streams":[],"resources":[
+                        {"url":"https://cdn.test/hp-s1e1-480.mp4","resolution":"480p","duration":3689,"codec":"h264","se":1,"ep":1},
+                        {"url":"https://macdn.aoneroom.com/other/2026/10/10/80da52722ee7de7a4303290af6783424.mp4","resolution":"1080p","duration":3689,"codec":"h264","se":1,"ep":1}
+                    ]}}"""
+                else -> """{"code":404}"""
+            }
+        }
+        val session = MovieBoxSession(
+            hosts = listOf("http://127.0.0.1:1"),
+            http = OkHttpClient(),
+        )
+        // A loopback host pool routes TV at the same stub.
+        val tvSession = MovieBoxSession(
+            hosts = listOf(server.baseUrl),
+            http = OkHttpClient(),
+        )
+
+        val streams = tvSession.tvPlayStreams(
+            subjectId = "5763815280346553160",
+            season = 1,
+            episode = 1,
+        )
+        assertNotNull(streams)
+        assertEquals(1, streams!!.size)
+        assertEquals("https://cdn.test/hp-s1e1-480.mp4", streams[0].url)
+        assertEquals("480p", streams[0].quality)
+
+        val loginWire = server.requestText(0)
+        assertTrue(loginWire.startsWith("POST /wefeed-tv-bff/user/visitor-login"))
+        assertTrue(loginWire.contains("User-Agent: com.community.mbox.tv/"))
+        assertTrue(loginWire.contains("X-M-Version: 1.2.3.1113"))
+        val playWire = server.requestText(1)
+        assertTrue(
+            playWire.startsWith(
+                "GET /wefeed-tv-bff/subject/play-info/v2?subjectId=5763815280346553160&se=1&ep=1&vipLevel=1&isVip=true",
+            ),
+        )
+        assertTrue(playWire.contains("Authorization: Bearer tv-token"))
+    }
+
+    @Test
+    fun `tv quality labels append p to bare numbers`() {
+        val session = MovieBoxSession(
+            hosts = emptyList(),
+            http = OkHttpClient(),
+        )
+        assertEquals("480p", session.tvQuality("480"))
+        assertEquals("480p", session.tvQuality("480p"))
+        assertEquals("Auto", session.tvQuality(" "))
+        assertTrue(session.isAudioCodec("AAC"))
+        assertFalse(session.isAudioCodec("h264"))
     }
 
     @Test

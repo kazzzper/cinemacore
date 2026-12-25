@@ -63,15 +63,32 @@ public actor MovieBoxSession {
     }
 
     private let hosts: [String]
+    private let tvHosts: [String]
     private let timeout: TimeInterval
     private let session: URLSession
     private let rawHTTP: RawHTTPGetter?
     private let maxResponseBytes = 8 << 20
     private nonisolated let identity: Identity
+    private nonisolated let tvIdentity: TVIdentity
     private let now: @Sendable () -> Int64
 
     private var hostIndex = 0
     private var token = ""
+    private var tvHostIndex = 0
+    private var tvToken = ""
+
+    /// The TV BFF client identity (com.community.mbox.tv / 1.2.3.1113). It
+    /// authenticates through `/wefeed-tv-bff/user/visitor-login` and returns
+    /// real media resources where the mobile endpoint serves the update decoy.
+    private struct TVIdentity: Sendable {
+        let userAgent = "com.community.mbox.tv/50040022 (Linux; U; Android 14; en_US; TV; Build/UP1A.231005.007; Cronet/135.0.7012.3)"
+        let appVersion = "1.2.3.1113"
+        let clientInfo: String
+
+        init(clientInfo: String) {
+            self.clientInfo = clientInfo
+        }
+    }
     /// GET cache. The gateway is aggressively rate-limited, and rails are
     /// re-requested on every tab appearance.
     private var cache: [String: (expires: Date, data: Data)] = [:]
@@ -84,11 +101,19 @@ public actor MovieBoxSession {
         session: URLSession? = nil,
         region: String = "IN",
         now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
-        rawHTTP: RawHTTPGetter? = nil
+        rawHTTP: RawHTTPGetter? = nil,
+        tvHosts: [String]? = nil
     ) {
         let resolved = ProviderRegion.resolve(region) ?? ProviderRegion.resolve("IN")!
         self.identity = Identity(region: resolved.code, timezone: resolved.timezone)
         self.hosts = hosts
+        // A custom host pool (tests or a loopback gateway) serves the TV routes
+        // too; production uses the TV host pool from Genga-World.
+        self.tvHosts = tvHosts ?? (hosts == Self.defaultHosts ? Self.defaultTVHosts : hosts)
+        let device = DeviceIdentity.current
+        self.tvIdentity = TVIdentity(
+            clientInfo: "{\"package_name\":\"com.community.mbox.tv\",\"version_name\":\"1.2.3.1113\",\"version_code\":50040022,\"os\":\"android\",\"os_version\":\"14\",\"install_ch\":\"ps\",\"device_id\":\"\(device)\",\"install_store\":\"ps\",\"gaid\":\"\",\"brand\":\"Google\",\"model\":\"TV\",\"system_language\":\"en\",\"net\":\"wifi\",\"region\":\"\(resolved.code)\",\"timezone\":\"\(resolved.timezone)\",\"sp_code\":\"404\"}"
+        )
         self.timeout = timeout
         self.cacheTTL = cacheTTL
         self.session = session ?? URLSession(configuration: .ephemeral)
@@ -109,6 +134,15 @@ public actor MovieBoxSession {
         "api.aoneroom.com",
         "api.inmoviebox.com",
         "apig.inmoviebox.com",
+    ]
+
+    /// The TV BFF host pool; tv.aoneroom.com is primary and the mobile hosts
+    /// keep the rung alive when the TV edge is down.
+    public static let defaultTVHosts = [
+        "tv.aoneroom.com",
+        "api6.aoneroom.com",
+        "api4sg.aoneroom.com",
+        "api.inmoviebox.com",
     ]
 
     public init(
@@ -280,6 +314,234 @@ public actor MovieBoxSession {
         hostIndex = (hostIndex + 1) % hosts.count
     }
 
+    // MARK: - TV BFF play
+
+    /// Resolves full-length streams through the TV BFF play-info/v2 endpoint.
+    ///
+    /// The mobile play-info answers many titles with the 23-second update
+    /// decoy while the TV app still lists the real media resources. The TV
+    /// client has its own identity, host pool and visitor-login token
+    /// (Genga-World LocalMovieBoxServer.kt:1745-1800).
+    public func tvPlayStreams(
+        subjectID: String,
+        season: Int?,
+        episode: Int?
+    ) async -> [StreamRendition]? {
+        guard !Task.isCancelled, !tvHosts.isEmpty else { return nil }
+        let se = max(season ?? 0, 0)
+        let ep = max(episode ?? 0, 0)
+        let encodedID = Self.queryValueEncoded(subjectID)
+        let path = "/wefeed-tv-bff/subject/play-info/v2?subjectId=\(encodedID)&se=\(se)&ep=\(ep)&vipLevel=1&isVip=true"
+        do {
+            if tvToken.isEmpty {
+                _ = try await tvGuestLogin()
+            }
+            var outcome = try await tvAttempt("GET", path, nil)
+            if outcome.status == 441 || outcome.status == 401 {
+                tvToken = ""
+                if (try? await tvGuestLogin()) != nil {
+                    outcome = try await tvAttempt("GET", path, nil)
+                }
+            }
+            guard (200..<300).contains(outcome.status) else { return nil }
+            let streams = Self.decodeTVStreams(outcome.data, season: season, episode: episode)
+            return streams.isEmpty ? nil : streams
+        } catch {
+            return nil
+        }
+    }
+
+    private func tvGuestLogin() async throws(SessionError) -> String {
+        if !tvToken.isEmpty { return tvToken }
+        let outcome = try await tvAttempt("POST", "/wefeed-tv-bff/user/visitor-login", "{}")
+        guard (200..<300).contains(outcome.status) else {
+            throw .http(
+                status: outcome.status,
+                body: String(data: outcome.data.prefix(512), encoding: .utf8)
+            )
+        }
+        struct Envelope: Decodable { struct D: Decodable { let token: String? }; let data: D? }
+        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: outcome.data),
+              let token = envelope.data?.token, !token.isEmpty
+        else { throw .badResponse }
+        self.tvToken = token
+        return token
+    }
+
+    private func tvAttempt(
+        _ method: String,
+        _ path: String,
+        _ body: String?
+    ) async throws(SessionError) -> Outcome {
+        var lastError = SessionError.noHosts
+        var lastStatus = 0
+        for _ in tvHosts.indices {
+            let base = currentTVBase()
+            let rawURL = base + Self.withHost(path, host: Self.hostOf(base))
+            let ts = now()
+            let signed = Signing.headers(method: method, url: rawURL, body: body ?? "", tsMillis: ts)
+
+            var request = URLRequest(url: URL(string: rawURL) ?? URL(fileURLWithPath: "/"))
+            request.httpMethod = method
+            request.timeoutInterval = timeout
+            if let body, !body.isEmpty {
+                request.httpBody = Data(body.utf8)
+            }
+            applyTVHeaders(to: &request, base: base, ts: ts, signed: signed)
+
+            do {
+                let (data, response) = try await session.data(for: request)
+                let http = response as? HTTPURLResponse
+                let status = http?.statusCode ?? -1
+                if let user = http?.value(forHTTPHeaderField: "x-user"),
+                   let token = Self.tokenFromXUser(user) {
+                    self.tvToken = token
+                }
+                if (200..<300).contains(status) {
+                    return Outcome(status: status, data: data)
+                }
+                if status == 441 || status == 401 {
+                    return Outcome(status: status, data: data)
+                }
+                lastStatus = status
+                lastError = .http(status: status, body: String(data: data.prefix(512), encoding: .utf8))
+                if Self.retryable(status) || status == 404 {
+                    rotateTV()
+                    continue
+                }
+                throw lastError
+            } catch let error as SessionError {
+                throw error
+            } catch let error as URLError where error.code == .cancelled {
+                throw SessionError.transport(code: .cancelled)
+            } catch let error as URLError {
+                rotateTV()
+                lastError = .transport(code: error.code)
+                continue
+            } catch {
+                rotateTV()
+                lastError = .transport(code: .unknown)
+                continue
+            }
+        }
+        _ = lastStatus
+        throw lastError
+    }
+
+    private func applyTVHeaders(
+        to request: inout URLRequest,
+        base: String,
+        ts: Int64,
+        signed: Signing.SignedHeaders
+    ) {
+        request.setValue(tvIdentity.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(signed.accept, forHTTPHeaderField: "Accept")
+        request.setValue(signed.contentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(signed.clientToken, forHTTPHeaderField: "X-Client-Token")
+        request.setValue(signed.trSignature, forHTTPHeaderField: "x-tr-signature")
+        request.setValue(tvIdentity.appVersion, forHTTPHeaderField: "X-M-Version")
+        request.setValue(identity.signVer, forHTTPHeaderField: "X-Sign-Version")
+        request.setValue("2", forHTTPHeaderField: "X-Play-Mode")
+        request.setValue(String(ts), forHTTPHeaderField: "X-Timestamp")
+        request.setValue("0", forHTTPHeaderField: "X-Client-Status")
+        request.setValue(identity.appID, forHTTPHeaderField: "appid")
+        request.setValue(identity.region, forHTTPHeaderField: "region")
+        request.setValue(identity.lang, forHTTPHeaderField: "lang")
+        request.setValue(identity.os, forHTTPHeaderField: "os")
+        request.setValue(base + "/", forHTTPHeaderField: "Referer")
+        request.setValue(tvIdentity.clientInfo, forHTTPHeaderField: "X-Client-Info")
+        if !tvToken.isEmpty {
+            request.setValue("Bearer " + tvToken, forHTTPHeaderField: "Authorization")
+        }
+    }
+
+    private func currentTVBase() -> String {
+        let host = tvHosts[tvHostIndex % tvHosts.count]
+        return host.contains("://") ? host : "https://" + host
+    }
+
+    private func rotateTV() {
+        guard !tvHosts.isEmpty else { return }
+        tvHostIndex = (tvHostIndex + 1) % tvHosts.count
+    }
+
+    /// Parses TV play-info v2 resources/streams, dropping decoys and resources
+    /// for a different episode.
+    static func decodeTVStreams(_ data: Data, season: Int?, episode: Int?) -> [StreamRendition] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let payload = root["data"] as? [String: Any]
+        else { return [] }
+        let requestedSeason = max(season ?? 0, 0)
+        let requestedEpisode = max(episode ?? 0, 0)
+        var out: [StreamRendition] = []
+        var seen = Set<String>()
+
+        if let resources = payload["resources"] as? [[String: Any]] {
+            for item in resources {
+                if requestedSeason > 0, let se = intValue(item["se"]), se > 0, se != requestedSeason { continue }
+                if requestedEpisode > 0, let ep = intValue(item["ep"]), ep > 0, ep != requestedEpisode { continue }
+                let raw = (item["url"] as? String) ?? (item["resourceLink"] as? String) ?? ""
+                guard StreamRecovery.isUsable(raw) else { continue }
+                let cookie = stringValue(item["signCookie"])
+                let target = cookie.flatMap { StreamRecovery.manifest(fromSignCookie: $0) } ?? raw
+                guard StreamRecovery.isUsable(target) else { continue }
+                let resRaw = stringValue(item["resolution"])
+                    ?? stringValue(item["resolutions"])?.split(separator: ",").first.map(String.init)
+                    ?? ""
+                let quality = tvQuality(resRaw)
+                let codec = stringValue(item["codec"]) ?? stringValue(item["codecName"])
+                guard seen.insert(quality + "\u{0}" + target).inserted else { continue }
+                out.append(StreamRendition(
+                    quality: quality,
+                    url: target,
+                    size: nil,
+                    cookie: cookie,
+                    codec: codec,
+                    referer: nil
+                ))
+            }
+        }
+
+        if let streams = payload["streams"] as? [[String: Any]] {
+            for item in streams {
+                guard let raw = item["url"] as? String, StreamRecovery.isUsable(raw) else { continue }
+                let cookie = stringValue(item["signCookie"])
+                let target = cookie.flatMap { StreamRecovery.manifest(fromSignCookie: $0) } ?? raw
+                guard StreamRecovery.isUsable(target) else { continue }
+                let resolutions = stringValue(item["resolutions"]) ?? stringValue(item["resolution"]) ?? ""
+                let labels = resolutions
+                    .split(separator: ",")
+                    .map { tvQuality(String($0)) }
+                    .filter { !$0.isEmpty && $0 != "Auto" }
+                let qualities = labels.isEmpty ? ["Auto"] : labels
+                let size = stringValue(item["size"])
+                let codec = stringValue(item["codecName"])
+                for quality in qualities {
+                    guard seen.insert(quality + "\u{0}" + target).inserted else { continue }
+                    out.append(StreamRendition(
+                        quality: quality,
+                        url: target,
+                        size: size,
+                        cookie: cookie,
+                        codec: codec,
+                        referer: nil
+                    ))
+                }
+            }
+        }
+
+        return out.sorted {
+            StreamRecovery.resolutionRank($0.quality) > StreamRecovery.resolutionRank($1.quality)
+        }
+    }
+
+    private static func tvQuality(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return "Auto" }
+        if trimmed.allSatisfy({ $0.isNumber }) { return trimmed + "p" }
+        return trimmed
+    }
+
     // MARK: - H5 web play
 
     /// Resolves the title's web detail page slug for the H5 play endpoint.
@@ -425,14 +687,16 @@ public actor MovieBoxSession {
     }
 
     static let webPlayDomains = [
-        "https://123moviesfree.club",
+        "https://h5-api.aoneroom.com",
+        "https://movieboxhd.net",
         "https://movie-box.co",
         "https://movieboxonline.net",
-        "https://h5-api.aoneroom.com",
         "https://netnaija.film",
-        "https://movieboxhd.net",
+        "https://123moviesfree.club",
     ]
-    private static let webRefererOrigin = "https://123moviesfree.club"
+    /// Referer/Origin pair the live H5 edge expects: `movieboxhd.net` is the
+    /// page that minted these signed URLs; other referers answer 404.
+    private static let webRefererOrigin = "https://movieboxhd.net"
     private static let webUserAgent = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36"
     /// The H5 gateway checks the exact bytes `h5sec` + raw `0xA0` (not UTF-8).
     static let fetcURLValue: [UInt8] = Array("h5sec".utf8) + [0xA0]

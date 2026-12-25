@@ -45,9 +45,15 @@ type Config struct {
 	AppVersion  string
 	SignVer     string
 	ClientBuild string
-	Timeout     time.Duration
-	CacheTTL    time.Duration
-	Now         func() time.Time
+	// GuestPath overrides the visitor-login route. The TV BFF client uses
+	// /wefeed-tv-bff/user/visitor-login while mobile uses the user-api route.
+	GuestPath string
+	// RetryNotFound makes HTTP 404 rotate to the next host. TV BFF endpoints
+	// answer 404 on hosts that do not serve the TV routes.
+	RetryNotFound bool
+	Timeout       time.Duration
+	CacheTTL      time.Duration
+	Now           func() time.Time
 }
 
 // Client is a signed, failover-aware gateway client. Safe for concurrent use.
@@ -105,6 +111,9 @@ func New(cfg Config) *Client {
 	}
 	if cfg.SignVer == "" {
 		cfg.SignVer = "2.0"
+	}
+	if cfg.GuestPath == "" {
+		cfg.GuestPath = "/wefeed-mobile-bff/user-api/visitor-login"
 	}
 	return &Client{
 		cfg:   cfg,
@@ -193,7 +202,7 @@ func (c *Client) attempt(ctx context.Context, method, path, body string) ([]byte
 			return data, resp.StatusCode, nil
 		}
 		lastErr = fmt.Errorf("session: %s %s -> %d", method, path, resp.StatusCode)
-		if retryable(resp.StatusCode) {
+		if retryable(resp.StatusCode) || (c.cfg.RetryNotFound && resp.StatusCode == http.StatusNotFound) {
 			c.rotate()
 			continue
 		}
@@ -238,7 +247,7 @@ func (c *Client) Guest(ctx context.Context) error {
 	if c.Token() != "" {
 		return nil
 	}
-	data, _, err := c.attempt(ctx, http.MethodPost, "/wefeed-mobile-bff/user-api/visitor-login", "{}")
+	data, _, err := c.attempt(ctx, http.MethodPost, c.cfg.GuestPath, "{}")
 	if err != nil {
 		return fmt.Errorf("session: guest login: %w", err)
 	}

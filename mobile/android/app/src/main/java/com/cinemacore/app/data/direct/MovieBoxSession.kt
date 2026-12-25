@@ -11,6 +11,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -118,12 +119,30 @@ class MovieBoxSession(
         .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .build()
 
+    // A custom host pool (tests or a loopback gateway) serves the TV routes
+    // too; production uses the TV host pool from Genga-World.
+    private val tvHosts: List<String> = if (hosts == defaultHosts) defaultTVHosts else hosts
+    private val tvClientInfo: String = run {
+        val resolved = (ProviderRegion.resolve(region) ?: ProviderRegion.resolve(ProviderRegion.DEFAULT_CODE)!!)
+        """{"package_name":"com.community.mbox.tv",""" +
+            """"version_name":"1.2.3.1113","version_code":50040022,"os":"android",""" +
+            """"os_version":"14","install_ch":"ps","device_id":"$deviceId",""" +
+            """"install_store":"ps","gaid":"","brand":"Google","model":"TV",""" +
+            """"system_language":"en","net":"wifi","region":"${resolved.code}",""" +
+            """"timezone":"${resolved.timezone}","sp_code":"404"}"""
+    }
+
     private val stateLock = Any()
     private val loginLock = Mutex()
 
     private var token = ""
     private var hostIndex = 0
     private val cache = LinkedHashMap<String, CacheEntry>()
+
+    // TV BFF session state: separate identity, host pool, and visitor token.
+    private val tvLoginLock = Mutex()
+    private var tvToken = ""
+    private var tvHostIndex = 0
 
     /** The validated region this session stamps on the header and client info. */
     val regionCode: String get() = identity.region
@@ -177,6 +196,281 @@ class MovieBoxSession(
             setToken(fresh)
             fresh
         }
+    }
+
+    /**
+     * Resolves full-length streams through the TV BFF play-info/v2 endpoint.
+     *
+     * The mobile play-info answers many titles with the 23-second update
+     * decoy while the TV app still lists the real media resources. The TV
+     * client has its own identity, host pool and visitor-login token
+     * (Genga-World LocalMovieBoxServer.kt:1745-1800). Returns null when the
+     * rung produced nothing, so the repository keeps its ladder as fallback.
+     */
+    suspend fun tvPlayStreams(
+        subjectId: String,
+        season: Int?,
+        episode: Int?,
+    ): List<com.cinemacore.app.domain.StreamRendition>? {
+        if (tvHosts.isEmpty()) return null
+        val se = (season ?: 0).coerceAtLeast(0)
+        val ep = (episode ?: 0).coerceAtLeast(0)
+        val path = "/wefeed-tv-bff/subject/play-info/v2?subjectId=$subjectId" +
+            "&se=$se&ep=$ep&vipLevel=1&isVip=true"
+        return try {
+            if (tvToken.isEmpty()) tvGuestLogin()
+            var outcome = tvAttempt("GET", path, null)
+            if (outcome.status == 441 || outcome.status == 401) {
+                setTvToken("")
+                try {
+                    tvGuestLogin()
+                    outcome = tvAttempt("GET", path, null)
+                } catch (_: MovieBoxSessionException) {
+                    // fall through with the failed outcome
+                }
+            }
+            if (outcome.status !in 200..299) return null
+            val streams = parseTVStreams(outcome.data, season, episode)
+            streams.ifEmpty { null }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: MovieBoxSessionException) {
+            null
+        }
+    }
+
+    private suspend fun tvGuestLogin() {
+        if (tvToken.isNotEmpty()) return
+        tvLoginLock.withLock {
+            if (tvToken.isNotEmpty()) return@withLock
+            val outcome = tvAttempt("POST", TV_GUEST_LOGIN_PATH, "{}")
+            if (outcome.status !in 200..299) {
+                throw MovieBoxSessionException.Http(outcome.status, outcome.bodyText)
+            }
+            val fresh = parseGuestToken(outcome.data) ?: throw MovieBoxSessionException.BadResponse()
+            setTvToken(fresh)
+        }
+    }
+
+    private suspend fun tvAttempt(method: String, path: String, body: String?): Outcome {
+        var lastError: MovieBoxSessionException? = null
+        for (attempt in tvHosts.indices) {
+            val base = currentTVBase()
+            val rawURL = base + withHost(path, hostOf(base))
+            val ts = now()
+            val signed = MovieBoxSigning.headers(
+                method = method,
+                url = rawURL,
+                body = body ?: "",
+                tsMillis = ts,
+            )
+            val request = try {
+                buildTVRequest(method, rawURL, body, ts, signed, base)
+            } catch (_: IllegalArgumentException) {
+                throw MovieBoxSessionException.BadResponse()
+            }
+            val response = try {
+                execute(request)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: IOException) {
+                rotateTV()
+                lastError = MovieBoxSessionException.Transport(
+                    timedOut = error is InterruptedIOException,
+                    detail = error.message,
+                    cause = error,
+                )
+                continue
+            } catch (error: Exception) {
+                rotateTV()
+                lastError = MovieBoxSessionException.Transport(
+                    detail = error.message,
+                    cause = error,
+                )
+                continue
+            }
+            response.userHeader?.let { raw -> tokenFromXUser(raw)?.let(::setTvToken) }
+            if (response.status in 200..299) return Outcome(response.status, response.data)
+            if (retryable(response.status) || response.status == 404) {
+                // TV BFF hosts that do not serve the TV routes answer 404; the
+                // next host is the answer to that.
+                rotateTV()
+                lastError = MovieBoxSessionException.Http(
+                    response.status,
+                    String(response.data, 0, minOf(512, response.data.size), Charsets.UTF_8),
+                )
+                continue
+            }
+            return Outcome(response.status, response.data)
+        }
+        throw lastError ?: MovieBoxSessionException.NoHosts()
+    }
+
+    private fun buildTVRequest(
+        method: String,
+        rawURL: String,
+        body: String?,
+        ts: Long,
+        signed: MovieBoxSigning.SignedHeaders,
+        base: String,
+    ): Request {
+        val url = rawURL.toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("session: invalid URL")
+        val builder = Request.Builder()
+            .url(url)
+            .header("User-Agent", TV_USER_AGENT)
+            .header("Accept", signed.accept)
+            .header("Content-Type", signed.contentType)
+            .header("X-Client-Token", signed.clientToken)
+            .header("x-tr-signature", signed.trSignature)
+            .header("X-M-Version", TV_APP_VERSION)
+            .header("X-Sign-Version", identity.signVersion)
+            .header("X-Play-Mode", "2")
+            .header("X-Timestamp", ts.toString())
+            .header("X-Client-Status", "0")
+            .header("appid", identity.appId)
+            .header("region", identity.region)
+            .header("lang", identity.lang)
+            .header("os", identity.os)
+            .header("Referer", base + "/")
+            .header("X-Client-Info", tvClientInfo)
+
+        val current = synchronized(stateLock) { tvToken }
+        if (current.isNotEmpty()) builder.header("Authorization", "Bearer $current")
+
+        val upperMethod = method.uppercase()
+        val mediaType = signed.contentType.toMediaType()
+        val requestBody = if (upperMethod == "GET" || upperMethod == "HEAD") {
+            null
+        } else {
+            (body ?: "").toByteArray(Charsets.UTF_8).toRequestBody(mediaType)
+        }
+        builder.method(upperMethod, requestBody)
+        return builder.build()
+    }
+
+    /** Parses TV play-info v2 resources/streams, dropping decoys and foreign episodes. */
+    internal fun parseTVStreams(
+        data: ByteArray,
+        season: Int?,
+        episode: Int?,
+    ): List<com.cinemacore.app.domain.StreamRendition> {
+        val root = try {
+            Json.parseToJsonElement(data.decodeToString()).jsonObject
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        val payload = try {
+            root["data"]?.jsonObject
+        } catch (_: Exception) {
+            null
+        } ?: return emptyList()
+        val requestedSeason = (season ?: 0).coerceAtLeast(0)
+        val requestedEpisode = (episode ?: 0).coerceAtLeast(0)
+        val out = mutableListOf<com.cinemacore.app.domain.StreamRendition>()
+        val seen = mutableSetOf<String>()
+
+        fun add(rawUrl: String, cookie: String?, label: String, size: String?, codec: String?) {
+            val manifest = try {
+                MovieBoxRecovery.manifestFromSignCookie(cookie.orEmpty())
+            } catch (_: Exception) {
+                null
+            }
+            val target = manifest ?: rawUrl.takeIf { MovieBoxRecovery.isUsable(it) } ?: return
+            val quality = if (label.isBlank()) "Auto" else tvQuality(label)
+            if (!seen.add("$quality\u0000$target")) return
+            out += com.cinemacore.app.domain.StreamRendition(
+                quality = quality,
+                url = target,
+                size = size,
+                cookie = cookie,
+                codec = codec,
+                referer = null,
+            )
+        }
+
+        // resources[]: real direct MP4s, resolution as "480p"
+        val resources = try {
+            payload["resources"]?.jsonArray
+        } catch (_: Exception) {
+            null
+        }
+        if (resources != null) {
+            for (element in resources) {
+                val item = try { element.jsonObject } catch (_: Exception) { continue }
+                val se = jsonInt(item, "se")
+                val ep = jsonInt(item, "ep")
+                if (requestedSeason > 0 && se != null && se > 0 && se != requestedSeason) continue
+                if (requestedEpisode > 0 && ep != null && ep > 0 && ep != requestedEpisode) continue
+                val raw = jsonText(item, "url") ?: jsonText(item, "resourceLink") ?: continue
+                val codec = jsonText(item, "codec") ?: jsonText(item, "codecName")
+                if (codec != null && isAudioCodec(codec)) continue
+                add(raw, jsonText(item, "signCookie"), jsonText(item, "resolution") ?: "", null, codec)
+            }
+        }
+
+        // streams[]: mirrors the mobile shape on some hosts
+        val streams = try {
+            payload["streams"]?.jsonArray
+        } catch (_: Exception) {
+            null
+        }
+        if (streams != null) {
+            for (element in streams) {
+                val item = try { element.jsonObject } catch (_: Exception) { continue }
+                val raw = jsonText(item, "url") ?: continue
+                val codec = jsonText(item, "codecName")
+                if (codec != null && isAudioCodec(codec)) continue
+                val labels = MovieBoxRecovery.splitList(jsonText(item, "resolutions").orEmpty())
+                    .ifEmpty { listOf("Auto") }
+                for (label in labels) {
+                    add(raw, jsonText(item, "signCookie"), label, jsonText(item, "size"), codec)
+                }
+            }
+        }
+
+        return out.sortedByDescending { MovieBoxRecovery.resolutionRank(it.quality) }
+    }
+
+    /** `480` and `480p` both mean 480p; anything else passes through. */
+    internal fun tvQuality(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return "Auto"
+        if (trimmed.all { it.isDigit() }) return "${trimmed}p"
+        return trimmed
+    }
+
+    /** True for audio-only codecs that would play sound over a black surface. */
+    internal fun isAudioCodec(codec: String): Boolean = when (codec.trim().lowercase()) {
+        "aac", "mp3", "mp4a", "opus", "vorbis", "flac", "ac3", "ec3", "eac3", "m4a" -> true
+        else -> false
+    }
+
+    private fun jsonText(item: JsonObject, key: String): String? = try {
+        item[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun jsonInt(item: JsonObject, key: String): Int? = try {
+        item[key]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun currentTVBase(): String {
+        val host = synchronized(stateLock) { tvHosts[tvHostIndex] }
+        return if (host.contains("://")) host else "https://$host"
+    }
+
+    private fun rotateTV() {
+        synchronized(stateLock) {
+            if (tvHosts.isNotEmpty()) tvHostIndex = (tvHostIndex + 1) % tvHosts.size
+        }
+    }
+
+    private fun setTvToken(value: String) {
+        synchronized(stateLock) { tvToken = value }
     }
 
     /**
@@ -526,14 +820,27 @@ class MovieBoxSession(
         )
 
         private val WEB_PLAY_DOMAINS = listOf(
-            "https://123moviesfree.club",
+            "https://h5-api.aoneroom.com",
+            "https://movieboxhd.net",
             "https://movie-box.co",
             "https://movieboxonline.net",
-            "https://h5-api.aoneroom.com",
             "https://netnaija.film",
-            "https://movieboxhd.net",
+            "https://123moviesfree.club",
         )
-        private const val WEB_REFERER_ORIGIN = "https://123moviesfree.club"
+        /** Referer/Origin the live H5 edge expects; other referers answer 404. */
+        private const val WEB_REFERER_ORIGIN = "https://movieboxhd.net"
+
+        /** The TV BFF host pool; tv.aoneroom.com is primary. */
+        val defaultTVHosts: List<String> = listOf(
+            "tv.aoneroom.com",
+            "api6.aoneroom.com",
+            "api4sg.aoneroom.com",
+            "api.inmoviebox.com",
+        )
+        private const val TV_GUEST_LOGIN_PATH = "/wefeed-tv-bff/user/visitor-login"
+        private const val TV_APP_VERSION = "1.2.3.1113"
+        private const val TV_USER_AGENT =
+            "com.community.mbox.tv/50040022 (Linux; U; Android 14; en_US; TV; Build/UP1A.231005.007; Cronet/135.0.7012.3)"
         private const val WEB_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36"
         private val FETC_URL_VALUE =
