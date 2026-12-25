@@ -8,6 +8,7 @@ package moviebox
 
 import (
 	"context"
+	"crypto/md5"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,15 +31,63 @@ const getListBody = `{"categoryId":1,"page":1,"pageSize":24}`
 // homeTabID is the "Main Home / Feed" tab id (OFFICIAL_API_DOCUMENTATION.md §8).
 const homeTabID = "1"
 
+// tvHostPool is the TV BFF host pool; tv.aoneroom.com is the primary and the
+// mobile hosts keep the rung alive when the TV edge is down.
+var tvHostPool = []string{
+	"https://tv.aoneroom.com",
+	"https://api6.aoneroom.com",
+	"https://api4sg.aoneroom.com",
+	"https://api.inmoviebox.com",
+}
+
 // Provider talks to the MovieBox BFF through a signed session.
 type Provider struct {
 	s      *session.Client
+	tv     *session.Client
 	region string
 }
 
 // New returns a MovieBox provider over the given session client.
 func New(s *session.Client) *Provider {
-	return &Provider{s: s, region: s.Region()}
+	region := s.Region()
+	return &Provider{s: s, tv: newTVClient(s), region: region}
+}
+
+// newTVClient builds the TV BFF session. The TV endpoints use their own
+// identity (com.community.mbox.tv / 1.2.3.1113) and visitor-login route; the
+// same signing secret and region apply. Tests that point the mobile session at
+// a loopback stub reuse that host for TV rather than reaching the real edge.
+func newTVClient(s *session.Client) *session.Client {
+	hosts := append([]string(nil), tvHostPool...)
+	production := false
+	for _, h := range s.Hosts() {
+		if strings.Contains(h, "aoneroom.com") || strings.Contains(h, "inmoviebox.com") {
+			production = true
+			break
+		}
+	}
+	if !production {
+		hosts = append([]string(nil), s.Hosts()...)
+	}
+	region, _ := session.ResolveRegion(s.Region())
+	tz := region.Timezone
+	if tz == "" {
+		tz = "UTC"
+	}
+	device := fmt.Sprintf("%x", md5.Sum([]byte("cinemacore-tv-"+region.Code)))
+	clientInfo := fmt.Sprintf(
+		`{"package_name":"com.community.mbox.tv","version_name":"1.2.3.1113","version_code":50040022,"os":"android","os_version":"14","install_ch":"ps","device_id":"%s","install_store":"ps","gaid":"","brand":"Google","model":"TV","system_language":"en","net":"wifi","region":"%s","timezone":"%s","sp_code":"404"}`,
+		device, region.Code, tz,
+	)
+	return session.New(session.Config{
+		Hosts:         hosts,
+		UserAgent:     "com.community.mbox.tv/50040022 (Linux; U; Android 14; en_US; TV; Build/UP1A.231005.007; Cronet/135.0.7012.3)",
+		ClientInfo:    clientInfo,
+		Region:        region.Code,
+		AppVersion:    "1.2.3.1113",
+		GuestPath:     "/wefeed-tv-bff/user/visitor-login",
+		RetryNotFound: true,
+	})
 }
 
 // Name identifies this provider.
@@ -266,7 +315,11 @@ func (p *Provider) Filters(ctx context.Context, subjectType int) ([]models.Filte
 // call performs one signed gateway request and unwraps the {code,message,data}
 // envelope into out.
 func (p *Provider) call(ctx context.Context, method, path, body string, out any) error {
-	raw, err := p.s.Do(ctx, method, path, body)
+	return p.callWith(ctx, p.s, method, path, body, out)
+}
+
+func (p *Provider) callWith(ctx context.Context, client *session.Client, method, path, body string, out any) error {
+	raw, err := client.Do(ctx, method, path, body)
 	if err != nil {
 		return classifyError(err, p.region)
 	}
@@ -558,6 +611,33 @@ type wireStream struct {
 	Resolutions string `json:"resolutions"`
 	Size        string `json:"size"`
 	SignCookie  string `json:"signCookie"`
+	Duration    int    `json:"duration"`
+	Format      string `json:"format"`
+	CodecName   string `json:"codecName"`
+	ID          string `json:"id"`
+	ResourceID  string `json:"resourceId"`
+}
+
+// wireTVPlayInfo is the TV BFF play-info payload: real streams arrive under
+// resources[] as direct MP4s (resolution as "480p"), while streams[] mirrors
+// the mobile shape on some hosts.
+type wireTVPlayInfo struct {
+	Streams   []wireStream     `json:"streams"`
+	Resources []wireTVResource `json:"resources"`
+}
+
+type wireTVResource struct {
+	URL          string `json:"url"`
+	ResourceLink string `json:"resourceLink"`
+	Resolution   any    `json:"resolution"`
+	Resolutions  string `json:"resolutions"`
+	Duration     int    `json:"duration"`
+	Codec        string `json:"codec"`
+	CodecName    string `json:"codecName"`
+	SignCookie   string `json:"signCookie"`
+	Se           int    `json:"se"`
+	Ep           int    `json:"ep"`
+	ResourceID   string `json:"resourceId"`
 }
 
 type wireCaptions struct {

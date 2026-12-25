@@ -235,8 +235,23 @@ class DirectMovieBoxRepository(
 
         val rawPlay = fetch("GET", path, null)
         val rawStreams = MovieBoxWire.playStreams(rawPlay)
-        primaryStreams(rawStreams)?.let { primary ->
+        val previewOnly = longestUsableDuration(rawStreams)
+            ?.let { it in 1..960 } == true
+        primaryStreams(rawStreams)?.takeIf { !previewOnly }?.let { primary ->
             return withCaptions(primary, subjectId, season, episode)
+        }
+
+        // TV BFF rung: when play-info served only the decoy or a short
+        // preview, the TV app's play-info/v2 still lists the real media
+        // (Genga-World LocalMovieBoxServer.kt:1745-1800).
+        val tv = bestEffort { session.tvPlayStreams(subjectId, season, episode) }
+        if (!tv.isNullOrEmpty()) {
+            return withCaptions(
+                PlayInfo(streams = tv, subtitles = emptyList()),
+                subjectId,
+                season,
+                episode,
+            )
         }
 
         // The web H5 endpoint still returns real signed MP4s while play-info
@@ -293,6 +308,26 @@ class DirectMovieBoxRepository(
     }
 
     // MARK: - Rungs 1-2
+
+    /**
+     * The longest usable stream duration in seconds, or null when unknown.
+     * Decoys are skipped so a 23-second notice never masks a real source.
+     */
+    private fun longestUsableDuration(streams: List<RawStream>): Int? {
+        var longest: Int? = null
+        for (stream in streams) {
+            val target = try {
+                MovieBoxRecovery.manifestFromSignCookie(stream.signCookie.orEmpty())
+            } catch (_: Exception) {
+                null
+            } ?: stream.url.takeIf { MovieBoxRecovery.isUsable(it) } ?: continue
+            val duration = stream.duration ?: continue
+            if (duration > 0 && (longest == null || duration > longest)) {
+                longest = duration
+            }
+        }
+        return longest
+    }
 
     private fun primaryStreams(streams: List<RawStream>): PlayInfo? {
         val renditions = mutableListOf<RecoveredRendition>()

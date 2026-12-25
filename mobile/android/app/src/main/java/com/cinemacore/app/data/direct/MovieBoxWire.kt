@@ -329,6 +329,7 @@ object MovieBoxWire {
                 signCookie = stream.string("signCookie"),
                 format = stream.string("format"),
                 codecName = stream.string("codecName"),
+                duration = stream.string("duration")?.toIntOrNull(),
             )
         }
     }
@@ -576,6 +577,8 @@ data class RawStream(
     val signCookie: String? = null,
     val format: String? = null,
     val codecName: String? = null,
+    /** Seconds; drives preview detection so the TV rung can replace a short clip. */
+    val duration: Int? = null,
 )
 
 data class RawCaption(

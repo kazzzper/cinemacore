@@ -241,11 +241,22 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
         // A failed native call must not skip the H5 rung: the native ladder is
         // a fallback, not a gate on the newer web play route.
         var nativeStreamsEmpty = true
+        var nativePreviewOnly = false
+        var nativePrimary: PlayInfo?
+        var nativeDuration: Int?
         do {
             let info: Envelope<PlayInfoWire> = try await envelope("GET", path)
             nativeStreamsEmpty = info.data?.streams.isEmpty ?? true
-            if let primary = primaryStreams(from: info.data) {
-                return await withCaptions(primary, subjectID: subjectID, season: season, episode: episode)
+            nativeDuration = longestUsableDuration(from: info.data)
+            // A play-info whose longest usable stream is a short preview is
+            // not a real answer: the TV BFF usually holds the full cut
+            // (Genga-World LocalMovieBoxServer.kt:1640-1830).
+            nativePreviewOnly = (nativeDuration ?? 0) > 0 && nativeDuration! <= 960
+            if !nativePreviewOnly, let primary = primaryStreams(from: info.data) {
+                nativePrimary = primary
+            }
+            if let nativePrimary {
+                return await withCaptions(nativePrimary, subjectID: subjectID, season: season, episode: episode)
             }
         } catch {
             // The provider being unreachable must keep its own error. Only a
@@ -256,6 +267,22 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
             default:
                 break
             }
+        }
+        // TV BFF rung: when play-info served only the decoy or a short
+        // preview (nativePrimary stays nil), the TV app's play-info/v2 still
+        // lists the real media (Genga-World LocalMovieBoxServer.kt:1745-1800).
+        if nativePrimary == nil,
+           let tv = await session.tvPlayStreams(
+               subjectID: subjectID,
+               season: season,
+               episode: episode
+           ), !tv.isEmpty {
+            return await withCaptions(
+                PlayInfo(streams: tv, subtitles: []),
+                subjectID: subjectID,
+                season: season,
+                episode: episode
+            )
         }
         // The web H5 endpoint still returns real signed MP4s while play-info
         // answers with the decoy. It needs the detail page slug, so look that
@@ -335,6 +362,22 @@ public struct MovieBoxCatalogRepository: CatalogRepository {
     }
 
     // MARK: - Rungs 1-2: map play-info, never a decoy
+
+    /// The longest usable stream duration in seconds, or `nil` when unknown.
+    /// Decoys are skipped so a 23-second notice never masks a real source.
+    private func longestUsableDuration(from info: PlayInfoWire?) -> Int? {
+        guard let info else { return nil }
+        var longest: Int?
+        for stream in info.streams {
+            let target = StreamRecovery.manifest(fromSignCookie: stream.signCookie ?? "")
+                ?? (StreamRecovery.isUsable(stream.url ?? "") ? stream.url : nil)
+            guard target != nil, let duration = stream.duration, duration > 0 else { continue }
+            if longest == nil || duration > longest! {
+                longest = duration
+            }
+        }
+        return longest
+    }
 
     private func primaryStreams(from info: PlayInfoWire?) -> PlayInfo? {
         guard let info else { return nil }

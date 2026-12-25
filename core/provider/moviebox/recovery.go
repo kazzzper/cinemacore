@@ -54,17 +54,30 @@ func (p *Provider) resolveStream(ctx context.Context, id string, season, episode
 	if err := p.call(ctx, http.MethodGet, "/wefeed-mobile-bff/subject-api/play-info?"+query(params...), "", &info); err != nil {
 		return models.Stream{}, err
 	}
-	if out, ok := info.primary(); ok {
-		return out, nil
+	primary, primaryOK := info.primary()
+	if primaryOK && !info.previewOnly() {
+		return primary, nil
 	}
-	// Rung 3: play-info held nothing playable, so the reference proxy replaces
+	// Rung 3: the TV BFF play-info/v2 answers with real full-length streams and
+	// resources where the mobile endpoint serves the update decoy or a short
+	// preview (Genga-World LocalMovieBoxServer.kt:1745-1800). Prefer it when it
+	// replaces a preview with a materially longer stream.
+	if tv, tvDuration, ok := p.tvStream(ctx, id, season, episode); ok {
+		if !primaryOK || tvDuration == 0 || tvDuration > info.maxDuration()+120 {
+			return tv, nil
+		}
+	}
+	if primaryOK {
+		return primary, nil
+	}
+	// Rung 4: play-info held nothing playable, so the reference proxy replaces
 	// the stream list wholesale from the UGC download endpoints — the only
 	// recovery either client has when signCookie is empty (Genga-World
 	// LocalMovieBoxServer.kt:835-940; the TUI has no UGC path).
 	if out, ok := p.ugcBypass(ctx, id, season, episode); ok {
 		return out, nil
 	}
-	// Rung 4: the TUI joins play-info with the resource listing as a second
+	// Rung 5: the TUI joins play-info with the resource listing as a second
 	// mirror source and refuses only when both are empty
 	// (moviebox-tui mod.rs:65-120).
 	if out, ok := p.resourceStream(ctx, id, season, episode); ok {
@@ -74,6 +87,166 @@ func (p *Provider) resolveStream(ctx context.Context, id string, season, episode
 		Provider: "moviebox",
 		Reason:   unplayableReason(info),
 	}
+}
+
+// previewOnly reports whether play-info's usable streams are only a short
+// preview/low quality clip that the TV BFF can replace with a full stream.
+func (w wirePlayInfo) previewOnly() bool {
+	max := w.maxDuration()
+	return max > 0 && max <= 960
+}
+
+// maxDuration is the longest usable stream duration in seconds, ignoring decoy
+// entries so a 23-second notice never masks a real source.
+func (w wirePlayInfo) maxDuration() int {
+	longest := 0
+	for _, s := range w.Streams {
+		target := s.URL
+		if manifest, ok := manifestFromSignCookie(s.SignCookie); ok {
+			target = manifest
+		}
+		if !usableURL(target) {
+			continue
+		}
+		if s.Duration > longest {
+			longest = s.Duration
+		}
+	}
+	return longest
+}
+
+// tvStream asks the TV BFF play-info/v2 for real resources/streams. It returns
+// the mapped stream and its longest duration for preview comparison.
+func (p *Provider) tvStream(ctx context.Context, id string, season, episode int) (models.Stream, int, bool) {
+	if p.tv == nil {
+		return models.Stream{}, 0, false
+	}
+	if err := p.tv.Guest(ctx); err != nil {
+		return models.Stream{}, 0, false
+	}
+	se, ep := season, episode
+	if se < 0 {
+		se = 0
+	}
+	if ep < 0 {
+		ep = 0
+	}
+	params := []string{
+		"subjectId", id,
+		"se", strconv.Itoa(se),
+		"ep", strconv.Itoa(ep),
+		"vipLevel", "1",
+		"isVip", "true",
+	}
+	var info wireTVPlayInfo
+	path := "/wefeed-tv-bff/subject/play-info/v2?" + query(params...)
+	if err := p.callWith(ctx, p.tv, http.MethodGet, path, "", &info); err != nil {
+		return models.Stream{}, 0, false
+	}
+	return tvPlayable(info, season, episode)
+}
+
+func tvPlayable(info wireTVPlayInfo, season, episode int) (models.Stream, int, bool) {
+	var out models.Stream
+	seen := map[string]struct{}{}
+	longest := 0
+	add := func(rawURL, cookie, label, size string, duration int) {
+		target := rawURL
+		if manifest, ok := manifestFromSignCookie(cookie); ok {
+			target = manifest
+		}
+		if !usableURL(target) {
+			return
+		}
+		if label == "" {
+			label = "Auto"
+		}
+		if out.URL == "" {
+			out.URL = target
+			out.Headers = streamHeaders(cookie)
+		}
+		if duration > longest {
+			longest = duration
+		}
+		key := label + "\x00" + target
+		if _, dup := seen[key]; dup {
+			return
+		}
+		seen[key] = struct{}{}
+		out.Qualities = append(out.Qualities, models.Quality{Label: label, URL: target, Size: size, Cookie: cookie})
+	}
+	for _, r := range info.Resources {
+		if season > 0 && r.Se > 0 && r.Se != season {
+			continue
+		}
+		if episode > 0 && r.Ep > 0 && r.Ep != episode {
+			continue
+		}
+		url := r.URL
+		if url == "" {
+			url = r.ResourceLink
+		}
+		codec := r.Codec
+		if codec == "" {
+			codec = r.CodecName
+		}
+		if isAudioCodec(codec) {
+			continue
+		}
+		label := tvResolutionLabel(r.Resolution)
+		if label == "" {
+			labels := splitList(r.Resolutions)
+			if len(labels) > 0 {
+				label = labels[0]
+			}
+		}
+		add(url, r.SignCookie, label, "", r.Duration)
+	}
+	for _, s := range info.Streams {
+		codec := s.CodecName
+		if codec == "" {
+			codec = strings.ToLower(s.Format)
+		}
+		if isAudioCodec(codec) {
+			continue
+		}
+		labels := splitList(s.Resolutions)
+		if len(labels) == 0 {
+			labels = []string{"Auto"}
+		}
+		for _, label := range labels {
+			add(s.URL, s.SignCookie, label, s.Size, s.Duration)
+		}
+	}
+	if len(out.Qualities) == 0 {
+		return models.Stream{}, 0, false
+	}
+	sortQualityDesc(out.Qualities)
+	return out, longest, true
+}
+
+func tvResolutionLabel(v any) string {
+	switch t := v.(type) {
+	case string:
+		return strings.TrimSpace(t)
+	case float64:
+		if t == float64(int64(t)) {
+			return strconv.FormatInt(int64(t), 10)
+		}
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case json.Number:
+		return t.String()
+	default:
+		return ""
+	}
+}
+
+func isAudioCodec(codec string) bool {
+	switch strings.ToLower(strings.TrimSpace(codec)) {
+	case "aac", "mp3", "mp4a", "opus", "vorbis", "flac", "ac3", "ec3", "eac3", "m4a":
+		return true
+	}
+	return false
 }
 
 func unplayableReason(info wirePlayInfo) string {

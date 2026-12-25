@@ -135,23 +135,23 @@ struct MovieBoxWebPlayTests {
         #expect(streams.count == 1)
         #expect(streams[0].url == "https://cdn.test/movie-1080.mp4")
         #expect(streams[0].quality == "1080p")
-        #expect(streams[0].referer == "https://123moviesfree.club/")
+        #expect(streams[0].referer == "https://h5-api.aoneroom.com/")
         #expect(MovieBoxSession.webHeight("1920x1080") == 1080)
         #expect(MovieBoxSession.webHeight("1080") == 1080)
 
         let calls = recorder.recordedCalls
         #expect(calls.count == 2)
         let detailCall = calls[0]
-        #expect(detailCall.url.hasPrefix("https://123moviesfree.club/wefeed-h5api-bff/detail?subjectId=9048868765454191080"))
+        #expect(detailCall.url.hasPrefix("https://h5-api.aoneroom.com/wefeed-h5api-bff/detail?subjectId=9048868765454191080"))
         #expect(header("x-fetc-url", in: detailCall) == Data(Array("h5sec".utf8) + [0xA0]))
         #expect(header("x-fetch-thief", in: detailCall) == Data(Array("everyday".utf8) + [0xA0]))
-        #expect(header("referer", in: detailCall) == Data("https://123moviesfree.club/".utf8))
+        #expect(header("referer", in: detailCall) == Data("https://movieboxhd.net/".utf8))
 
         let playCall = calls[1]
-        #expect(playCall.url.hasPrefix("https://123moviesfree.club/wefeed-h5api-bff/subject/play?subjectId=9048868765454191080&se=0&ep=0&detailPath=dune-slug"))
+        #expect(playCall.url.hasPrefix("https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/play?subjectId=9048868765454191080&se=0&ep=0&detailPath=dune-slug"))
         #expect(header("x-fetc-url", in: playCall) == Data(Array("h5sec".utf8) + [0xA0]))
         #expect(header("x-fetch-thief", in: playCall) == Data(Array("everyday".utf8) + [0xA0]))
-        #expect(header("referer", in: playCall) == Data("https://123moviesfree.club/detail/dune-slug".utf8))
+        #expect(header("referer", in: playCall) == Data("https://movieboxhd.net/detail/dune-slug".utf8))
     }
 
     private func header(_ name: String, in call: RawHTTPRecorder.Call) -> Data? {

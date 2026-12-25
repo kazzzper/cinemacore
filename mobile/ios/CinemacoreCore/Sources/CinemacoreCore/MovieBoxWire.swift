@@ -243,6 +243,10 @@ struct WireStream: Decodable {
     /// fields that identify an audio-only entry before it is fetched.
     let format: String?
     let codecName: String?
+    /// Seconds, present on the current cluster. Drives preview detection: a
+    /// play-info whose longest usable stream is a few minutes long is a
+    /// trailer/preview, and the TV BFF rung can replace it with the full cut.
+    let duration: Int?
 }
 
 struct Suggest: Decodable {
