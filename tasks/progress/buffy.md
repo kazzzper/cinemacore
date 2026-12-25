@@ -664,6 +664,10 @@ acceptance text and the sequence.
 
 - 2026-12-24T20:16:52.453Z — updated T-078: live MovieBox `play-info` still answers with the 23s decoy and native `subject-api/get` now returns an empty `detailUrl`; the H5 rung resolves the slug from `/wefeed-h5api-bff/detail` and plays with the raw-byte `x-fetc-url` header (`h5sec` + `0xA0`) and fixed `123moviesfree.club/detail/<slug>` referer, with no web-token bootstrap; live Android repo play returns 1080/720/480/360, Core 521 tests, Android unit tests/lint/assemble and `xtool dev build` green
 
+## 2026-12-25 — MovieBox H5 web-play header refresh (T-078)
+
+- 2026-12-25T19:42:39.022Z — updated T-078: `/wefeed-h5api-bff/subject/play` now returns only the 23s decoy unless the second raw-byte `x-fetch-thief` header (`everyday` + `0xA0`) accompanies `x-fetc-url`; added it to both iOS and Android H5 requests with assertions at the raw wire level; live Dune request returns 360/480/720/1080 streams (8178s); Core 525 tests green, Android unit tests green in a clean HEAD worktree with only this fix applied
+
 ## 2026-12-24 — resource detectors, Phases 0–4 (T-081…T-085)
 
 Ready in branch `feat/resource-detectors`, rebased onto main (2e601ac).

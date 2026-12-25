@@ -92,7 +92,8 @@ class MovieBoxWebPlayTest {
         val detailWire = server.requestText(0)
         assertTrue(detailWire.startsWith("GET /wefeed-h5api-bff/detail?subjectId=9048868765454191080 HTTP/1.1\r\n"))
         assertTrue(detailWire.contains("Referer: https://123moviesfree.club/\r\n"))
-        assertRawFetcHeader(server.rawRequest(0))
+        assertRawHeader(server.rawRequest(0), "x-fetc-url", "h5sec")
+        assertRawHeader(server.rawRequest(0), "x-fetch-thief", "everyday")
 
         val playWire = server.requestText(1)
         assertTrue(
@@ -101,7 +102,8 @@ class MovieBoxWebPlayTest {
             ),
         )
         assertTrue(playWire.contains("Referer: https://123moviesfree.club/detail/dune-slug\r\n"))
-        assertRawFetcHeader(server.rawRequest(1))
+        assertRawHeader(server.rawRequest(1), "x-fetc-url", "h5sec")
+        assertRawHeader(server.rawRequest(1), "x-fetch-thief", "everyday")
     }
 
     @Test
@@ -119,10 +121,10 @@ class MovieBoxWebPlayTest {
         assertEquals(null, session.parseWebDetailPath("not json".toByteArray()))
     }
 
-    private fun assertRawFetcHeader(raw: ByteArray) {
-        val marker = "x-fetc-url: h5sec".toByteArray(Charsets.US_ASCII)
+    private fun assertRawHeader(raw: ByteArray, name: String, value: String) {
+        val marker = "$name: $value".toByteArray(Charsets.US_ASCII)
         val offset = raw.indexOfSubarray(marker)
-        assertTrue("missing x-fetc-url", offset >= 0)
+        assertTrue("missing $name", offset >= 0)
         assertEquals(0xA0.toByte(), raw[offset + marker.size])
     }
 

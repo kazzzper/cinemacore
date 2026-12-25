@@ -373,8 +373,10 @@ struct MovieBoxEpisodeSelectionTests {
         #expect(calls.count == 2)
         #expect(calls[0].url.contains("/wefeed-h5api-bff/detail?subjectId=9048868765454191080"))
         #expect(calls[1].url.contains("detailPath=dune-slug"))
+        #expect(calls[0].headers.first { $0.0.lowercased() == "x-fetch-thief" }?.1 == Data(Array("everyday".utf8) + [0xA0]))
         #expect(calls[1].headers.first { $0.0.lowercased() == "referer" }?.1 == Data("https://123moviesfree.club/detail/dune-slug".utf8))
         #expect(calls[1].headers.first { $0.0.lowercased() == "x-fetc-url" }?.1 == Data(Array("h5sec".utf8) + [0xA0]))
+        #expect(calls[1].headers.first { $0.0.lowercased() == "x-fetch-thief" }?.1 == Data(Array("everyday".utf8) + [0xA0]))
     }
 
     // MARK: - UGC collection matcher

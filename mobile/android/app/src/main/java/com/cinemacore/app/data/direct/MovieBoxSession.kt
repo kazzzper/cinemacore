@@ -184,8 +184,9 @@ class MovieBoxSession(
      *
      * The native `/subject-api/get` payload now carries an empty `detailUrl`,
      * so the H5 BFF detail endpoint is the authoritative lookup. The request
-     * uses [RawHttpClient] because `x-fetc-url` must end in raw byte `0xA0`,
-     * which OkHttp strips/re-encodes. Returns null when every domain misses.
+     * uses [RawHttpClient] because the H5 identity headers end in raw byte
+     * `0xA0`, which OkHttp strips/re-encodes. Returns null when every domain
+     * misses.
      */
     suspend fun webDetailPath(subjectId: String): String? {
         val encodedId = java.net.URLEncoder.encode(subjectId, Charsets.UTF_8.name())
@@ -214,9 +215,10 @@ class MovieBoxSession(
      * The native `play-info` endpoint answers every guest identity with the
      * 23-second update decoy, and the UGC/resource rungs are empty too. The
      * web domains still return the real signed MP4s when asked with the H5
-     * `x-fetc-url` header and a detail-page referer carrying the slug; no
-     * bearer token is required. Returns null when the rung produced nothing,
-     * so the repository keeps its native ladder as the fallback.
+     * `x-fetc-url` and `x-fetch-thief` headers and a detail-page referer
+     * carrying the slug; no bearer token is required. Returns null when the
+     * rung produced nothing, so the repository keeps its native ladder as the
+     * fallback.
      */
     suspend fun webPlayStreams(
         subjectId: String,
@@ -256,6 +258,7 @@ class MovieBoxSession(
         RawHeader.text("X-Client-Info", """{"timezone":"Asia/Calcutta"}"""),
         RawHeader.text("X-Request-Lang", "en"),
         RawHeader("x-fetc-url", FETC_URL_VALUE),
+        RawHeader("x-fetch-thief", FETCH_THIEF_VALUE),
     )
 
     /** Reads the height from `1080` or `1920x1080`; the web API sends the former. */
@@ -535,6 +538,9 @@ class MovieBoxSession(
             "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Mobile Safari/537.36"
         private val FETC_URL_VALUE =
             "h5sec".toByteArray(Charsets.US_ASCII) + byteArrayOf(0xA0.toByte())
+        /** Required alongside x-fetc-url; without it play returns the 23 s decoy. */
+        private val FETCH_THIEF_VALUE =
+            "everyday".toByteArray(Charsets.US_ASCII) + byteArrayOf(0xA0.toByte())
 
         private const val GUEST_LOGIN_PATH = "/wefeed-mobile-bff/user-api/visitor-login"
         private const val MAX_RESPONSE_BYTES = 8 shl 20
