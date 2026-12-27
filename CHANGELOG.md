@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1-beta.4] - 2026-12-27
+
+### Bug Fixes
+
+- **moviebox:** add H5 web rung to Go core recovery ladder
+- **moviebox:** recover decoy playback via TV BFF rung and live H5 edge
+
 ## [0.1.1-beta.3] - 2026-12-25
 
 No changes recorded.
