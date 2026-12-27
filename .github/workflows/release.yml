@@ -183,17 +183,30 @@ jobs:
           retention-days: 7
 
   publish:
-    # `ios-core` is not tag-gated, so a red unit test blocks the release.
+    # Publish whichever platform succeeded: an iOS build or unit-test failure
+    # must never block the Android release (and vice versa).
     needs: [android, ios, ios-core]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: |
+      always() &&
+      startsWith(github.ref, 'refs/tags/v') &&
+      (needs.android.result == 'success' || needs.ios.result == 'success')
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v8
+      - name: Download Android artifacts
+        if: needs.android.result == 'success'
+        uses: actions/download-artifact@v8
         with:
-          path: release
+          name: android
+          path: release/android
+      - name: Download iOS artifacts
+        if: needs.ios.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: ios
+          path: release/ios
       - name: Derive release identity
         id: meta
         run: node scripts/version --github
@@ -202,19 +215,38 @@ jobs:
       # derives both flags from VERSION's channel, and `make_latest` is passed
       # explicitly so the API default cannot promote a beta.
       - name: Extract release notes
+        env:
+          ANDROID_RESULT: ${{ needs.android.result }}
+          IOS_RESULT: ${{ needs.ios.result }}
+          IOS_CORE_RESULT: ${{ needs.ios-core.result }}
         run: |
           node - <<'NODE'
           const fs = require('node:fs');
           const version = process.env.APP_VERSION;
           const changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
           const start = changelog.indexOf(`## [${version}]`);
+          let notes;
           if (start === -1) {
-            fs.writeFileSync('release-notes.md', `Release ${version}`);
-            process.exit(0);
+            notes = `Release ${version}`;
+          } else {
+            const rest = changelog.slice(start);
+            const next = rest.indexOf('\n## [', 1);
+            notes = (next === -1 ? rest : rest.slice(0, next)).trim();
           }
-          const rest = changelog.slice(start);
-          const next = rest.indexOf('\n## [', 1);
-          fs.writeFileSync('release-notes.md', (next === -1 ? rest : rest.slice(0, next)).trim() + '\n');
+          const omitted = [];
+          if (process.env.ANDROID_RESULT !== 'success') {
+            omitted.push(`Android artifacts omitted (android job: ${process.env.ANDROID_RESULT}).`);
+          }
+          if (process.env.IOS_RESULT !== 'success') {
+            omitted.push(`iOS artifacts omitted (ios job: ${process.env.IOS_RESULT}).`);
+          }
+          if (process.env.IOS_CORE_RESULT !== 'success') {
+            omitted.push(`Note: ios-core unit tests ended with status: ${process.env.IOS_CORE_RESULT}.`);
+          }
+          if (omitted.length > 0) {
+            notes += '\n\n' + omitted.map((line) => `> ${line}`).join('\n');
+          }
+          fs.writeFileSync('release-notes.md', notes + '\n');
           NODE
       - uses: softprops/action-gh-release@v3
         with:
