@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.1-beta.5] - 2026-12-27
+
+### Bug Fixes
+
+- **ios:** prevent Home crash on duplicate categoryOrder entries
+
+### CI
+
+- **release:** publish healthy platform artifacts independently
+
 ## [0.1.1-beta.4] - 2026-12-27
 
 ### Bug Fixes
