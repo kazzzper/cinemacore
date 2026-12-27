@@ -377,6 +377,21 @@ struct HomeViewModelTests {
             ).map(\.title) == ["New Releases", "Continue Watching"]
         )
     }
+
+    @Test("duplicate entries in the saved rail order do not crash and keep first rank")
+    func visibleSectionsDuplicateOrder() async {
+        let repository = MockCatalogRepository()
+        repository.stubHome(page(["Continue Watching", "Trending Now", "New Releases"]))
+        let viewModel = HomeViewModel(repository: repository)
+        await viewModel.load()
+
+        #expect(
+            viewModel.visibleSections(
+                hiding: [],
+                order: ["New Releases", "Trending Now", "New Releases"]
+            ).map(\.title) == ["New Releases", "Trending Now", "Continue Watching"]
+        )
+    }
 }
 
 @Suite("Continue Watching rail")
