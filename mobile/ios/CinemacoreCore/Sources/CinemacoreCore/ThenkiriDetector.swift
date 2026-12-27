@@ -11,7 +11,7 @@ public actor ThenkiriDetector {
     public static let providerID = "thenkiri"
     private static let defaultBase = "https://thenkiri.com"
     private static let userAgent = "Mozilla/5.0"
-    private static let maxPosts = 5
+    private static let maxPosts = 10
     private static let maxResults = 20
     private static let pageLimit = 300_000
     private static let cacheTTL: TimeInterval = 10 * 60
@@ -58,7 +58,13 @@ public actor ThenkiriDetector {
         }
         cache.removeValue(forKey: key)
 
-        let posts = try await search(title: trimmed)
+        let posts: [WPPost]
+        if seasonVal > 0 {
+            let seasonPosts = try await search(title: "\(trimmed) Season \(seasonVal)")
+            posts = seasonPosts.isEmpty ? try await search(title: trimmed) : seasonPosts
+        } else {
+            posts = try await search(title: trimmed)
+        }
         var out: [ResourceDetector] = []
         var seen = Set<String>()
         var postChecked = 0
@@ -69,7 +75,7 @@ public actor ThenkiriDetector {
             if out.count >= Self.maxResults { break }
             let (name, postYear) = Self.splitPostTitle(post.title.rendered)
             guard Self.titleMatches(postName: name, reqTitle: trimmed) else { continue }
-            if yearVal > 0 && postYear > 0 && yearVal != postYear { continue }
+            if seasonVal == 0 && episodeVal == 0 && yearVal > 0 && postYear > 0 && yearVal != postYear { continue }
             guard let postURL = URL(string: post.link) else { continue }
 
             postChecked += 1

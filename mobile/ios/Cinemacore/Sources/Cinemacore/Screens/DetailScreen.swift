@@ -351,7 +351,8 @@ struct DetailScreen: View {
         qualityChoices = []
         detectedResources = []
         resourceError = nil
-        let shouldDetect = app.settings.resourceDetectorsEnabled && targets.count == 1
+        let shouldDetect = app.settings.resourceDetectorsEnabled && (targets.count == 1 || season != nil)
+        let detectEpisode = targets.count == 1 ? episode?.number : nil
         isLoadingResources = shouldDetect
         qualityTargets = targets
         Task {
@@ -380,7 +381,7 @@ struct DetailScreen: View {
                     title: downloadSubject.title,
                     year: downloadSubject.year,
                     season: season,
-                    episode: episode?.number
+                    episode: detectEpisode
                 )
                 guard qualityTargets != nil else { return }
                 detectedResources = found

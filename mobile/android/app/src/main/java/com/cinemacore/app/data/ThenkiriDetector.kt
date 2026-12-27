@@ -71,7 +71,11 @@ class ThenkiriDetector(
             cache.remove(key)
         }
 
-        val posts = search(trimmed)
+        val posts = if (seasonVal > 0) {
+            search("$trimmed Season $seasonVal").ifEmpty { search(trimmed) }
+        } else {
+            search(trimmed)
+        }
         val out = mutableListOf<ResourceDetector>()
         val seen = HashSet<String>()
         var postChecked = 0
@@ -82,7 +86,7 @@ class ThenkiriDetector(
             if (out.size >= MAX_RESULTS) break
             val (name, postYear) = splitPostTitle(post.title.rendered)
             if (!titleMatches(name, trimmed)) continue
-            if (yearVal > 0 && postYear > 0 && yearVal != postYear) continue
+            if (seasonVal == 0 && episodeVal == 0 && yearVal > 0 && postYear > 0 && yearVal != postYear) continue
             if (post.link.isBlank()) continue
 
             postChecked++
@@ -177,7 +181,7 @@ class ThenkiriDetector(
         const val PROVIDER_ID = "thenkiri"
         private const val DEFAULT_BASE = "https://thenkiri.com"
         private const val USER_AGENT = "Mozilla/5.0"
-        private const val MAX_POSTS = 5
+        private const val MAX_POSTS = 10
         private const val MAX_RESULTS = 20
         private const val PAGE_LIMIT = 300_000
         private const val CACHE_TTL_MS = 10 * 60 * 1000L

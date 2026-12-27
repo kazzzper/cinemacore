@@ -405,7 +405,8 @@ class MovieBoxSession(
                 val raw = jsonText(item, "url") ?: jsonText(item, "resourceLink") ?: continue
                 val codec = jsonText(item, "codec") ?: jsonText(item, "codecName")
                 if (codec != null && isAudioCodec(codec)) continue
-                add(raw, jsonText(item, "signCookie"), jsonText(item, "resolution") ?: "", null, codec)
+                val size = jsonText(item, "size") ?: jsonText(item, "fileSize")
+                add(raw, jsonText(item, "signCookie"), jsonText(item, "resolution") ?: "", size, codec)
             }
         }
 
