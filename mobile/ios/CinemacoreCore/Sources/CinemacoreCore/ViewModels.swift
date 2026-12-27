@@ -54,9 +54,10 @@ public final class HomeViewModel {
     public func visibleSections(hiding hidden: Set<String>, order: [String] = []) -> [Section] {
         let visible = (state.value?.sections ?? []).filter { !hidden.contains($0.title) }
         guard !order.isEmpty else { return visible }
-        let rank = Dictionary(
-            uniqueKeysWithValues: order.enumerated().map { ($1, $0) }
-        )
+        var rank: [String: Int] = [:]
+        for (index, title) in order.enumerated() where rank[title] == nil {
+            rank[title] = index
+        }
         return visible.enumerated()
             .sorted { lhs, rhs in
                 // A rail the provider added later is appended in its own order
