@@ -218,8 +218,20 @@ object MovieBoxWire {
 
     private fun appendCards(container: JsonElement?, out: MutableList<Subject>) {
         for (entry in containerEntries(container)) {
-            subjectEntry(entry)?.let(out::add)
+            cardEntry(entry)?.let(out::add)
         }
+    }
+
+    /**
+     * Mixed containers reuse the card shape for category teasers, cast tiles
+     * and UGC posts. Those lack a nonzero `subjectType` and carry an id Detail
+     * cannot answer, so they are kept out of the feed (Go tabSubject, cards=true).
+     */
+    private fun cardEntry(entry: JsonElement?): Subject? {
+        val obj = entry as? JsonObject ?: return null
+        val subjectJson = obj["subject"] as? JsonObject ?: obj
+        if ((subjectJson.int("subjectType") ?: 0) == 0) return null
+        return subject(subjectJson)
     }
 
     private fun containerEntries(container: JsonElement?): List<JsonElement> =
