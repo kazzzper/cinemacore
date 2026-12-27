@@ -70,6 +70,11 @@ func (p *Provider) resolveStream(ctx context.Context, id string, season, episode
 	if primaryOK {
 		return primary, nil
 	}
+	// Rung 3b: the H5 web BFF still serves the site's signed MP4s when every
+	// native rung has only a decoy; it needs the title's detail slug.
+	if out, ok := p.h5Stream(ctx, id, season, episode); ok {
+		return out, nil
+	}
 	// Rung 4: play-info held nothing playable, so the reference proxy replaces
 	// the stream list wholesale from the UGC download endpoints — the only
 	// recovery either client has when signCookie is empty (Genga-World
