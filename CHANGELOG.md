@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1-beta.6] - 2026-12-27
+
+### Bug Fixes
+
+- **mobile:** restore stream sizes and series resource detection
+
 ## [0.1.1-beta.5] - 2026-12-27
 
 ### Bug Fixes
