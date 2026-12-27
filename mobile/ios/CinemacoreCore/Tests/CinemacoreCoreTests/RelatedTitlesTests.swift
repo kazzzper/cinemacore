@@ -29,6 +29,33 @@ struct RelatedTitlesTests {
         #expect(subjects.map(\.isSeries) == [true, false])
     }
 
+    @Test("banner and customData category cards are dropped so the real title leads")
+    func mixedContainerCards() throws {
+        let json = """
+        {"code":0,"data":{"items":[
+          {"title":"IN Banner","banner":{"banners":[
+            {"content":"Jailer","subjectId":"197287232703720704","subject":null},
+            {"subject":{"subjectId":"movie-1","subjectType":1,"title":"VisionQuest [Hindi]"}}
+          ]}},
+          {"title":"Custom","customData":{"items":[
+            {"subjectId":"category-2","title":"No Type"},
+            {"subjectId":"type-zero","subjectType":0,"title":"Type Zero"},
+            {"subject":{"subjectId":"movie-2","subjectType":2,"title":"Valid"}}
+          ]}}
+        ]}}
+        """
+        let envelope = try JSONDecoder().decode(
+            Envelope<HomeRails>.self,
+            from: Data(json.utf8)
+        )
+        let rows = envelope.data?.items ?? []
+
+        #expect(rows.count == 2)
+        #expect(rows[0].allSubjects.map(\.id) == ["movie-1"])
+        #expect(rows[0].allSubjects.map(\.title) == ["VisionQuest [Hindi]"])
+        #expect(rows[1].allSubjects.map(\.id) == ["movie-2"])
+    }
+
     @Test("an empty list is a valid answer, not a decoding failure")
     func emptyList() throws {
         let json = """

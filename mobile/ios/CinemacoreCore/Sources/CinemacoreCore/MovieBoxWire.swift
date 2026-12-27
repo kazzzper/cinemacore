@@ -417,7 +417,7 @@ struct HomeRow: Decodable {
         var plainSubjects: [Subject] {
             var out: [Subject] = []
             for source in [items, banners] {
-                for entry in source ?? [] where entry.isSubject {
+                for entry in source ?? [] where entry.isCardSubject {
                     out.append(entry.resolvedSubject)
                 }
             }
@@ -464,6 +464,15 @@ struct HomeSubject: Decodable {
     var isSubject: Bool {
         let value = subject ?? direct
         return value?.subjectId?.isEmpty == false
+    }
+
+    /// Mixed containers (customData, banner) reuse the card shape for category
+    /// teasers, cast tiles and UGC posts. Those lack a nonzero subjectType and
+    /// carry an id Detail cannot answer (Go tabSubject, cards=true).
+    var isCardSubject: Bool {
+        let value = subject ?? direct
+        guard value?.subjectId?.isEmpty == false else { return false }
+        return (value?.subjectType ?? 0) != 0
     }
 
     var resolved: WireSubject? {

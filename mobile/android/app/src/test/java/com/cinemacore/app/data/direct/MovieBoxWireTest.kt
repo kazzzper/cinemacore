@@ -266,12 +266,14 @@ class MovieBoxWireTest {
                   ]}
                 ]}},
                 {"name":"Banner Rail","banner":{"banners":[
+                  {"content":"Jailer","subjectId":"category1","subject":null},
                   {"subject":{"subjectId":"banner1","title":"Banner","subjectType":1}}
                 ]}},
                 {"title":"Custom","customData":{"items":[
                   {"subject":{"subjectId":"card1","title":"Card","subjectType":2}},
                   "malformed",
-                  {"subjectId":"no-type","title":"No Type"}
+                  {"subjectId":"no-type","title":"No Type"},
+                  {"subjectId":"type-zero","title":"Type Zero","subjectType":0}
                 ]}},
                 {"title":"Mixed","list":[{"subjectId":"l1","title":"L1"}],
                  "items":[{"subject":{"subjectId":"l2","title":"L2"}}],
@@ -300,7 +302,7 @@ class MovieBoxWireTest {
         assertEquals(8.1, ranked[0].rating ?: Double.NaN, 0.0)
 
         assertEquals(listOf("banner1"), page.sections[1].items.map { it.id })
-        assertEquals(listOf("card1", "no-type"), page.sections[2].items.map { it.id })
+        assertEquals(listOf("card1"), page.sections[2].items.map { it.id })
         assertEquals(listOf("l1", "l2", "l3", "l4"), page.sections[3].items.map { it.id })
     }
 
@@ -374,7 +376,10 @@ class MovieBoxWireTest {
         val page = MovieBoxWire.homePage(
             """
             {"data":{"items":[
-              {"title":"Array Custom","customData":[{"subjectId":"c1","title":"Card"}]},
+              {"title":"Array Custom","customData":[
+                {"content":"Category","subjectId":"category2","subject":null},
+                {"subjectId":"c1","title":"Card","subjectType":1}
+              ]},
               {"title":"Array Rank","rankingListData":[
                 {"subjects":[{"subjectId":"r1","title":"Ranked"}]},
                 "bad"
