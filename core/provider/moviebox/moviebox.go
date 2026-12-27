@@ -45,12 +45,25 @@ type Provider struct {
 	s      *session.Client
 	tv     *session.Client
 	region string
+	h5     []string
 }
 
 // New returns a MovieBox provider over the given session client.
 func New(s *session.Client) *Provider {
 	region := s.Region()
-	return &Provider{s: s, tv: newTVClient(s), region: region}
+	return &Provider{s: s, tv: newTVClient(s), region: region, h5: newH5Domains(s)}
+}
+
+// newH5Domains picks the H5 web BFF domain pool: the live edges in
+// production, or the caller's hosts when the mobile session points at a
+// loopback stub, so tests never reach the real network.
+func newH5Domains(s *session.Client) []string {
+	for _, h := range s.Hosts() {
+		if strings.Contains(h, "aoneroom.com") || strings.Contains(h, "inmoviebox.com") {
+			return h5DomainPool
+		}
+	}
+	return s.Hosts()
 }
 
 // newTVClient builds the TV BFF session. The TV endpoints use their own

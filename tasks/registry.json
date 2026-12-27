@@ -26,7 +26,7 @@
       "harness": "opencode",
       "model": null,
       "startedAt": "2026-10-17T21:31:24.602Z",
-      "lastSeen": "2026-12-15T13:21:55.488Z"
+      "lastSeen": "2026-12-27T09:38:25.867Z"
     },
     {
       "id": "dsh-player",
@@ -1018,6 +1018,17 @@
       "deps": [],
       "acceptance": "Concurrent call cap + one bounded 429/403 retry; no direct URLs in logs; PARITY and plan updated; tests green",
       "updatedAt": "2026-12-24T21:02:22.211Z",
+      "links": []
+    },
+    {
+      "id": "T-086",
+      "title": "P0: recover MovieBox decoy playback via TV BFF rung and live H5 edge",
+      "status": "doing",
+      "module": "core",
+      "owner": "opencode",
+      "deps": [],
+      "acceptance": "TV BFF play-info/v2 rung (tv.aoneroom.com, com.community.mbox.tv identity, visitor-login) + H5 web rung on h5-api.aoneroom.com with movieboxhd.net referer, decoy/preview never returned, parity across Go core/iOS/Android, unit tests green on all three, debug build deployed to iPhone 00008101-000530913442001E",
+      "updatedAt": "2026-12-27T09:38:49.248Z",
       "links": []
     }
   ]

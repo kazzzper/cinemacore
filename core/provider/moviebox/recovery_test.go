@@ -627,3 +627,50 @@ func TestStream_TVBffReplacesShortMobilePreview(t *testing.T) {
 		t.Fatalf("url = %q, want TV full stream", s.URL)
 	}
 }
+
+// TestStream_H5WebRecoversWhenTVMisses pins the H5 rung: the stub answers 404
+// for the TV routes (a host that does not serve them), so the ladder falls to
+// the web BFF, which needs the detail slug and serves the site's signed MP4s.
+// The stub also proves the raw 0xA0 identity headers reach the wire.
+func TestStream_H5WebRecoversWhenTVMisses(t *testing.T) {
+	var gotFetcURL, gotReferer string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/subject-api/play-info"):
+			_, _ = w.Write([]byte(`{"code":0,"data":{"streams":[
+				{"url":"https://macdn.aoneroom.com/other/2026/10/10/80da52722ee7de7a4303290af6783424.mp4","resolutions":"1080","duration":23}
+			]}}`))
+		case strings.HasSuffix(r.URL.Path, "/wefeed-h5api-bff/detail"):
+			_, _ = w.Write([]byte(`{"code":0,"data":{"subject":{"detailPath":"dune-slug"}}}`))
+		case strings.HasSuffix(r.URL.Path, "/wefeed-h5api-bff/subject/play"):
+			gotFetcURL = r.Header.Get("x-fetc-url")
+			gotReferer = r.Header.Get("Referer")
+			_, _ = w.Write([]byte(`{"code":0,"data":{"streams":[
+				{"url":"https://cdn.test/dune-1080.mp4","resolutions":"1080","duration":7200,"size":"100"},
+				{"url":"https://cdn.test/notice.mp4","resolutions":"720","duration":23}
+			]}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	s, err := New(session.New(session.Config{Hosts: []string{srv.URL}})).Stream(context.Background(), "9048868765454191080", 0, 0)
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if s.URL != "https://cdn.test/dune-1080.mp4" {
+		t.Fatalf("url = %q, want the H5 web stream", s.URL)
+	}
+	if len(s.Qualities) != 1 || s.Qualities[0].Label != "1080p" {
+		t.Fatalf("qualities = %+v", s.Qualities)
+	}
+	// The H5 contract: the header value is the literal text plus one raw 0xA0
+	// byte, and the referer must be the page that minted the signed URLs.
+	if gotFetcURL != "h5sec\xa0" {
+		t.Fatalf("x-fetc-url = %q", gotFetcURL)
+	}
+	if gotReferer != h5Referer+"/detail/dune-slug" {
+		t.Fatalf("referer = %q", gotReferer)
+	}
+}
