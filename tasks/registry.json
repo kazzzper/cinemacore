@@ -1023,12 +1023,12 @@
     {
       "id": "T-086",
       "title": "P0: recover MovieBox decoy playback via TV BFF rung and live H5 edge",
-      "status": "doing",
+      "status": "done",
       "module": "core",
       "owner": "opencode",
       "deps": [],
       "acceptance": "TV BFF play-info/v2 rung (tv.aoneroom.com, com.community.mbox.tv identity, visitor-login) + H5 web rung on h5-api.aoneroom.com with movieboxhd.net referer, decoy/preview never returned, parity across Go core/iOS/Android, unit tests green on all three, debug build deployed to iPhone 00008101-000530913442001E",
-      "updatedAt": "2026-12-27T09:38:49.248Z",
+      "updatedAt": "2026-12-27T09:42:42.455Z",
       "links": []
     }
   ]
