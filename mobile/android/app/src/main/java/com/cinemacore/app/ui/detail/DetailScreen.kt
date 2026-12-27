@@ -185,12 +185,14 @@ fun DetailScreen(
             queueing = true
             val choice = try {
                 withContext(NonCancellable) {
+                    val shouldDetect = app.settings.resourceDetectorsEnabled && (targets.size == 1 || season != null)
+                    val detectEpisode = if (targets.size == 1) episode?.number else null
                     val info = try {
                         app.repository.play(subjectToQueue.id, season, episode?.number)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        if (app.settings.resourceDetectorsEnabled && targets.size == 1) {
+                        if (shouldDetect) {
                             null
                         } else {
                             throw error
@@ -203,13 +205,13 @@ fun DetailScreen(
                     }.orEmpty()
                     var resources: List<ResourceDetector> = emptyList()
                     var resourceError: String? = null
-                    if (app.settings.resourceDetectorsEnabled && targets.size == 1) {
+                    if (shouldDetect) {
                         try {
                             resources = app.findResources(
                                 title = subjectToQueue.title,
                                 year = subjectToQueue.year,
                                 season = season,
-                                episode = episode?.number,
+                                episode = detectEpisode,
                             )
                         } catch (cancelled: CancellationException) {
                             throw cancelled

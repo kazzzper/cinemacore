@@ -36,7 +36,7 @@ func EnabledIn(list string) bool {
 
 const (
 	defaultBase  = "https://thenkiri.com"
-	maxPosts     = 5
+	maxPosts     = 10
 	maxResults   = 20
 	maxInFlight  = 2
 	pageLimit    = 300_000
@@ -94,7 +94,19 @@ func (d *Detector) Find(ctx context.Context, req resources.Request) ([]models.Re
 	if items, ok := d.cached(key); ok {
 		return items, nil
 	}
-	posts, err := d.search(ctx, title)
+	var posts []wpPost
+	var err error
+	if req.Season > 0 {
+		posts, err = d.search(ctx, fmt.Sprintf("%s Season %d", title, req.Season))
+		if err != nil {
+			return nil, err
+		}
+		if len(posts) == 0 {
+			posts, err = d.search(ctx, title)
+		}
+	} else {
+		posts, err = d.search(ctx, title)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +123,7 @@ func (d *Detector) Find(ctx context.Context, req resources.Request) ([]models.Re
 		if !titleMatches(name, title) {
 			continue
 		}
-		if req.Year != 0 && year != 0 && req.Year != year {
+		if req.Season == 0 && req.Episode == 0 && req.Year != 0 && year != 0 && req.Year != year {
 			continue
 		}
 		postChecked++

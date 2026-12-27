@@ -490,11 +490,12 @@ public actor MovieBoxSession {
                     ?? ""
                 let quality = tvQuality(resRaw)
                 let codec = stringValue(item["codec"]) ?? stringValue(item["codecName"])
+                let size = stringValue(item["size"]) ?? stringValue(item["fileSize"])
                 guard seen.insert(quality + "\u{0}" + target).inserted else { continue }
                 out.append(StreamRendition(
                     quality: quality,
                     url: target,
-                    size: nil,
+                    size: size,
                     cookie: cookie,
                     codec: codec,
                     referer: nil
