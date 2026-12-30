@@ -293,25 +293,36 @@ jobs:
           echo "DESKTOP_VERSION=$(tr -d '[:space:]' < desktop/VERSION)" >> "$GITHUB_ENV"
       - name: Build Go sidecar
         shell: bash
-        run: GOWORK=off go build -ldflags="-s -w" -o desktop/build/cinemacore.exe ./cmd/cinemacore
+        run: |
+          mkdir -p desktop/build
+          GOWORK=off go build -ldflags="-s -w" -o desktop/build/cinemacore.exe ./cmd/cinemacore
       - name: Build Windows desktop bundle
         shell: bash
         working-directory: desktop
         run: |
           flutter pub get
           flutter build windows --release \
+            --build-name="$DESKTOP_VERSION" \
+            --build-number="$APP_BUILD_NUMBER" \
             --dart-define=DESKTOP_VERSION="$DESKTOP_VERSION" \
             --dart-define=APP_VERSION="$APP_VERSION" \
             --dart-define=BUILD_NUMBER="$APP_BUILD_NUMBER" \
             --dart-define=APP_COMMIT="$APP_COMMIT"
-      - name: Package Windows artifact
-        shell: bash
+      - name: Verify and package Windows artifact
+        shell: pwsh
         run: |
-          BUNDLE="desktop/build/windows/x64/runner/Release"
-          cp desktop/build/cinemacore.exe "$BUNDLE/cinemacore.exe"
-          cp contracts/openapi.yaml "$BUNDLE/openapi.yaml"
-          mkdir -p release
-          7z a -tzip "release/Cinemacore-desktop-v${DESKTOP_VERSION}-${APP_TAG}-windows-x64.zip" "./$BUNDLE/*"
+          $bundle = "desktop/build/windows/x64/runner/Release"
+          Copy-Item "desktop/build/cinemacore.exe" "$bundle/cinemacore.exe" -Force
+          Copy-Item "contracts/openapi.yaml" "$bundle/openapi.yaml" -Force
+          foreach ($req in @("cinemacore_desktop.exe", "cinemacore.exe", "flutter_windows.dll", "openapi.yaml")) {
+            if (-not (Test-Path "$bundle/$req")) {
+              throw "Missing required Windows release file: $bundle/$req"
+            }
+          }
+          New-Item -ItemType Directory -Force -Path "release" | Out-Null
+          $zip = "release/Cinemacore-desktop-v$env:DESKTOP_VERSION-$env:APP_TAG-windows-x64.zip"
+          Compress-Archive -Path "$bundle/*" -DestinationPath $zip -Force
+          Get-Item $zip | Format-List Name, Length
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-windows
