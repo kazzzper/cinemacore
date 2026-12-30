@@ -5,6 +5,35 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../core/models.dart';
 import '../theme/cinema_theme.dart';
 
+/// Subtle, GPU-friendly ambient backdrop over `#000000` canvas. Wrapped in a
+/// `RepaintBoundary` so scrolling rails never repaint the background.
+class CinemaBackdrop extends StatelessWidget {
+  const CinemaBackdrop({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const RepaintBoundary(
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: CinemaColors.canvas,
+            gradient: RadialGradient(
+              center: Alignment(-0.75, -0.85),
+              radius: 1.35,
+              colors: [
+                Color(0x14E50914),
+                Color(0x0A1C2233),
+                CinemaColors.canvas,
+              ],
+              stops: [0.0, 0.42, 1.0],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 String formatBytes(int bytes) {
   if (bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -121,23 +150,24 @@ class _CinemaPosterCardState extends State<CinemaPosterCard> {
     final height = widget.width * 1.5;
     final active = _hovered || _focused;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return SizedBox(
-      width: widget.width,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: InkWell(
-          onTap: widget.onTap,
-          onFocusChange: (value) => setState(() => _focused = value),
-          borderRadius: BorderRadius.circular(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AnimatedScale(
-                scale: (!reduceMotion && active) ? 1.03 : 1.0,
-                duration: const Duration(milliseconds: 150),
-                curve: Curves.easeOutCubic,
-                child: Container(
+    final duration = reduceMotion ? Duration.zero : const Duration(milliseconds: 140);
+    return RepaintBoundary(
+      child: SizedBox(
+        width: widget.width,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: InkWell(
+            onTap: widget.onTap,
+            onFocusChange: (value) => setState(() => _focused = value),
+            borderRadius: BorderRadius.circular(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AnimatedContainer(
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
                   width: widget.width,
                   height: height,
                   decoration: BoxDecoration(
@@ -146,9 +176,9 @@ class _CinemaPosterCardState extends State<CinemaPosterCard> {
                       color: _focused
                           ? CinemaColors.brand
                           : _hovered
-                              ? Colors.white.withValues(alpha: 0.32)
-                              : Colors.transparent,
-                      width: _focused ? 1.5 : 1.0,
+                              ? Colors.white.withValues(alpha: 0.48)
+                              : CinemaColors.separator.withValues(alpha: 0.55),
+                      width: _focused ? 1.8 : 1.0,
                     ),
                   ),
                   clipBehavior: Clip.antiAlias,
@@ -156,52 +186,95 @@ class _CinemaPosterCardState extends State<CinemaPosterCard> {
                     fit: StackFit.expand,
                     children: [
                       PosterImage(url: widget.subject.poster, radius: 0),
-                      if (widget.subject.rating > 0)
-                        Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(LucideIcons.star, size: 11, color: Color(0xFFF5C518)),
-                            const SizedBox(width: 3),
-                            Text(
-                              widget.subject.rating.toStringAsFixed(1),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFFF5C518),
+                      AnimatedOpacity(
+                        opacity: active ? 1.0 : 0.0,
+                        duration: duration,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.65),
+                              ],
+                              stops: const [0.45, 1.0],
+                            ),
+                          ),
+                          child: Align(
+                            alignment: Alignment.bottomRight,
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: const BoxDecoration(
+                                  color: CinemaColors.brand,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  LucideIcons.play,
+                                  size: 15,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                      if (widget.subject.rating > 0)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xD90A0A0A),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: CinemaColors.separator),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  LucideIcons.star,
+                                  size: 11,
+                                  color: CinemaColors.accentGreen,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  widget.subject.rating.toStringAsFixed(1),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: CinemaColors.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
-              const SizedBox(height: 8),
-              Text(
-                widget.subject.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              if (widget.subject.year > 0)
+                const SizedBox(height: 8),
                 Text(
-                  '${widget.subject.year}',
+                  widget.subject.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: active ? CinemaColors.textPrimary : const Color(0xFFE6E6E6),
+                      ),
                 ),
-            ],
+                if (widget.subject.year > 0)
+                  Text(
+                    '${widget.subject.year}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -508,21 +581,75 @@ class StateMessage extends StatelessWidget {
   }
 }
 
-class SkeletonBox extends StatelessWidget {
-  const SkeletonBox({super.key, this.width = double.infinity, required this.height, this.radius = 10});
+class SkeletonBox extends StatefulWidget {
+  const SkeletonBox({
+    super.key,
+    this.width = double.infinity,
+    required this.height,
+    this.radius = 10,
+  });
 
   final double width;
   final double height;
   final double radius;
 
   @override
+  State<SkeletonBox> createState() => _SkeletonBoxState();
+}
+
+class _SkeletonBoxState extends State<SkeletonBox> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1300),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: CinemaColors.surface,
-        borderRadius: BorderRadius.circular(radius),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      return Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: CinemaColors.surface,
+          borderRadius: BorderRadius.circular(widget.radius),
+        ),
+      );
+    }
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final slide = _controller.value * 2 - 1;
+          return Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              gradient: LinearGradient(
+                begin: Alignment(-1.2 + slide, -0.2),
+                end: Alignment(0.2 + slide, 0.2),
+                colors: const [
+                  CinemaColors.surface,
+                  CinemaColors.elevated,
+                  CinemaColors.surface,
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

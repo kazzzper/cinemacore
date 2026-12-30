@@ -26,7 +26,14 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// Thin HTTP client for the local Go `cinemacore` server (`contracts/openapi.yaml`).
+class _CacheEntry {
+  _CacheEntry(this.data, this.expiresAt);
+  final Map<String, dynamic> data;
+  final DateTime expiresAt;
+}
+
+/// Thin HTTP client for the local Go `cinemacore` server (`contracts/openapi.yaml`)
+/// with bounded in-memory TTL caching and clear error mapping.
 class CinemacoreApiClient {
   CinemacoreApiClient({required Uri baseUri, http.Client? client})
       : base = baseUri,
@@ -34,17 +41,26 @@ class CinemacoreApiClient {
 
   Uri base;
   final http.Client _client;
+  final Map<String, _CacheEntry> _cache = {};
+  static const int _maxCacheEntries = 128;
 
   Uri get baseUri => base;
 
   void updateBaseUri(Uri uri) {
-    base = uri;
+    if (base != uri) {
+      base = uri;
+      clearCache();
+    }
   }
+
+  void clearCache() => _cache.clear();
 
   Future<Map<String, dynamic>> _getJson(
     String path, {
     Map<String, String>? query,
     Duration timeout = const Duration(seconds: 16),
+    Duration cacheTtl = Duration.zero,
+    bool forceRefresh = false,
   }) async {
     final resolved = base.resolve(path);
     final uri = query == null || query.isEmpty
@@ -53,6 +69,21 @@ class CinemacoreApiClient {
             ...resolved.queryParameters,
             ...query,
           });
+    final cacheKey = uri.toString();
+
+    if (!forceRefresh && cacheTtl > Duration.zero) {
+      final hit = _cache[cacheKey];
+      if (hit != null) {
+        if (DateTime.now().isBefore(hit.expiresAt)) {
+          // Touch key for LRU eviction order.
+          _cache.remove(cacheKey);
+          _cache[cacheKey] = hit;
+          return hit.data;
+        }
+        _cache.remove(cacheKey);
+      }
+    }
+
     final http.Response response;
     try {
       response = await _client.get(uri).timeout(timeout);
@@ -62,25 +93,39 @@ class CinemacoreApiClient {
       );
     } on SocketException {
       throw const ApiException(
-        'No connection. Check your network and try again.',
+        'Could not reach the local server. Try reconnecting in Settings.',
       );
     } on HttpException {
       throw const ApiException(
-        'The local server closed the connection. Try again.',
+        'The local server closed the connection unexpectedly. Try again.',
+      );
+    } on HandshakeException {
+      throw const ApiException(
+        'Secure connection failed. Check your network and try again.',
       );
     } catch (_) {
       throw const ApiException(
-        'No connection to the local server. Try again.',
+        'Unable to reach the local server. Try again.',
       );
     }
 
     if (response.statusCode == 200) {
       try {
         final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-        if (decoded is Map<String, dynamic>) return decoded;
-        return {'value': decoded};
+        final map = decoded is Map<String, dynamic>
+            ? decoded
+            : <String, dynamic>{'value': decoded};
+        if (cacheTtl > Duration.zero) {
+          if (_cache.length >= _maxCacheEntries) {
+            _cache.remove(_cache.keys.first);
+          }
+          _cache[cacheKey] = _CacheEntry(map, DateTime.now().add(cacheTtl));
+        }
+        return map;
       } catch (_) {
-        throw const ApiException('The server sent a response the app could not read.');
+        throw const ApiException(
+          'The server sent an unreadable response. Try again.',
+        );
       }
     }
 
@@ -110,6 +155,14 @@ class CinemacoreApiClient {
         retryable: false,
       );
     }
+    if (response.statusCode == 404) {
+      throw ApiException(
+        message.isEmpty ? 'This item could not be found.' : message,
+        statusCode: response.statusCode,
+        code: code,
+        retryable: false,
+      );
+    }
     if (code == 'stream_unavailable') {
       throw ApiException(
         'No playable source was found for this title. Try another title or source.',
@@ -120,7 +173,7 @@ class CinemacoreApiClient {
     }
     throw ApiException(
       message.isEmpty
-          ? 'The server could not reach the provider. Try again.'
+          ? 'The server could not reach the provider (HTTP ${response.statusCode}). Try again.'
           : 'The provider could not answer: $message',
       statusCode: response.statusCode,
       code: code,
@@ -139,8 +192,13 @@ class CinemacoreApiClient {
     }
   }
 
-  Future<List<CatalogSection>> home() async {
-    final decoded = await _getJson('/v1/home', timeout: const Duration(seconds: 24));
+  Future<List<CatalogSection>> home({bool forceRefresh = false}) async {
+    final decoded = await _getJson(
+      '/v1/home',
+      timeout: const Duration(seconds: 24),
+      cacheTtl: const Duration(minutes: 5),
+      forceRefresh: forceRefresh,
+    );
     final raw = (decoded['sections'] as List<dynamic>?) ?? const [];
     return raw
         .whereType<Map<String, dynamic>>()
@@ -149,7 +207,11 @@ class CinemacoreApiClient {
   }
 
   Future<List<Subject>> search(String query) async {
-    final decoded = await _getJson('/v1/search', query: {'q': query});
+    final decoded = await _getJson(
+      '/v1/search',
+      query: {'q': query},
+      cacheTtl: const Duration(minutes: 3),
+    );
     final raw = (decoded['items'] as List<dynamic>?) ?? const [];
     return raw
         .whereType<Map<String, dynamic>>()
@@ -158,24 +220,38 @@ class CinemacoreApiClient {
   }
 
   Future<List<String>> suggestions(String query) async {
-    final decoded = await _getJson('/v1/search/suggestions', query: {'q': query});
+    final decoded = await _getJson(
+      '/v1/search/suggestions',
+      query: {'q': query},
+      cacheTtl: const Duration(minutes: 2),
+    );
     final raw = (decoded['items'] as List<dynamic>?) ?? const [];
     return raw.map((e) => e.toString()).toList(growable: false);
   }
 
   Future<List<String>> trending() async {
-    final decoded = await _getJson('/v1/search/trending');
+    final decoded = await _getJson(
+      '/v1/search/trending',
+      cacheTtl: const Duration(minutes: 10),
+    );
     final raw = (decoded['items'] as List<dynamic>?) ?? const [];
     return raw.map((e) => e.toString()).toList(growable: false);
   }
 
-  Future<Subject> detail(String id) async {
-    final decoded = await _getJson('/v1/detail/${Uri.encodeComponent(id)}');
+  Future<Subject> detail(String id, {bool forceRefresh = false}) async {
+    final decoded = await _getJson(
+      '/v1/detail/${Uri.encodeComponent(id)}',
+      cacheTtl: const Duration(minutes: 10),
+      forceRefresh: forceRefresh,
+    );
     return Subject.fromJson(decoded);
   }
 
   Future<List<Season>> seasons(String id) async {
-    final decoded = await _getJson('/v1/detail/${Uri.encodeComponent(id)}/seasons');
+    final decoded = await _getJson(
+      '/v1/detail/${Uri.encodeComponent(id)}/seasons',
+      cacheTtl: const Duration(minutes: 10),
+    );
     final raw = (decoded['seasons'] as List<dynamic>?) ?? const [];
     return raw
         .whereType<Map<String, dynamic>>()
@@ -184,7 +260,10 @@ class CinemacoreApiClient {
   }
 
   Future<List<Subject>> related(String id) async {
-    final decoded = await _getJson('/v1/detail/${Uri.encodeComponent(id)}/related');
+    final decoded = await _getJson(
+      '/v1/detail/${Uri.encodeComponent(id)}/related',
+      cacheTtl: const Duration(minutes: 10),
+    );
     final raw = (decoded['items'] as List<dynamic>?) ?? const [];
     return raw
         .whereType<Map<String, dynamic>>()
@@ -220,6 +299,7 @@ class CinemacoreApiClient {
       '/v1/resources',
       query: query,
       timeout: const Duration(seconds: 40),
+      cacheTtl: const Duration(minutes: 5),
     );
     final raw = (decoded['items'] as List<dynamic>?) ?? const [];
     return raw
@@ -229,7 +309,11 @@ class CinemacoreApiClient {
   }
 
   Future<List<CaptionHit>> subtitleSearch(String query) async {
-    final decoded = await _getJson('/v1/subtitles/search', query: {'q': query});
+    final decoded = await _getJson(
+      '/v1/subtitles/search',
+      query: {'q': query},
+      cacheTtl: const Duration(minutes: 5),
+    );
     final raw = (decoded['items'] as List<dynamic>?) ?? const [];
     return raw
         .whereType<Map<String, dynamic>>()
@@ -241,14 +325,22 @@ class CinemacoreApiClient {
     final decoded = await _getJson(
       '/v1/rankings',
       query: {'category': category, 'page': '$page'},
+      cacheTtl: const Duration(minutes: 5),
     );
     return Ranking.fromJson(decoded);
   }
 
   Future<Person> person(String name) async {
-    final decoded = await _getJson('/v1/person', query: {'name': name});
+    final decoded = await _getJson(
+      '/v1/person',
+      query: {'name': name},
+      cacheTtl: const Duration(minutes: 10),
+    );
     return Person.fromJson(decoded);
   }
 
-  void dispose() => _client.close();
+  void dispose() {
+    _cache.clear();
+    _client.close();
+  }
 }

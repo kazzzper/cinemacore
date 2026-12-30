@@ -13,17 +13,19 @@ if [ -f "$DESKTOP/.webkit-sysroot/env.sh" ]; then
 fi
 
 eval "$("$ROOT/scripts/version" --env)"
+DESKTOP_VERSION="$(tr -d '[:space:]' < "$DESKTOP/VERSION")"
 export PATH="$PATH:${FLUTTER_ROOT:-$HOME/flutter}/bin"
 
 mkdir -p "$DESKTOP/build"
 (
   cd "$ROOT"
-  GOWORK=off go build -o "$DESKTOP/build/cinemacore" ./cmd/cinemacore
+  GOWORK=off go build -ldflags="-s -w" -o "$DESKTOP/build/cinemacore" ./cmd/cinemacore
 )
 
 cd "$DESKTOP"
 flutter pub get
 flutter build linux "--$MODE" \
+  --dart-define=DESKTOP_VERSION="$DESKTOP_VERSION" \
   --dart-define=APP_VERSION="$APP_VERSION" \
   --dart-define=BUILD_NUMBER="$APP_BUILD_NUMBER" \
   --dart-define=APP_COMMIT="$APP_COMMIT"

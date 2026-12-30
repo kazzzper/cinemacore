@@ -68,8 +68,9 @@ class SidecarService extends ChangeNotifier {
           .listen(_appendLog);
       unawaited(_process!.exitCode.then((code) {
         if (_status == SidecarStatus.running) {
+          _process = null;
           _status = SidecarStatus.unavailable;
-          _lastError = 'The local server stopped (exit $code).';
+          _lastError = 'The local server stopped unexpectedly (exit $code).';
           notifyListeners();
         }
       }));

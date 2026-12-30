@@ -19,9 +19,11 @@ class CinemaColors {
 class CinemaTheme {
   const CinemaTheme._();
 
-  /// Cap decoded image memory at 150 MiB for long-running desktop sessions.
+  /// Cap decoded image memory at 150 MiB and 400 images for smooth desktop scrolling.
   static void configureImageCache() {
-    PaintingBinding.instance.imageCache.maximumSizeBytes = 150 << 20;
+    PaintingBinding.instance.imageCache
+      ..maximumSize = 400
+      ..maximumSizeBytes = 150 << 20;
   }
 
   static TextStyle eyebrow(BuildContext context) => const TextStyle(

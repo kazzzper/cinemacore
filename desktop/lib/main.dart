@@ -12,7 +12,7 @@ import 'core/download_manager.dart';
 import 'core/settings.dart';
 import 'core/sidecar_service.dart';
 import 'theme/cinema_theme.dart';
-import 'ui/desktop_shell.dart';
+import 'ui/boot_screen.dart';
 
 void _logCrash(String source, Object error, StackTrace? stack) {
   try {
@@ -61,6 +61,7 @@ Future<void> main() async {
         center: true,
         title: 'Cinemacore',
         backgroundColor: CinemaColors.canvas,
+        titleBarStyle: TitleBarStyle.hidden,
       );
       await windowManager.waitUntilReadyToShow(options, () async {
         await windowManager.show();
@@ -68,24 +69,27 @@ Future<void> main() async {
       });
     }
 
-    runApp(CinemacoreDesktopApp(services: services));
-
-    // Start background services after the first frame is painting so the window
-    // never stalls or appears frozen on slower machines.
-    unawaited(() async {
+    final bootFuture = () async {
       await downloads.load();
       await sidecar.start();
       api.updateBaseUri(sidecar.baseUri ?? Uri.parse('http://127.0.0.1:8080'));
-    }());
+    }();
+
+    runApp(CinemacoreDesktopApp(services: services, bootFuture: bootFuture));
   }, (error, stack) {
     _logCrash('Zone', error, stack);
   });
 }
 
 class CinemacoreDesktopApp extends StatefulWidget {
-  const CinemacoreDesktopApp({super.key, required this.services});
+  const CinemacoreDesktopApp({
+    super.key,
+    required this.services,
+    required this.bootFuture,
+  });
 
   final AppServices services;
+  final Future<void> bootFuture;
 
   @override
   State<CinemacoreDesktopApp> createState() => _CinemacoreDesktopAppState();
@@ -105,6 +109,7 @@ class _CinemacoreDesktopAppState extends State<CinemacoreDesktopApp> with Window
     _shuttingDown = true;
     await widget.services.sidecar.stop();
     widget.services.downloads.dispose();
+    widget.services.api.dispose();
   }
 
   @override
@@ -128,7 +133,7 @@ class _CinemacoreDesktopAppState extends State<CinemacoreDesktopApp> with Window
       title: 'Cinemacore',
       debugShowCheckedModeBanner: false,
       theme: CinemaTheme.build(),
-      home: DesktopShell(services: widget.services),
+      home: BootGate(services: widget.services, bootFuture: widget.bootFuture),
     );
   }
 }

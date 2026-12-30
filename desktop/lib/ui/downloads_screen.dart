@@ -9,7 +9,6 @@ import '../core/download_manager.dart';
 import '../theme/cinema_theme.dart';
 import 'layout.dart';
 import 'player_view.dart';
-import 'resource_downloads.dart';
 import 'widgets.dart';
 
 class DownloadsScreen extends StatelessWidget {
@@ -128,14 +127,6 @@ class DownloadsScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  if (services.settings.resourceDetectorsEnabled)
-                    FindDownloadsForm(services: services)
-                  else
-                    Text(
-                      'Find third-party downloads is off in Settings.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
                   const SizedBox(height: 20),
                   Row(
                     children: [
@@ -156,7 +147,7 @@ class DownloadsScreen extends StatelessWidget {
                         icon: LucideIcons.download,
                         title: 'No downloads yet',
                         message:
-                            'Use Find downloads above or the download panel on a title to queue a file.',
+                            'Download movies or episodes from any title page to watch offline.',
                       ),
                     )
                   else

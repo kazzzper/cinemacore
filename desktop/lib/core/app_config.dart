@@ -3,6 +3,11 @@
 class AppConfig {
   const AppConfig._();
 
+  static const String desktopVersion = String.fromEnvironment(
+    'DESKTOP_VERSION',
+    defaultValue: '0.0.1',
+  );
+
   static const String version = String.fromEnvironment(
     'APP_VERSION',
     defaultValue: '0.0.0-dev',
@@ -23,5 +28,6 @@ class AppConfig {
     defaultValue: '',
   );
 
-  static String get displayVersion => 'v$version ($buildNumber) $commit';
+  static String get displayVersion =>
+      'desktop v$desktopVersion · core v$version ($buildNumber) $commit';
 }

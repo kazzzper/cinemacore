@@ -67,7 +67,7 @@ class HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> reload() => _load();
+  Future<void> reload({bool forceRefresh = false}) => _load(forceRefresh: forceRefresh);
 
   void _armSlowTimer() {
     _slowTimer?.cancel();
@@ -76,7 +76,7 @@ class HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     _slowTimer?.cancel();
     setState(() {
       _loading = true;
@@ -85,7 +85,7 @@ class HomeScreenState extends State<HomeScreen> {
     });
     _armSlowTimer();
     try {
-      final sections = await widget.services.api.home();
+      final sections = await widget.services.api.home(forceRefresh: forceRefresh);
       if (!mounted) return;
       setState(() {
         _sections = sections;
@@ -168,57 +168,88 @@ class HomeScreenState extends State<HomeScreen> {
         }
         final hero = sections.first.items.first;
         final resumes = widget.services.settings.resumeEntries;
+        final visibleRails = <({String title, List<Subject> items})>[
+          for (var i = 0; i < sections.length; i++)
+            if (_railItems(sections[i], i, hero).isNotEmpty)
+              (
+                title: _sectionTitle(sections[i].title, lead: i == 0),
+                items: _railItems(sections[i], i, hero),
+              ),
+        ];
         return Scrollbar(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(metrics.gutter, 20, metrics.gutter, 48),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _Hero(
-                  subject: hero,
-                  metrics: metrics,
-                  services: widget.services,
-                  onDetails: () => _openDetail(hero),
-                ),
-                if (resumes.isNotEmpty) ...[
-                  SizedBox(height: metrics.sectionGap),
-                  const SectionTitle(title: 'Continue Watching'),
-                  const SizedBox(height: 12),
-                  _ContinueRail(
-                    entries: resumes,
-                    services: widget.services,
-                    posterWidth: metrics.posterWidth,
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(metrics.gutter, 20, metrics.gutter, 0),
+                sliver: SliverToBoxAdapter(
+                  child: RepaintBoundary(
+                    child: _Hero(
+                      subject: hero,
+                      metrics: metrics,
+                      services: widget.services,
+                      onDetails: () => _openDetail(hero),
+                    ),
                   ),
-                ],
-                for (var i = 0; i < sections.length; i++) ...[
-                  if (_railItems(sections[i], i, hero).isNotEmpty) ...[
-                    SizedBox(height: metrics.sectionGap),
-                    SectionTitle(
-                      title: _sectionTitle(sections[i].title, lead: i == 0),
+                ),
+              ),
+              if (resumes.isNotEmpty)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    metrics.gutter,
+                    metrics.sectionGap,
+                    metrics.gutter,
+                    0,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: RepaintBoundary(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SectionTitle(title: 'Continue Watching'),
+                          const SizedBox(height: 12),
+                          _ContinueRail(
+                            entries: resumes,
+                            services: widget.services,
+                            posterWidth: metrics.posterWidth,
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    Builder(
-                      builder: (context) {
-                        final items = _railItems(sections[i], i, hero);
-                        return HorizontalRail(
-                          height: metrics.posterHeight + 56,
-                          itemCount: items.length,
-                          gap: metrics.cardGap,
-                          itemBuilder: (context, index) {
-                            final subject = items[index];
-                            return CinemaPosterCard(
-                              subject: subject,
-                              width: metrics.posterWidth,
-                              onTap: () => _openDetail(subject),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ],
-                ],
-              ],
-            ),
+                  ),
+                ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(metrics.gutter, 0, metrics.gutter, 48),
+                sliver: SliverList.builder(
+                  itemCount: visibleRails.length,
+                  itemBuilder: (context, index) {
+                    final rail = visibleRails[index];
+                    return RepaintBoundary(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(height: metrics.sectionGap),
+                          SectionTitle(title: rail.title),
+                          const SizedBox(height: 12),
+                          HorizontalRail(
+                            height: metrics.posterHeight + 56,
+                            itemCount: rail.items.length,
+                            gap: metrics.cardGap,
+                            itemBuilder: (context, itemIndex) {
+                              final subject = rail.items[itemIndex];
+                              return CinemaPosterCard(
+                                subject: subject,
+                                width: metrics.posterWidth,
+                                onTap: () => _openDetail(subject),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         );
       },

@@ -72,7 +72,7 @@ void main() {
     expect(find.text('Search'), findsOneWidget);
     expect(find.text('Downloads'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
-    expect(AppConfig.displayVersion, 'v0.0.0-dev (1) local');
+    expect(AppConfig.displayVersion, 'desktop v0.0.1 · core v0.0.0-dev (1) local');
   });
 
   test('LayoutMetrics scales gutters and columns cleanly', () {

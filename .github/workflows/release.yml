@@ -182,14 +182,127 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  desktop-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Analyze
+        working-directory: desktop
+        run: flutter analyze
+      - name: Test
+        working-directory: desktop
+        run: flutter test
+
+  desktop-linux:
+    needs: [verify, desktop-test]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: true
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libmpv-dev libwebkit2gtk-4.1-dev
+      - name: Derive release identity
+        run: |
+          node scripts/version --env >> "$GITHUB_ENV"
+          echo "DESKTOP_VERSION=$(tr -d '[:space:]' < desktop/VERSION)" >> "$GITHUB_ENV"
+      - name: Build Go sidecar
+        run: GOWORK=off go build -ldflags="-s -w" -o desktop/build/cinemacore ./cmd/cinemacore
+      - name: Build Linux desktop bundle
+        working-directory: desktop
+        run: |
+          flutter pub get
+          flutter build linux --release \
+            --dart-define=DESKTOP_VERSION="$DESKTOP_VERSION" \
+            --dart-define=APP_VERSION="$APP_VERSION" \
+            --dart-define=BUILD_NUMBER="$APP_BUILD_NUMBER" \
+            --dart-define=APP_COMMIT="$APP_COMMIT"
+      - name: Package Linux artifact
+        run: |
+          BUNDLE="desktop/build/linux/x64/release/bundle"
+          cp desktop/build/cinemacore "$BUNDLE/cinemacore"
+          cp contracts/openapi.yaml "$BUNDLE/openapi.yaml"
+          mkdir -p release
+          tar -C "$BUNDLE" -czf "release/Cinemacore-desktop-v${DESKTOP_VERSION}-${APP_TAG}-linux-x64.tar.gz" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-linux
+          path: release/*
+          if-no-files-found: error
+
+  desktop-windows:
+    needs: [verify, desktop-test]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: true
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Derive release identity
+        shell: bash
+        run: |
+          node scripts/version --env >> "$GITHUB_ENV"
+          echo "DESKTOP_VERSION=$(tr -d '[:space:]' < desktop/VERSION)" >> "$GITHUB_ENV"
+      - name: Build Go sidecar
+        shell: bash
+        run: GOWORK=off go build -ldflags="-s -w" -o desktop/build/cinemacore.exe ./cmd/cinemacore
+      - name: Build Windows desktop bundle
+        shell: bash
+        working-directory: desktop
+        run: |
+          flutter pub get
+          flutter build windows --release \
+            --dart-define=DESKTOP_VERSION="$DESKTOP_VERSION" \
+            --dart-define=APP_VERSION="$APP_VERSION" \
+            --dart-define=BUILD_NUMBER="$APP_BUILD_NUMBER" \
+            --dart-define=APP_COMMIT="$APP_COMMIT"
+      - name: Package Windows artifact
+        shell: bash
+        run: |
+          BUNDLE="desktop/build/windows/x64/runner/Release"
+          cp desktop/build/cinemacore.exe "$BUNDLE/cinemacore.exe"
+          cp contracts/openapi.yaml "$BUNDLE/openapi.yaml"
+          mkdir -p release
+          7z a -tzip "release/Cinemacore-desktop-v${DESKTOP_VERSION}-${APP_TAG}-windows-x64.zip" "./$BUNDLE/*"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-windows
+          path: release/*
+          if-no-files-found: error
+
   publish:
     # Publish whichever platform succeeded: an iOS build or unit-test failure
-    # must never block the Android release (and vice versa).
-    needs: [android, ios, ios-core]
+    # must never block the Android/Desktop release (and vice versa).
+    needs: [android, ios, ios-core, desktop-linux, desktop-windows]
     if: |
       always() &&
       startsWith(github.ref, 'refs/tags/v') &&
-      (needs.android.result == 'success' || needs.ios.result == 'success')
+      (needs.android.result == 'success' || needs.ios.result == 'success' || needs.desktop-linux.result == 'success' || needs.desktop-windows.result == 'success')
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -207,6 +320,18 @@ jobs:
         with:
           name: ios
           path: release/ios
+      - name: Download Desktop Linux artifacts
+        if: needs.desktop-linux.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-linux
+          path: release/desktop-linux
+      - name: Download Desktop Windows artifacts
+        if: needs.desktop-windows.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-windows
+          path: release/desktop-windows
       - name: Derive release identity
         id: meta
         run: node scripts/version --github
@@ -219,10 +344,13 @@ jobs:
           ANDROID_RESULT: ${{ needs.android.result }}
           IOS_RESULT: ${{ needs.ios.result }}
           IOS_CORE_RESULT: ${{ needs.ios-core.result }}
+          DESKTOP_LINUX_RESULT: ${{ needs.desktop-linux.result }}
+          DESKTOP_WINDOWS_RESULT: ${{ needs.desktop-windows.result }}
         run: |
           node - <<'NODE'
           const fs = require('node:fs');
           const version = process.env.APP_VERSION;
+          const desktopVersion = fs.readFileSync('desktop/VERSION', 'utf8').trim();
           const changelog = fs.readFileSync('CHANGELOG.md', 'utf8');
           const start = changelog.indexOf(`## [${version}]`);
           let notes;
@@ -233,12 +361,19 @@ jobs:
             const next = rest.indexOf('\n## [', 1);
             notes = (next === -1 ? rest : rest.slice(0, next)).trim();
           }
+          notes += `\n\n**Desktop client:** v${desktopVersion} (Linux x64, Windows x64)`;
           const omitted = [];
           if (process.env.ANDROID_RESULT !== 'success') {
             omitted.push(`Android artifacts omitted (android job: ${process.env.ANDROID_RESULT}).`);
           }
           if (process.env.IOS_RESULT !== 'success') {
             omitted.push(`iOS artifacts omitted (ios job: ${process.env.IOS_RESULT}).`);
+          }
+          if (process.env.DESKTOP_LINUX_RESULT !== 'success') {
+            omitted.push(`Desktop Linux artifacts omitted (desktop-linux job: ${process.env.DESKTOP_LINUX_RESULT}).`);
+          }
+          if (process.env.DESKTOP_WINDOWS_RESULT !== 'success') {
+            omitted.push(`Desktop Windows artifacts omitted (desktop-windows job: ${process.env.DESKTOP_WINDOWS_RESULT}).`);
           }
           if (process.env.IOS_CORE_RESULT !== 'success') {
             omitted.push(`Note: ios-core unit tests ended with status: ${process.env.IOS_CORE_RESULT}.`);

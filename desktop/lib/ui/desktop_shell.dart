@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../core/app_services.dart';
 import '../core/sidecar_service.dart';
@@ -10,12 +13,13 @@ import 'home_screen.dart';
 import 'layout.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
+import 'widgets.dart';
 
 enum _NavTab { home, search, downloads, settings }
 
-/// Desktop-first shell with a collapsible left sidebar, top utility bar,
-/// keyboard shortcuts (`Ctrl+K`, `F5`/`Ctrl+R`, `Ctrl+1..4`), and consistent
-/// `8px`-grid gutters from `560px` up to `4K`.
+/// Desktop shell with integrated dark titlebar controls (minimize / maximize /
+/// close), collapsible sidebar with the bundled brand icon, subtle ambient
+/// backdrop, and non-intrusive keyboard shortcuts.
 class DesktopShell extends StatefulWidget {
   const DesktopShell({super.key, required this.services});
 
@@ -30,57 +34,11 @@ class _DesktopShellState extends State<DesktopShell> {
   bool? _sidebarExpandedOverride;
   final FocusNode _searchFocus = FocusNode();
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
-  late final bool Function(KeyEvent) _shortcutHandler;
-
-  @override
-  void initState() {
-    super.initState();
-    _shortcutHandler = _handleHardwareKey;
-    HardwareKeyboard.instance.addHandler(_shortcutHandler);
-  }
 
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_shortcutHandler);
     _searchFocus.dispose();
     super.dispose();
-  }
-
-  /// Window-level shortcuts so they keep working after a detail route closes
-  /// or focus sits inside a text field.
-  bool _handleHardwareKey(KeyEvent event) {
-    if (event is! KeyDownEvent || !mounted) return false;
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
-    final keyboard = HardwareKeyboard.instance;
-    final ctrl = keyboard.isControlPressed || keyboard.isMetaPressed;
-    final key = event.logicalKey;
-    if (ctrl && key == LogicalKeyboardKey.keyK) {
-      _handleFocusSearch();
-      return true;
-    }
-    if (key == LogicalKeyboardKey.f5 || (ctrl && key == LogicalKeyboardKey.keyR)) {
-      _handleRefresh();
-      return true;
-    }
-    if (ctrl) {
-      if (key == LogicalKeyboardKey.digit1) {
-        _selectTab(_NavTab.home);
-        return true;
-      }
-      if (key == LogicalKeyboardKey.digit2) {
-        _selectTab(_NavTab.search);
-        return true;
-      }
-      if (key == LogicalKeyboardKey.digit3) {
-        _selectTab(_NavTab.downloads);
-        return true;
-      }
-      if (key == LogicalKeyboardKey.digit4) {
-        _selectTab(_NavTab.settings);
-        return true;
-      }
-    }
-    return false;
   }
 
   void _selectTab(_NavTab tab, {bool focusSearch = false}) {
@@ -96,7 +54,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   void _handleRefresh() {
     if (_tab == _NavTab.home) {
-      _homeKey.currentState?.reload();
+      _homeKey.currentState?.reload(forceRefresh: true);
     }
   }
 
@@ -117,179 +75,157 @@ class _DesktopShellState extends State<DesktopShell> {
         const SingleActivator(LogicalKeyboardKey.digit4, control: true): () =>
             _selectTab(_NavTab.settings),
       },
-      child: Focus(
-        autofocus: true,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isCompact = constraints.maxWidth < 700;
-            final sidebarExpanded = _sidebarExpandedOverride ?? (constraints.maxWidth >= 1160);
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxWidth < 700;
+          final sidebarExpanded = _sidebarExpandedOverride ?? (constraints.maxWidth >= 1160);
 
-            return Scaffold(
-              backgroundColor: CinemaColors.canvas,
-              bottomNavigationBar: isCompact ? _buildBottomBar() : null,
-              body: Row(
-                children: [
-                  if (!isCompact)
-                    _DesktopSidebar(
-                      expanded: sidebarExpanded,
-                      selected: _tab,
-                      onSelect: _selectTab,
-                      onToggleExpand: () => setState(() {
-                        _sidebarExpandedOverride = !sidebarExpanded;
-                      }),
-                    ),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, contentBox) {
-                        final metrics = LayoutMetrics(contentBox.maxWidth);
-                        return Column(
-                          children: [
-                            _buildHeader(metrics),
-                            Expanded(
-                              child: Center(
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(maxWidth: metrics.contentMaxWidth),
-                                  child: IndexedStack(
-                                    index: _tab.index,
-                                    children: [
-                                      HomeScreen(key: _homeKey, services: widget.services),
-                                      SearchScreen(
-                                        services: widget.services,
-                                        focusNode: _searchFocus,
-                                      ),
-                                      DownloadsScreen(services: widget.services),
-                                      SettingsScreen(services: widget.services),
-                                    ],
+          return Scaffold(
+            backgroundColor: CinemaColors.canvas,
+            bottomNavigationBar: isCompact ? _buildBottomBar() : null,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                const CinemaBackdrop(),
+                Row(
+                  children: [
+                    if (!isCompact)
+                      _DesktopSidebar(
+                        expanded: sidebarExpanded,
+                        selected: _tab,
+                        onSelect: _selectTab,
+                        onToggleExpand: () => setState(() {
+                          _sidebarExpandedOverride = !sidebarExpanded;
+                        }),
+                      ),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, contentBox) {
+                          final metrics = LayoutMetrics(contentBox.maxWidth);
+                          return Column(
+                            children: [
+                              _buildHeader(metrics),
+                              Expanded(
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(maxWidth: metrics.contentMaxWidth),
+                                    child: IndexedStack(
+                                      index: _tab.index,
+                                      children: [
+                                        HomeScreen(key: _homeKey, services: widget.services),
+                                        SearchScreen(
+                                          services: widget.services,
+                                          focusNode: _searchFocus,
+                                        ),
+                                        DownloadsScreen(services: widget.services),
+                                        SettingsScreen(services: widget.services),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 
   Widget _buildHeader(LayoutMetrics metrics) {
-    return Container(
-      height: 58,
-      decoration: const BoxDecoration(
-        color: CinemaColors.canvas,
-        border: Border(bottom: BorderSide(color: CinemaColors.separator)),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: metrics.contentMaxWidth),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: metrics.gutter),
-            child: Row(
-              children: [
-                Text(
-                  _tabTitle(_tab),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(width: 16),
-                if (!metrics.compact && _tab != _NavTab.search)
-                  InkWell(
-                    onTap: _handleFocusSearch,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      width: metrics.wide ? 340 : 260,
-                      height: 34,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: CinemaColors.surface,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: CinemaColors.separator),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(LucideIcons.search, size: 15, color: CinemaColors.textSecondary),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Search movies & series…',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: CinemaColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            'Ctrl K',
+    final hasWindowControls = Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+    return DragToMoveArea(
+      child: Container(
+        height: 54,
+        decoration: BoxDecoration(
+          color: CinemaColors.canvas.withValues(alpha: 0.72),
+          border: const Border(bottom: BorderSide(color: CinemaColors.separator)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.only(left: metrics.gutter, right: 8),
+          child: Row(
+            children: [
+              Text(
+                _tabTitle(_tab),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(width: 16),
+              if (!metrics.compact && _tab != _NavTab.search)
+                InkWell(
+                  onTap: _handleFocusSearch,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    width: metrics.wide ? 280 : 210,
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: CinemaColors.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: CinemaColors.separator),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(LucideIcons.search, size: 14, color: CinemaColors.textSecondary),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Search movies & series…',
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 12.5,
                               color: CinemaColors.textSecondary,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        Text(
+                          'Ctrl K',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: CinemaColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                const Spacer(),
-                if (_tab == _NavTab.home) ...[
-                  IconButton(
-                    onPressed: _handleRefresh,
-                    tooltip: 'Refresh (F5)',
-                    iconSize: 18,
-                    icon: const Icon(LucideIcons.refreshCw, color: CinemaColors.textSecondary),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                ListenableBuilder(
-                  listenable: widget.services.sidecar,
-                  builder: (context, _) {
-                    final status = widget.services.sidecar.status;
-                    final ok = status == SidecarStatus.running;
-                    return Tooltip(
-                      message: ok
-                          ? widget.services.sidecar.baseUri?.toString() ?? 'Core connected'
-                          : widget.services.sidecar.lastError ?? 'Core ${status.name}',
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: CinemaColors.surface,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: CinemaColors.separator),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: ok ? CinemaColors.accentGreen : CinemaColors.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: 7),
-                            Text(
-                              ok ? 'Core ready' : 'Core: ${status.name}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: CinemaColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
                 ),
-              ],
-            ),
+              const Spacer(),
+              ListenableBuilder(
+                listenable: widget.services.sidecar,
+                builder: (context, _) {
+                  if (widget.services.sidecar.status != SidecarStatus.unavailable) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: TextButton.icon(
+                      onPressed: () => widget.services.reconnect(),
+                      icon: const Icon(LucideIcons.triangleAlert, size: 14, color: CinemaColors.brand),
+                      label: const Text(
+                        'Server offline · Retry',
+                        style: TextStyle(fontSize: 12, color: CinemaColors.textPrimary),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              if (_tab == _NavTab.home)
+                IconButton(
+                  onPressed: _handleRefresh,
+                  tooltip: 'Refresh (F5)',
+                  iconSize: 16,
+                  icon: const Icon(LucideIcons.refreshCw, color: CinemaColors.textSecondary),
+                ),
+              if (hasWindowControls) const _WindowControls(),
+            ],
           ),
         ),
       ),
@@ -317,6 +253,94 @@ class _DesktopShellState extends State<DesktopShell> {
         _NavTab.downloads => 'Downloads',
         _NavTab.settings => 'Settings',
       };
+}
+
+class _WindowControls extends StatelessWidget {
+  const _WindowControls();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _WindowButton(
+          tooltip: 'Minimize',
+          icon: LucideIcons.minus,
+          onTap: () => windowManager.minimize(),
+        ),
+        _WindowButton(
+          tooltip: 'Maximize',
+          icon: LucideIcons.square,
+          iconSize: 13,
+          onTap: () async {
+            if (await windowManager.isMaximized()) {
+              await windowManager.unmaximize();
+            } else {
+              await windowManager.maximize();
+            }
+          },
+        ),
+        _WindowButton(
+          tooltip: 'Close',
+          icon: LucideIcons.x,
+          hoverColor: CinemaColors.brand,
+          onTap: () => windowManager.close(),
+        ),
+      ],
+    );
+  }
+}
+
+class _WindowButton extends StatefulWidget {
+  const _WindowButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+    this.hoverColor = CinemaColors.elevated,
+    this.iconSize = 15,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+  final Color hoverColor;
+  final double iconSize;
+
+  @override
+  State<_WindowButton> createState() => _WindowButtonState();
+}
+
+class _WindowButtonState extends State<_WindowButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(6),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: 34,
+            height: 30,
+            decoration: BoxDecoration(
+              color: _hovered ? widget.hoverColor : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Icon(
+              widget.icon,
+              size: widget.iconSize,
+              color: _hovered ? CinemaColors.textPrimary : CinemaColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _DesktopSidebar extends StatelessWidget {
@@ -352,55 +376,61 @@ class _DesktopSidebar extends StatelessWidget {
       ),
       child: Column(
         children: [
-          SizedBox(
-            height: 58,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: expanded ? 14 : 8),
-              child: Row(
-                mainAxisAlignment: expanded
-                    ? MainAxisAlignment.start
-                    : MainAxisAlignment.center,
-                children: [
-                  if (expanded)
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(
-                              color: CinemaColors.brand,
-                              borderRadius: BorderRadius.circular(6),
+          DragToMoveArea(
+            child: SizedBox(
+              height: 54,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final showBrand = expanded && box.maxWidth >= 168;
+                  return Padding(
+                    padding: EdgeInsets.symmetric(horizontal: showBrand ? 14 : 8),
+                    child: Row(
+                      mainAxisAlignment:
+                          showBrand ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
+                      children: [
+                        if (showBrand)
+                          Flexible(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Image.asset(
+                                    'assets/icon.jpg',
+                                    width: 26,
+                                    height: 26,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                const Flexible(
+                                  child: Text(
+                                    'CINEMACORE',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1.0,
+                                      color: CinemaColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            child: const Icon(LucideIcons.play, size: 14, color: Colors.white),
                           ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Text(
-                              'CINEMACORE',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.0,
-                                color: CinemaColors.textPrimary,
-                              ),
-                            ),
+                        IconButton(
+                          onPressed: onToggleExpand,
+                          tooltip: expanded ? 'Collapse sidebar' : 'Expand sidebar',
+                          iconSize: 17,
+                          icon: Icon(
+                            expanded ? LucideIcons.panelLeftClose : LucideIcons.panelLeftOpen,
+                            color: CinemaColors.textSecondary,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  IconButton(
-                    onPressed: onToggleExpand,
-                    tooltip: expanded ? 'Collapse sidebar' : 'Expand sidebar',
-                    iconSize: 18,
-                    icon: Icon(
-                      expanded ? LucideIcons.panelLeftClose : LucideIcons.panelLeftOpen,
-                      color: CinemaColors.textSecondary,
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
