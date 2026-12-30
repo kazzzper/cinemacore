@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+// Detects which Cinemacore surfaces changed and emits GitHub Actions outputs
+// (--github) or space-separated surface names (--local).
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+
+const args = process.argv.slice(2);
+const github = args.includes('--github');
+const forceAll = args.includes('--all') || process.env.FORCE_ALL === 'true';
+
+function git(cmdArgs) {
+  try {
+    return execFileSync('git', cmdArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return '';
+  }
+}
+
+function changedFiles() {
+  if (forceAll) return null;
+
+  const msg = git(['log', '-1', '--pretty=%B']);
+  if (msg.includes('[build-all]') || msg.includes('[release-all]')) {
+    return null;
+  }
+
+  const ref = process.env.GITHUB_REF || '';
+  const event = process.env.GITHUB_EVENT_NAME || '';
+
+  if (ref.startsWith('refs/tags/v')) {
+    const prevTag = git(['describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD^']);
+    if (!prevTag) return null;
+    return git(['diff', '--name-only', `${prevTag}..HEAD`]).split('\n').filter(Boolean);
+  }
+
+  if (event === 'pull_request' && process.env.GITHUB_BASE_REF) {
+    const base = `origin/${process.env.GITHUB_BASE_REF}`;
+    const files = git(['diff', '--name-only', `${base}...HEAD`]);
+    if (files) return files.split('\n').filter(Boolean);
+  }
+
+  const before = process.env.GITHUB_EVENT_BEFORE || '';
+  if (before && !/^0+$/.test(before)) {
+    const files = git(['diff', '--name-only', `${before}..HEAD`]);
+    if (files) return files.split('\n').filter(Boolean);
+  }
+
+  // Local mode or fallback: uncommitted + unpushed vs upstream (else HEAD~1).
+  const tracked = git(['diff', '--name-only', 'HEAD']).split('\n').filter(Boolean);
+  const untracked = git(['ls-files', '--others', '--exclude-standard']).split('\n').filter(Boolean);
+  const upstream = git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+  const ahead = upstream
+    ? git(['diff', '--name-only', `${upstream}..HEAD`]).split('\n').filter(Boolean)
+    : git(['diff', '--name-only', 'HEAD~1..HEAD']).split('\n').filter(Boolean);
+  const combined = new Set([...tracked, ...untracked, ...ahead]);
+  return [...combined];
+}
+
+const files = changedFiles();
+const has = (prefixes) =>
+  files === null || files.some((f) => prefixes.some((p) => f === p || f.startsWith(p)));
+
+// Ignore release bookkeeping files when deciding which app binaries to build.
+const appFiles = files === null
+  ? null
+  : files.filter(
+      (f) =>
+        f !== 'VERSION' &&
+        f !== 'CHANGELOG.md' &&
+        !f.startsWith('mobile/ios/Cinemacore/Generated/') &&
+        !f.startsWith('tasks/') &&
+        !f.endsWith('.md'),
+    );
+const appHas = (prefixes) =>
+  appFiles === null || appFiles.some((f) => prefixes.some((p) => f === p || f.startsWith(p)));
+
+const result = {
+  go: has(['core/', 'server/', 'cmd/', 'go.mod', 'go.sum']),
+  contracts: has(['contracts/']),
+  version: has([
+    'VERSION',
+    'scripts/version',
+    'scripts/generate-version',
+    'mobile/ios/Cinemacore/Generated/',
+  ]),
+  ios: appHas(['mobile/ios/', 'contracts/', 'scripts/ios-', 'scripts/xtool']),
+  android: appHas(['mobile/android/', 'contracts/']),
+  desktop: appHas(['desktop/', 'core/', 'server/', 'cmd/', 'contracts/', 'go.mod', 'go.sum']),
+};
+
+if (github) {
+  const lines = Object.entries(result).map(([k, v]) => `${k}=${v}`);
+  if (process.env.GITHUB_OUTPUT) {
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`);
+  } else {
+    console.log(lines.join('\n'));
+  }
+} else {
+  const active = Object.entries(result)
+    .filter(([, v]) => v)
+    .map(([k]) => k);
+  console.log(active.join(' '));
+}

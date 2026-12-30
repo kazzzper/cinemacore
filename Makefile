@@ -5,11 +5,12 @@ IOS := mobile/ios/Cinemacore
 ANDROID := mobile/android
 RELEASE_DIR := $(CURDIR)/release
 
-.PHONY: help version check fmt tag changelog build test test-go test-swift test-android \
+.PHONY: help version check fmt tag changelog build build-all build-changed \
+	test test-all test-changed test-go test-swift test-android \
 	dev-ios dev-android \
 	ios-xtool ios-ipa ios-xcode ios-release android android-apk android-release \
 	tag-release release release-dry-run web \
-	desktop-deps desktop-test desktop-build desktop-run
+	desktop-deps desktop-test desktop-build desktop-release desktop-run
 
 help:
 	@printf '%s\n' \
@@ -20,7 +21,11 @@ help:
 	  '  make changelog               preview the section the next release records' \
 	  '  make tag                     tag the current commit with VERSION (local)' \
 	  '  make build                   versioned Go build + versioned debug APK' \
-	  '  make test                    Go race suite + Swift core tests + Android tests' \
+	  '  make build-changed           build only surfaces changed since upstream/last commit' \
+	  '  make build-all               build Go + Android + Desktop release artifacts' \
+	  '  make test                    alias for make test-all' \
+	  '  make test-changed            run only tests for changed surfaces' \
+	  '  make test-all                Go race suite + Swift core + Android + Desktop tests' \
 	  '' \
 	  'Devices' \
 	  '  make dev-ios ARGS="--usb"    build, install and run on a connected iPhone' \
@@ -40,8 +45,9 @@ help:
 	  '' \
 	  'Desktop' \
 	  '  make desktop-deps            install GTK/WebKitGTK/libmpv build dependencies' \
-	  '  make desktop-test            flutter analyze + desktop tests' \
+	  '  make desktop-test [FILE=...] flutter analyze + desktop tests (or one file)' \
 	  '  make desktop-build ARGS=debug   Go sidecar + Linux bundle (debug or release)' \
+	  '  make desktop-release         release Linux bundle + tarball -> release/' \
 	  '  make desktop-run             run the debug Linux bundle' \
 	  '' \
 	  'Releases' \
@@ -76,13 +82,43 @@ build: version
 	go build ./...
 	$(MAKE) android
 
-test: test-go test-swift test-android
+build-all: version
+	go build ./...
+	$(MAKE) android-release
+	$(MAKE) desktop-release
+
+build-changed:
+	@surfaces=$$(node scripts/changed-surfaces); \
+	echo "Changed surfaces: $${surfaces:-none}"; \
+	for s in $$surfaces; do \
+	  case "$$s" in \
+	    go) go build ./... ;; \
+	    android) $(MAKE) android ;; \
+	    desktop) $(MAKE) desktop-build ARGS=debug ;; \
+	  esac; \
+	done
+
+test: test-all
+
+test-all: test-go test-swift test-android desktop-test
+
+test-changed:
+	@surfaces=$$(node scripts/changed-surfaces); \
+	echo "Changed surfaces: $${surfaces:-none}"; \
+	for s in $$surfaces; do \
+	  case "$$s" in \
+	    go) $(MAKE) test-go ;; \
+	    ios) $(MAKE) test-swift ;; \
+	    android) $(MAKE) test-android ;; \
+	    desktop) $(MAKE) desktop-test ;; \
+	  esac; \
+	done
 
 test-go:
-	go test ./... -race
+	GOWORK=off go test $(or $(PKG),./core/... ./server/...) -race
 
 test-swift:
-	cd mobile/ios/CinemacoreCore && swift test
+	cd mobile/ios/CinemacoreCore && swift test $(if $(FILTER),--filter "$(FILTER)",)
 
 test-android:
 	cd $(ANDROID) && ./gradlew :app:testDebugUnitTest
@@ -154,10 +190,19 @@ desktop-deps:
 	./desktop/scripts/linux-deps.sh $(ARGS)
 
 desktop-test:
-	cd desktop && flutter analyze && flutter test
+	cd desktop && flutter analyze && flutter test $(FILE)
 
 desktop-build:
 	./desktop/scripts/build-linux.sh $(or $(ARGS),debug)
+
+desktop-release:
+	@set -a; source <(./scripts/version --env); set +a; \
+	DESKTOP_VERSION=$$(tr -d '[:space:]' < desktop/VERSION); \
+	./desktop/scripts/build-linux.sh release && \
+	cp contracts/openapi.yaml desktop/build/linux/x64/release/bundle/openapi.yaml && \
+	mkdir -p $(RELEASE_DIR) && \
+	tar -C desktop/build/linux/x64/release/bundle -czf \
+	  "$(RELEASE_DIR)/Cinemacore-desktop-v$${DESKTOP_VERSION}-$${APP_TAG}-linux-x64.tar.gz" .
 
 desktop-run:
 	./desktop/scripts/run-linux.sh $(ARGS)

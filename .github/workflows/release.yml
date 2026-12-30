@@ -12,8 +12,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      # The simulator lane is tags-only, so this is the one way to exercise the
-      # Darwin paths against a branch without cutting a tag.
+      build_all:
+        description: "Build all surfaces regardless of changed paths"
+        type: boolean
+        default: false
       ios-sim-tests:
         description: "Run the iOS Simulator suite too (macOS minutes)"
         type: boolean
@@ -27,12 +29,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      ios: ${{ steps.detect.outputs.ios }}
+      android: ${{ steps.detect.outputs.android }}
+      desktop: ${{ steps.detect.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          FORCE_ALL: ${{ inputs.build_all }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/changed-surfaces --github
+
   # The unit-test gate. CinemacoreCore is pure Foundation precisely so its 443
   # tests run anywhere Swift does; Linux is where the project is developed, so
   # it is where the tests are authoritative and cheap (seconds, free minutes).
   # 24.04 is pinned for its preinstalled Swift 6.4 toolchain: 26.04 does not
   # ship one, and downloading a 3.5 GB toolchain per run buys nothing here.
   ios-core:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -53,8 +73,8 @@ jobs:
         run: node scripts/version --check --tag "$GITHUB_REF_NAME"
 
   android:
-    needs: verify
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, changes]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.changes.outputs.android == 'true'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -95,8 +115,8 @@ jobs:
           if-no-files-found: error
 
   ios:
-    needs: verify
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, changes]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.changes.outputs.ios == 'true'
     # Xcode 27 image: macOS 27, Xcode 27.1 by default, Swift 6.4, iOS 27 SDK.
     # arm64 only. Apple tooling only: no xtool, no brew installs.
     runs-on: xcode-27
@@ -144,7 +164,8 @@ jobs:
   # tests already ran on Linux in `ios-core`, and a second macOS pass on every
   # push bought a slow, cloned red suite rather than a new signal.
   ios-verify:
-    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    needs: changes
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') && needs.changes.outputs.ios == 'true' }}
     runs-on: xcode-27
     env:
       NSUnbufferedIO: YES
@@ -183,6 +204,8 @@ jobs:
           retention-days: 7
 
   desktop-test:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -198,8 +221,8 @@ jobs:
         run: flutter test
 
   desktop-linux:
-    needs: [verify, desktop-test]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, changes, desktop-test]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -248,8 +271,8 @@ jobs:
           if-no-files-found: error
 
   desktop-windows:
-    needs: [verify, desktop-test]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, changes, desktop-test]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.changes.outputs.desktop == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7

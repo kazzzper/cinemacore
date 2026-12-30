@@ -3,12 +3,41 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      run_all:
+        description: "Run every CI job regardless of changed paths"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      go: ${{ steps.detect.outputs.go }}
+      contracts: ${{ steps.detect.outputs.contracts }}
+      version: ${{ steps.detect.outputs.version }}
+      desktop: ${{ steps.detect.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          FORCE_ALL: ${{ inputs.run_all }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: node scripts/changed-surfaces --github
+
   go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -26,16 +55,17 @@ jobs:
         run: go build ./...
 
   contract:
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - name: Validate OpenAPI
-        # Pinned deliberately. `@latest` floated across Redocly majors and its
-        # default ruleset changed under us, turning this job red with no change
-        # to the contract. Bump it on purpose, not by accident.
         run: npx --yes @redocly/cli@2.64.1 lint contracts/openapi.yaml
 
   version:
+    needs: changes
+    if: needs.changes.outputs.version == 'true'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -83,6 +113,8 @@ jobs:
           fi
 
   desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
