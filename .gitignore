@@ -25,6 +25,9 @@ XTLAuthToken
 # Local test recordings and fixtures
 /test-assets/
 
+# Desktop local sysroot from desktop/scripts/linux-deps.sh --local
+/desktop/.webkit-sysroot/
+
 # Node (tasks CLI)
 node_modules/
 
