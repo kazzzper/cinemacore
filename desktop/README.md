@@ -1,17 +1,22 @@
 # Cinemacore Desktop
 
-Flutter desktop app for Linux, Windows, and macOS (ARM + Intel), talking to the
+Flutter desktop app for Linux and Windows (macOS planned), talking to the
 local Go `cinemacore` server. Visual tokens follow [`docs/DESIGN.md`](../docs/DESIGN.md).
+The desktop client tracks its own mini-version in [`desktop/VERSION`](VERSION)
+(`0.0.1`), paired with the root [`VERSION`](../VERSION) at build time.
 
 ## What is in the app
 
-- **Responsive shell** (`lib/ui/desktop_shell.dart`): bottom bar under 720 px,
-  compact rail from 720 px, extended sidebar from 1200 px, and a centered
-  content column up to 2400 px on 4K windows. `Ctrl/⌘ K` focuses Search.
-- **Home / Search / Detail** (`lib/ui/*_screen.dart`): rails, featured hero,
-  continue watching, recent and trending searches, episode browser, related
-  rail, watchlist and resource download panel. Loading has a skeleton, a slow
-  notice after 6 s, and a readable error with Retry.
+- **Boot & shell** (`lib/ui/boot_screen.dart`, `lib/ui/desktop_shell.dart`):
+  animated glass-logo boot gate (`assets/icon.jpg`), integrated dark titlebar
+  window controls (minimize / maximize / close), collapsible sidebar, bottom bar
+  under 700 px, centered content column up to 2160 px on 4K windows, and
+  `Ctrl/⌘ K` / `F5` shortcuts.
+- **Home / Search / Detail / Cast** (`lib/ui/*_screen.dart`): lazy
+  `CustomScrollView` rails with mouse hover scroll arrows, ambient split hero,
+  circular Cast row opening `PersonScreen` (`/v1/person`), high-contrast green
+  rating badges, shimmer skeletons, and in-memory TTL/LRU API caching
+  (`lib/core/api_client.dart`).
 - **Player** (`lib/ui/player_view.dart`): embedded `libmpv` through
   `media_kit`, `hwdec` from Settings (default `auto-safe`), custom
   `Cookie` / `User-Agent` headers, keyboard controls, subtitle tracks with
@@ -62,10 +67,12 @@ make desktop-run                   # launch the debug bundle
 make desktop-build ARGS=release    # release bundle -> desktop/build/linux/x64/release/bundle
 ```
 
-`build-linux.sh` injects `APP_VERSION`, `BUILD_NUMBER` and `APP_COMMIT` from
-`scripts/version --env`, builds the Go sidecar into `desktop/build/cinemacore`,
-and copies it beside the app binary. The app looks for `cinemacore` next to the
-executable, in `PATH`, or at `CINEMACORE_SIDECAR_PATH`.
+`build-linux.sh` injects `DESKTOP_VERSION` (from `desktop/VERSION`) alongside
+`APP_VERSION`, `BUILD_NUMBER` and `APP_COMMIT` from `scripts/version --env`,
+builds the Go sidecar into `desktop/build/cinemacore`, and copies it beside the
+app binary. Tag releases via `.github/workflows/release.yml` also package
+`Cinemacore-desktop-v<desktop>-<tag>-linux-x64.tar.gz` and
+`Cinemacore-desktop-v<desktop>-<tag>-windows-x64.zip`.
 
 Raw Flutter commands work too:
 

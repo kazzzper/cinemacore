@@ -5,7 +5,7 @@
 <h1 align="center">Cinemacore</h1>
 
 <p align="center">
-  <b>Movies, series, and live TV — native on iOS and Android, powered by one Go core.</b><br>
+  <b>Movies, series, and live TV — native on iOS, Android, and Desktop (Linux & Windows), powered by one Go core.</b><br>
   A content-first streaming experience with first-class playback, offline downloads, and a contract-driven gateway.
 </p>
 
@@ -16,10 +16,11 @@
   <a href="https://github.com/kazzzper/cinemacore/tags">
     <img src="https://img.shields.io/github/v/tag/kazzzper/cinemacore?include_prereleases&sort=semver&style=for-the-badge&label=version&color=E50914" alt="Latest version tag">
   </a>
-  <img src="https://img.shields.io/badge/platform-iOS%20%7C%20Android-141414?style=for-the-badge" alt="Platforms: iOS and Android">
+  <img src="https://img.shields.io/badge/platform-iOS%20%7C%20Android%20%7C%20Linux%20%7C%20Windows-141414?style=for-the-badge" alt="Platforms: iOS, Android, Linux, Windows">
   <img src="https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go&logoColor=white" alt="Go 1.27">
   <img src="https://img.shields.io/badge/Swift-6.4-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift 6.4">
   <img src="https://img.shields.io/badge/Kotlin-Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Compose">
+  <img src="https://img.shields.io/badge/Flutter-Desktop-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter Desktop">
 </p>
 
 <p align="center">
@@ -70,6 +71,7 @@ make test
 # Build release artifacts into release/
 make ios-release
 make android-release
+make desktop-build ARGS=release
 ```
 
 <details>
@@ -125,6 +127,7 @@ make dev-android            # install the debug APK on an adb device/emulator
 | `core/` + `server/` | Go core, REST gateway, live catalog | `go build ./...` + `go test ./... -race` |
 | `mobile/ios/` | Native SwiftUI app, AVPlayer, PiP, downloads, offline library | Swift core tests, simulator tests, and a physical iPhone |
 | `mobile/android/` | Direct MovieBox source, Media3 player, downloads | `:app:testDebugUnitTest`, `:app:assembleDebug`, and a physical Samsung SM-G960F |
+| `desktop/` | Flutter desktop app (Linux & Windows; `desktop/VERSION`), `libmpv` player, `KindWeb`, downloads | `flutter analyze`, 19 unit/widget tests, Linux release bundle |
 | `tools/tui/` | Placeholder | — |
 
 The iOS app has been tested on a physical iPhone, and Android has been verified on a physical Samsung SM-G960F (home feed, detail, seasons, episodes, and HEVC playback).
@@ -146,6 +149,7 @@ core/ (Go, pure) ┴─► server/ (HTTP gateway) ──► iOS / Android / TUI
 | `contracts/` | OpenAPI spec + shared fixtures and signing vectors | YAML / JSON |
 | `mobile/ios/` | `CinemacoreCore` package (pure Foundation) + SwiftUI app | Swift 6.4, SwiftUI, AVPlayer |
 | `mobile/android/` | Jetpack Compose app + generated API client | Kotlin, Compose, Media3 |
+| `desktop/` | Flutter desktop client + local Go sidecar (`desktop/VERSION`) | Flutter 3.47+, `media_kit` (`libmpv`) |
 | `tools/tui/` | Terminal client (planned) | Rust |
 | `web/` | Future web surface | TBD |
 
@@ -177,7 +181,7 @@ iOS is split into two packages because there is no iOS Simulator on Linux: a sin
 
 ## Releases
 
-`VERSION` is the single source of truth. Tags are `v<version>`, and pushing a tag runs `.github/workflows/release.yml` to build and publish the release artifacts. Local release cuts are previewed first:
+`VERSION` is the single source of truth for the core and mobile apps, while [`desktop/VERSION`](desktop/VERSION) tracks the desktop client mini-version (`0.0.1`). Tags are `v<version>`, and pushing a tag runs `.github/workflows/release.yml` to build and publish Android, iOS, Desktop Linux (`x64`), and Desktop Windows (`x64`) artifacts. Local release cuts are previewed first:
 
 ```bash
 make release-dry-run ARGS="patch --channel rc"
