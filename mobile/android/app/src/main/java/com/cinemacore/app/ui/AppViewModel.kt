@@ -34,6 +34,9 @@ import com.cinemacore.app.domain.StreamRendition
 import com.cinemacore.app.domain.Subject
 import com.cinemacore.app.domain.VideoQualityPreference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -458,8 +461,8 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
         if (!settings.resourceDetectorsEnabled) return emptyList()
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return emptyList()
-        if (repository.supportsResourceDetectors) {
-            return try {
+        val found = if (repository.supportsResourceDetectors) {
+            try {
                 repository.resourceDetectors(trimmed, year, season, episode)
             } catch (_: CinemacoreError.NotFound) {
                 container.thenkiriDetector.find(trimmed, year, season, episode)
@@ -470,8 +473,46 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
                     throw error
                 }
             }
+        } else {
+            container.thenkiriDetector.find(trimmed, year, season, episode)
         }
-        return container.thenkiriDetector.find(trimmed, year, season, episode)
+        return fillResourceSizes(found)
+    }
+
+    /**
+     * Detector hits carry only a gate link; the file size lives on that gate
+     * page. Fetch it in small batches so picker rows can show the size before
+     * a download is tapped, while a slow or unavailable gate never hides the
+     * rest of the list.
+     */
+    private suspend fun fillResourceSizes(
+        resources: List<ResourceDetector>,
+    ): List<ResourceDetector> {
+        val pending = resources.indices.filter { index ->
+            val resource = resources[index]
+            resource.isDownload &&
+                resource.size.isNullOrBlank() &&
+                !resource.url.isNullOrBlank()
+        }
+        if (pending.isEmpty()) return resources
+
+        val enriched = resources.toMutableList()
+        for (batch in pending.chunked(4)) {
+            val labels = coroutineScope {
+                batch.map { index ->
+                    async {
+                        val url = resources[index].url.orEmpty()
+                        index to container.resourceGate.sizeLabel(url)
+                    }
+                }.awaitAll()
+            }
+            for ((index, label) in labels) {
+                if (!label.isNullOrBlank()) {
+                    enriched[index] = enriched[index].copy(size = label)
+                }
+            }
+        }
+        return enriched
     }
 
     /**

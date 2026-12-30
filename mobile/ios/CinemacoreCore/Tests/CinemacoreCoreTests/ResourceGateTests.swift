@@ -35,6 +35,30 @@ private func loadGateVectors() throws -> GateVectors {
     #expect(direct.absoluteString == vectors.direct_url)
     #expect(ResourceGateResolver.sizeLabel(from: vectors.gate_html) == vectors.gate_size)
     #expect(ResourceGateResolver.fileSize(from: vectors.gate_html) == vectors.gate_bytes)
+    #expect(ResourceGateResolver.sizeText(from: vectors.gate_html) == vectors.gate_size)
+}
+
+@Test func gateParser_formatsExactBytesWhenLabelIsMissing() {
+    let page = #"<a href="https://cdn.downloadwella.com/d/x/file.mkv">x</a> - 125850401 [/URL]"#
+    #expect(ResourceGateResolver.sizeText(from: page) != nil)
+    #expect(ResourceGateResolver.sizeText(from: "<html>no size</html>") == nil)
+}
+
+@Test func resourceDetector_withSizeEnrichesAPickerRow() {
+    let hit = ResourceDetector(
+        resourceId: "thenkiri:c/file.mkv",
+        name: "file.mkv",
+        provider: "thenkiri",
+        kind: "download",
+        url: "https://downloadwella.com/c/file.mkv.html",
+        quality: "MKV",
+        season: 1,
+        episode: 2
+    )
+    let enriched = hit.withSize("120.0 MB")
+    #expect(enriched.size == "120.0 MB")
+    #expect(enriched.name == hit.name && enriched.quality == hit.quality)
+    #expect(enriched.season == 1 && enriched.episode == 2)
 }
 
 @Test func gateParser_fallsBackToHumanSizeWhenExactCountIsMissing() {

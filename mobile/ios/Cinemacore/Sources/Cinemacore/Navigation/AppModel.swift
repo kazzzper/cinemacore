@@ -767,9 +767,10 @@ final class AppModel {
         guard settings.resourceDetectorsEnabled else { return [] }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
+        let found: [ResourceDetector]
         if repository.supportsResourceDetectors {
             do {
-                return try await repository.resourceDetectors(
+                found = try await repository.resourceDetectors(
                     title: trimmed,
                     year: year,
                     season: season,
@@ -777,22 +778,75 @@ final class AppModel {
                 )
             } catch let error as CinemacoreError {
                 if case .http(status: 404, code: _, message: _) = error {
-                    return try await thenkiriDetector.find(
+                    found = try await thenkiriDetector.find(
                         title: trimmed,
                         year: year,
                         season: season,
                         episode: episode
                     )
+                } else {
+                    throw error
                 }
-                throw error
             }
+        } else {
+            found = try await thenkiriDetector.find(
+                title: trimmed,
+                year: year,
+                season: season,
+                episode: episode
+            )
         }
-        return try await thenkiriDetector.find(
-            title: trimmed,
-            year: year,
-            season: season,
-            episode: episode
-        )
+        return await fillingResourceSizes(found)
+    }
+
+    /// Detector hits carry only a gate link; the file size lives on that gate
+    /// page. Fetch it in small batches so picker rows can show the size before
+    /// a download is tapped, while a slow or unavailable gate never hides the
+    /// rest of the list.
+    private func fillingResourceSizes(
+        _ resources: [ResourceDetector]
+    ) async -> [ResourceDetector] {
+        let resolver = resourceGateResolver
+        let pending = resources.indices.filter { index in
+            let resource = resources[index]
+            let hasSize = !(resource.size?
+                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+            guard !hasSize, resource.isDownload,
+                  let raw = resource.url, URL(string: raw) != nil else {
+                return false
+            }
+            return true
+        }
+        guard !pending.isEmpty else { return resources }
+
+        var enriched = resources
+        let batchSize = 4
+        var offset = 0
+        while offset < pending.count {
+            let batch = Array(pending[offset..<min(offset + batchSize, pending.count)])
+            let labels = await withTaskGroup(
+                of: (Int, String?).self,
+                returning: [Int: String].self
+            ) { group in
+                for index in batch {
+                    guard let raw = resources[index].url, let url = URL(string: raw) else { continue }
+                    group.addTask {
+                        let label = await resolver.sizeLabel(gateURL: url)
+                        return (index, label)
+                    }
+                }
+                var results: [Int: String] = [:]
+                for await (index, label) in group {
+                    if let label, !label.isEmpty { results[index] = label }
+                }
+                return results
+            }
+            for (index, label) in labels {
+                enriched[index] = enriched[index].withSize(label)
+            }
+            offset += batchSize
+        }
+        return enriched
     }
 
     /// Resolves a detector's gate page on the device, then queues the direct

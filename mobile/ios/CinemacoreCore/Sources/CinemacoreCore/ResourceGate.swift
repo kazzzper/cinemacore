@@ -39,6 +39,22 @@ public struct ResourceGateResolver: Sendable {
         self.session = session
     }
 
+    /// Fetches just the gate page and returns the size it advertises for the
+    /// file, without submitting the form. Used to label picker rows before a
+    /// download is queued. Returns `nil` when the page is unreachable or has no
+    /// recognizable size; it never throws because a missing size must not hide
+    /// an otherwise downloadable file.
+    public func sizeLabel(gateURL: URL) async -> String? {
+        var get = URLRequest(url: gateURL, timeoutInterval: 8)
+        get.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        get.setValue(Self.origin(of: gateURL) + "/", forHTTPHeaderField: "Referer")
+        guard let (data, response) = try? await session.data(for: get),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            return nil
+        }
+        return Self.sizeText(from: String(decoding: data, as: UTF8.self))
+    }
+
     public func resolve(gateURL: URL) async throws -> ResolvedResource {
         var get = URLRequest(url: gateURL, timeoutInterval: 25)
         get.setValue(userAgent, forHTTPHeaderField: "User-Agent")
@@ -140,6 +156,15 @@ public struct ResourceGateResolver: Sendable {
               let range = Range(match.range(at: 1), in: html) else { return nil }
         let label = unescape(String(html[range])).trimmingCharacters(in: .whitespacesAndNewlines)
         return label.isEmpty ? nil : label
+    }
+
+    /// Human-readable file size for a picker row: the gate's own label when
+    /// present, otherwise the exact byte count formatted for display.
+    public static func sizeText(from html: String) -> String? {
+        if let label = sizeLabel(from: html) { return label }
+        let bytes = fileSize(from: html)
+        guard bytes > 0 else { return nil }
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
     /// Exact bytes from the forum-code block, falling back to the rounded size

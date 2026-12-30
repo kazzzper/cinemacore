@@ -200,6 +200,22 @@ public struct ResourceDetector: Identifiable, Hashable, Sendable, Codable {
     /// A detector result: the gate page the device resolves at download time.
     public var isDownload: Bool { kind == "download" && url != nil }
 
+    /// A copy carrying a resolved size label, used after a gate page supplies
+    /// the file size for a picker row.
+    public func withSize(_ size: String?) -> ResourceDetector {
+        ResourceDetector(
+            resourceId: resourceId,
+            name: name,
+            provider: provider,
+            kind: kind,
+            url: url,
+            quality: quality,
+            size: size,
+            season: season,
+            episode: episode
+        )
+    }
+
     /// The provider marks dubs in the identifier, not reliably in the label.
     public var isDub: Bool {
         resourceId.lowercased().hasPrefix("dub_") || name.lowercased().contains("dub")

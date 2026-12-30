@@ -43,6 +43,17 @@ class ResourceGateTest {
             root.getValue("gate_bytes").jsonPrimitive.content.toLong(),
             ResourceGateResolver.parseFileSize(html),
         )
+        assertEquals(
+            root.getValue("gate_size").jsonPrimitive.content,
+            ResourceGateResolver.parseSizeText(html),
+        )
+    }
+
+    @Test
+    fun `exact bytes are formatted when the gate has no size label`() {
+        val page = """<a href="https://cdn.downloadwella.com/d/x/file.mkv">x</a> - 125850401 [/URL]"""
+        assertEquals("120.0 MB", ResourceGateResolver.parseSizeText(page))
+        assertNull(ResourceGateResolver.parseSizeText("<html>no size</html>"))
     }
 
     @Test

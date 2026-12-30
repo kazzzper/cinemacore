@@ -28,6 +28,30 @@ class ResourceGateException(message: String) : Exception(message)
  * because the host binds it to this IP for about 15 hours.
  */
 class ResourceGateResolver(private val http: OkHttpClient) {
+    /**
+     * Fetches just the gate page and returns the size it advertises for the
+     * file, without submitting the form. Used to label picker rows before a
+     * download is queued. Returns null when the page is unreachable or has no
+     * recognizable size; it never throws because a missing size must not hide
+     * an otherwise downloadable file.
+     */
+    suspend fun sizeLabel(gateUrl: String): String? = withContext(Dispatchers.IO) {
+        val gate = gateUrl.toHttpUrlOrNull() ?: return@withContext null
+        val request = Request.Builder()
+            .url(gate)
+            .header("User-Agent", USER_AGENT)
+            .header("Referer", gate.origin() + "/")
+            .build()
+        try {
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                parseSizeText(response.body?.string().orEmpty())
+            }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     suspend fun resolve(gateUrl: String): ResolvedResource = withContext(Dispatchers.IO) {
         val gate = gateUrl.toHttpUrlOrNull() ?: throw ResourceGateException("That download page link is not valid.")
         val (cookie, html) = try {
@@ -126,6 +150,16 @@ class ResourceGateResolver(private val http: OkHttpClient) {
             )
             val label = pattern.find(html)?.groupValues?.get(1)?.let(::unescape)?.trim()
             return label?.takeIf { it.isNotEmpty() }
+        }
+
+        /**
+         * Human-readable file size for a picker row: the gate's own label when
+         * present, otherwise the exact byte count formatted for display.
+         */
+        fun parseSizeText(html: String): String? {
+            parseSizeLabel(html)?.let { return it }
+            val bytes = parseFileSize(html)
+            return PlaybackPolicy.formatSize(bytes.takeIf { it > 0 })
         }
 
         /** Exact bytes from the forum-code block, falling back to the size label. */
