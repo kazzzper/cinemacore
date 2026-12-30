@@ -95,20 +95,15 @@ func (d *Detector) Find(ctx context.Context, req resources.Request) ([]models.Re
 		return items, nil
 	}
 	var posts []wpPost
-	var err error
-	if req.Season > 0 {
-		posts, err = d.search(ctx, fmt.Sprintf("%s Season %d", title, req.Season))
+	for _, query := range searchQueries(title, req.Year, req.Season, req.Episode) {
+		found, err := d.search(ctx, query)
 		if err != nil {
 			return nil, err
 		}
-		if len(posts) == 0 {
-			posts, err = d.search(ctx, title)
+		posts = matchingPosts(found, title, req)
+		if len(posts) > 0 {
+			break
 		}
-	} else {
-		posts, err = d.search(ctx, title)
-	}
-	if err != nil {
-		return nil, err
 	}
 	out := make([]models.ResourceDetector, 0)
 	seen := map[string]struct{}{}
@@ -119,13 +114,6 @@ func (d *Detector) Find(ctx context.Context, req resources.Request) ([]models.Re
 		if len(out) >= maxResults {
 			break
 		}
-		name, year := splitPostTitle(post.Title.Rendered)
-		if !titleMatches(name, title) {
-			continue
-		}
-		if req.Season == 0 && req.Episode == 0 && req.Year != 0 && year != 0 && req.Year != year {
-			continue
-		}
 		postChecked++
 		page, err := d.get(ctx, post.Link)
 		if err != nil {
@@ -135,11 +123,16 @@ func (d *Detector) Find(ctx context.Context, req resources.Request) ([]models.Re
 			}
 			continue
 		}
+		titleSeason, hasTitleSeason := postSeason(post.Title.Rendered)
 		for _, gate := range gateLinks(page) {
 			if len(out) >= maxResults {
 				break
 			}
-			item, ok := toResource(gate, req)
+			override := 0
+			if hasTitleSeason && titleSeason == req.Season {
+				override = titleSeason
+			}
+			item, ok := toResource(gate, req, override)
 			if !ok {
 				continue
 			}
@@ -173,6 +166,7 @@ func (d *Detector) search(ctx context.Context, title string) ([]wpPost, error) {
 	q := url.Values{}
 	q.Set("search", title)
 	q.Set("per_page", strconv.Itoa(maxPosts))
+	q.Set("orderby", "relevance")
 	q.Set("_fields", "id,link,title,date")
 	raw, err := d.get(ctx, d.base+"/wp-json/wp/v2/posts?"+q.Encode())
 	if err != nil {
@@ -235,14 +229,75 @@ var (
 	episodeRe    = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:[^0-9]|$)`)
 	nonAlnumRe   = regexp.MustCompile(`[^a-z0-9 ]+`)
 	spaceRe      = regexp.MustCompile(`\s+`)
+	bracketRe    = regexp.MustCompile(`\[[^\]]*\]`)
+	apostropheRe = regexp.MustCompile(`['’‘ʼ]`)
 	titleNoiseRe = regexp.MustCompile(`(?i)\b(?:season\s+\d+(?:\s*[-–]\s*\d+)?|s\d{1,2}(?:\s*e\d{1,3})?|episode\s+\d+|ep\s*\d+|complete(?:\s+series|\s+season)?|full\s+movie|series|movie|hindi\s+dubbed|dual\s+audio|web\s*-?rip|web\s*-?dl|blu\s*-?ray|hdrip|hdcam)\b.*$`)
+	postSeasonRe = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])s(\d{1,2})(?:[^0-9]|$)|(?:^|[^a-z0-9])season\s*(\d{1,2})(?:[^0-9]|$)`)
 )
+
+// searchTerm drops provider dub tags such as "[Hindi]" and apostrophes, which
+// WordPress search treats as literal characters and answers with zero posts.
+func searchTerm(title string) string {
+	stripped := apostropheRe.ReplaceAllString(title, "")
+	trimmed := strings.TrimSpace(spaceRe.ReplaceAllString(bracketRe.ReplaceAllString(stripped, " "), " "))
+	if trimmed == "" {
+		return strings.TrimSpace(title)
+	}
+	return trimmed
+}
+
+// postSeason returns the single season named in a post title, if there is
+// exactly one. Some posts use S02 in the title while the file links still say
+// S01E01; trusting an explicit single title season recovers those files.
+func postSeason(title string) (int, bool) {
+	matches := postSeasonRe.FindAllStringSubmatch(title, -1)
+	seen := map[int]struct{}{}
+	for _, m := range matches {
+		raw := m[1]
+		if raw == "" {
+			raw = m[2]
+		}
+		n, err := strconv.Atoi(raw)
+		if err == nil && n > 0 {
+			seen[n] = struct{}{}
+		}
+	}
+	if len(seen) != 1 {
+		return 0, false
+	}
+	for n := range seen {
+		return n, true
+	}
+	return 0, false
+}
+
+func isFileHost(host string) bool {
+	return host == "downloadwella.com" || strings.HasSuffix(host, ".downloadwella.com") ||
+		host == "wetafiles.com" || strings.HasSuffix(host, ".wetafiles.com")
+}
+
+// searchQueries lists the WordPress searches to try in order. Year-qualified
+// searches surface older titles that date-ordered search buries; the plain
+// title is the fallback when the provider year differs from the post's.
+func searchQueries(title string, year, season, episode int) []string {
+	base := searchTerm(title)
+	switch {
+	case season > 0:
+		return []string{fmt.Sprintf("%s Season %d", base, season), base}
+	case episode > 0:
+		return []string{fmt.Sprintf("%s Episode %d", base, episode), base}
+	case year > 0:
+		return []string{fmt.Sprintf("%s %d", base, year), base}
+	default:
+		return []string{base}
+	}
+}
 
 // titleMatches reports whether a WordPress post title matches the requested
 // title after ignoring trailing season/episode/release descriptors.
 func titleMatches(postName, reqTitle string) bool {
-	p := normalize(postName)
-	q := normalize(reqTitle)
+	p := normalize(searchTerm(postName))
+	q := normalize(searchTerm(reqTitle))
 	if p == "" || q == "" {
 		return true
 	}
@@ -252,6 +307,21 @@ func titleMatches(postName, reqTitle string) bool {
 	pClean := strings.TrimSpace(titleNoiseRe.ReplaceAllString(p, ""))
 	qClean := strings.TrimSpace(titleNoiseRe.ReplaceAllString(q, ""))
 	return pClean == qClean
+}
+
+func matchingPosts(posts []wpPost, title string, req resources.Request) []wpPost {
+	out := make([]wpPost, 0, len(posts))
+	for _, post := range posts {
+		name, year := splitPostTitle(post.Title.Rendered)
+		if !titleMatches(name, title) {
+			continue
+		}
+		if req.Season == 0 && req.Episode == 0 && req.Year != 0 && year != 0 && req.Year != year {
+			continue
+		}
+		out = append(out, post)
+	}
+	return out
 }
 
 // splitPostTitle reads "Name (2026) | Download ..." into a clean name and year.
@@ -286,7 +356,7 @@ func gateLinks(page string) []string {
 			continue
 		}
 		host := strings.ToLower(u.Hostname())
-		if host != "downloadwella.com" && !strings.HasSuffix(host, ".downloadwella.com") {
+		if !isFileHost(host) {
 			continue
 		}
 		if !strings.HasSuffix(strings.ToLower(u.Path), ".html") {
@@ -304,7 +374,7 @@ func gateLinks(page string) []string {
 	return out
 }
 
-func toResource(gate string, req resources.Request) (models.ResourceDetector, bool) {
+func toResource(gate string, req resources.Request, seasonOverride int) (models.ResourceDetector, bool) {
 	u, err := url.Parse(gate)
 	if err != nil {
 		return models.ResourceDetector{}, false
@@ -315,8 +385,16 @@ func toResource(gate string, req resources.Request) (models.ResourceDetector, bo
 		return models.ResourceDetector{}, false
 	}
 	season, episode, hasEp := sessionEpisode(file)
-	if req.Season > 0 && (!hasEp || season != req.Season) {
-		return models.ResourceDetector{}, false
+	if req.Season > 0 {
+		if !hasEp {
+			return models.ResourceDetector{}, false
+		}
+		if season != req.Season {
+			if seasonOverride != req.Season || season > req.Season {
+				return models.ResourceDetector{}, false
+			}
+			season = req.Season
+		}
 	}
 	if req.Episode > 0 && (!hasEp || episode != req.Episode) {
 		return models.ResourceDetector{}, false

@@ -7,6 +7,7 @@ package downloadwella
 import (
 	"fmt"
 	"html"
+	"net"
 	"regexp"
 	"strings"
 )
@@ -74,7 +75,11 @@ func isDirect(raw string) bool {
 	if !ok {
 		return false
 	}
-	if !strings.HasSuffix(host, ".downloadwella.com") {
+	hostOnly := host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		hostOnly = h
+	}
+	if !strings.HasSuffix(hostOnly, ".downloadwella.com") && !strings.HasSuffix(hostOnly, ".wetafiles.com") {
 		return false
 	}
 	return strings.HasPrefix(path, "d/")

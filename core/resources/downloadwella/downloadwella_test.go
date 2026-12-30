@@ -3,6 +3,7 @@ package downloadwella
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -46,6 +47,17 @@ func TestParseDirectLink_Anchor(t *testing.T) {
 	want := "https://dwbe01.downloadwella.com/d/REDACTEDTOKEN/The.Cat.In.The.Hat.(THENKIRI.COM).2026.WEBRip.DOWNLOADED.FROM.THENKIRI.COM.mkv"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestParseDirectLink_WetafilesWithPort(t *testing.T) {
+	page := `<a href="https://nkweta1.wetafiles.com:443/d/token/Stranger.Things.S04E01.mkv">dl</a>`
+	got, err := ParseDirectLink(page)
+	if err != nil {
+		t.Fatalf("ParseDirectLink: %v", err)
+	}
+	if !strings.Contains(got, "wetafiles.com:443/d/token/") {
+		t.Fatalf("got %q", got)
 	}
 }
 

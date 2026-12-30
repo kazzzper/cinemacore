@@ -117,7 +117,7 @@ public struct ResourceGateResolver: Sendable {
             guard match.numberOfRanges > 1, let range = Range(match.range(at: 1), in: html) else { continue }
             let raw = unescape(String(html[range]))
             guard let url = URL(string: raw), url.scheme == "https",
-                  let host = url.host, host.hasSuffix(".downloadwella.com"),
+                  let host = url.host?.lowercased(), isDirectHost(host),
                   url.path.hasPrefix("/d/") else { continue }
             return url
         }
@@ -125,6 +125,10 @@ public struct ResourceGateResolver: Sendable {
     }
 
     // MARK: - Internals
+
+    private static func isDirectHost(_ host: String) -> Bool {
+        host.hasSuffix(".downloadwella.com") || host.hasSuffix(".wetafiles.com")
+    }
 
     private static func formBody(_ fields: [String: String]) -> String {
         fields.map { "\(encode($0.key))=\(encode($0.value))" }

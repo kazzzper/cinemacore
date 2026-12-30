@@ -214,6 +214,118 @@ func TestFind_PostFailureNotCached(t *testing.T) {
 	}
 }
 
+func TestSearchQueries_YearAndDubTag(t *testing.T) {
+	got := searchQueries("VisionQuest [Hindi]", 2026, 0, 0)
+	want := []string{"VisionQuest 2026", "VisionQuest"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("queries = %#v, want %#v", got, want)
+	}
+	if !titleMatches("VisionQuest", "VisionQuest [Hindi]") {
+		t.Fatal("bracketed dub tag should not block a title match")
+	}
+	got = searchQueries("Some Show [English]", 0, 2, 0)
+	want = []string{"Some Show Season 2", "Some Show"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("season queries = %#v, want %#v", got, want)
+	}
+}
+
+func TestFind_YearFallbackAndRelevanceOrder(t *testing.T) {
+	var queries []string
+	var orderBy string
+	var postFetched bool
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/wp-json/wp/v2/posts"):
+			q := r.URL.Query().Get("search")
+			queries = append(queries, q)
+			orderBy = r.URL.Query().Get("orderby")
+			if strings.Contains(q, "1972") {
+				// Simulate WordPress date-ordered results burying the movie.
+				_, _ = w.Write([]byte(`[{"id":1,"link":"` + srv.URL + `/other/","title":{"rendered":"Other Show (2026) | Download"}}]`))
+				return
+			}
+			_, _ = w.Write([]byte(`[{"id":2,"link":"` + srv.URL + `/godfather/","title":{"rendered":"The Godfather (1972) | Download Hollywood Movie"}}]`))
+		case r.URL.Path == "/godfather/":
+			postFetched = true
+			_, _ = w.Write([]byte(`<a href="https://downloadwella.com/code/The.Godfather.1972.mkv.html">dl</a>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	d := New(srv.Client())
+	d.base = srv.URL
+
+	items, err := d.Find(context.Background(), resources.Request{Title: "The Godfather", Year: 1972})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(items) != 1 || !postFetched {
+		t.Fatalf("items=%#v postFetched=%v", items, postFetched)
+	}
+	if orderBy != "relevance" {
+		t.Errorf("orderby = %q, want relevance", orderBy)
+	}
+	if len(queries) != 2 || queries[0] != "The Godfather 1972" || queries[1] != "The Godfather" {
+		t.Errorf("queries = %#v", queries)
+	}
+}
+
+func TestSearchTerm_ApostrophesAndTitleSeason(t *testing.T) {
+	got := searchQueries("You Can’t Leave", 2026, 0, 0)
+	want := []string{"You Cant Leave 2026", "You Cant Leave"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("queries = %#v, want %#v", got, want)
+	}
+	if !titleMatches("True to the Game: Quadir’s Redemption", "True to the Game: Quadirs Redemption") {
+		t.Fatal("apostrophes should not block a title match")
+	}
+	if got, ok := postSeason("On Your Ground S02 (Episode 1 & 2 Added) | Korean Drama"); !ok || got != 2 {
+		t.Fatalf("postSeason = %d, %v, want 2", got, ok)
+	}
+	if got, ok := postSeason("Some Show Season 1 (2026) | Download"); !ok || got != 1 {
+		t.Fatalf("postSeason = %d, %v, want 1", got, ok)
+	}
+}
+
+func TestFind_WetafilesHostAndTitleSeasonOverride(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/wp-json/wp/v2/posts"):
+			_, _ = w.Write([]byte(`[{"id":1,"link":"` + srv.URL + `/show/","title":{"rendered":"On Your Ground S02 (Episode 1 & 2 Added) | Korean Drama"}}]`))
+		case r.URL.Path == "/show/":
+			_, _ = w.Write([]byte(
+				`<a href="https://wetafiles.com/abc/On.Your.Ground.S01E01.(NKIRI.COM).mkv.html">1</a>` +
+					`<a href="https://wetafiles.com/def/On.Your.Ground.S01E02.(NKIRI.COM).mkv.html">2</a>`,
+			))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	d := New(srv.Client())
+	d.base = srv.URL
+
+	items, err := d.Find(context.Background(), resources.Request{Title: "On Your Ground", Season: 2})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("got %d items, want 2: %#v", len(items), items)
+	}
+	for i, item := range items {
+		if item.Season != 2 || item.Episode != i+1 {
+			t.Errorf("item[%d] = season %d episode %d, want 2/%d", i, item.Season, item.Episode, i+1)
+		}
+		if !strings.Contains(item.URL, "wetafiles.com") {
+			t.Errorf("item[%d] url = %q, want wetafiles host", i, item.URL)
+		}
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

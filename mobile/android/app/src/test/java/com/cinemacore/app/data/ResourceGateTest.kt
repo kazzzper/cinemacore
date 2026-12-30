@@ -38,6 +38,16 @@ class ResourceGateTest {
     }
 
     @Test
+    fun `wetafiles direct links with a port are accepted`() {
+        assertEquals(
+            "https://nkweta1.wetafiles.com:443/d/token/file.mkv",
+            ResourceGateResolver.parseDirectLink(
+                """<a href="https://nkweta1.wetafiles.com:443/d/token/file.mkv">dl</a>""",
+            ),
+        )
+    }
+
+    @Test
     fun `missing form and foreign hosts are rejected`() {
         assertNull(ResourceGateResolver.parseGateForm("<html><body>no form</body></html>"))
         assertNull(

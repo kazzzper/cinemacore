@@ -39,6 +39,12 @@ private func loadGateVectors() throws -> GateVectors {
     #expect(ResourceGateResolver.directLink(from: wrong) == nil)
 }
 
+@Test func gateParser_acceptsWetafilesDirectLinkWithPort() throws {
+    let page = #"<a href="https://nkweta1.wetafiles.com:443/d/token/file.mkv">dl</a>"#
+    let direct = try #require(ResourceGateResolver.directLink(from: page))
+    #expect(direct.absoluteString == "https://nkweta1.wetafiles.com:443/d/token/file.mkv")
+}
+
 @Test func resourceDetector_decodesDetectorFieldsAndKeepsDubFields() throws {
     let json = Data(#"""
     {"resourceId":"thenkiri:code/file.mkv","name":"file.mkv","provider":"thenkiri",

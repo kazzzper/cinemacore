@@ -36,6 +36,39 @@ class ThenkiriDetectorTest {
     }
 
     @Test
+    fun searchQueriesStripDubTagsAndPreferYear() {
+        assertTrue(ThenkiriDetector.titleMatches("VisionQuest", "VisionQuest [Hindi]"))
+        assertEquals(
+            listOf("VisionQuest 2026", "VisionQuest"),
+            ThenkiriDetector.searchQueries("VisionQuest [Hindi]", 2026, 0, 0),
+        )
+        assertEquals(
+            listOf("Some Show Season 2", "Some Show"),
+            ThenkiriDetector.searchQueries("Some Show [English]", 0, 2, 0),
+        )
+    }
+
+    @Test
+    fun apostrophesPostSeasonAndWetafilesHost() {
+        assertEquals(
+            listOf("You Cant Leave 2026", "You Cant Leave"),
+            ThenkiriDetector.searchQueries("You Can’t Leave", 2026, 0, 0),
+        )
+        assertTrue(
+            ThenkiriDetector.titleMatches(
+                "True to the Game: Quadir’s Redemption",
+                "True to the Game: Quadirs Redemption",
+            ),
+        )
+        assertEquals(2, ThenkiriDetector.postSeason("On Your Ground S02 (Episode 1 & 2 Added) | Korean Drama"))
+        assertEquals(1, ThenkiriDetector.postSeason("Some Show Season 1 (2026) | Download"))
+        assertEquals(
+            listOf("https://wetafiles.com/code/Show.S01E01.mkv.html"),
+            ThenkiriDetector.gateLinks("""<a href="https://wetafiles.com/code/Show.S01E01.mkv.html">x</a>"""),
+        )
+    }
+
+    @Test
     fun splitPostTitleAndEpisodeMarker() {
         val (name, year) = ThenkiriDetector.splitPostTitle("Some Show (2026) | Download Complete")
         assertEquals("Some Show", name)

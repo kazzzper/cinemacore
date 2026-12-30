@@ -58,12 +58,18 @@ public actor ThenkiriDetector {
         }
         cache.removeValue(forKey: key)
 
-        let posts: [WPPost]
-        if seasonVal > 0 {
-            let seasonPosts = try await search(title: "\(trimmed) Season \(seasonVal)")
-            posts = seasonPosts.isEmpty ? try await search(title: trimmed) : seasonPosts
-        } else {
-            posts = try await search(title: trimmed)
+        var posts: [WPPost] = []
+        for query in Self.searchQueries(title: trimmed, year: yearVal, season: seasonVal, episode: episodeVal) {
+            let found = try await search(title: query)
+            posts = found.filter { post in
+                let (name, postYear) = Self.splitPostTitle(post.title.rendered)
+                guard Self.titleMatches(postName: name, reqTitle: trimmed) else { return false }
+                if seasonVal == 0 && episodeVal == 0 && yearVal > 0 && postYear > 0 && yearVal != postYear {
+                    return false
+                }
+                return true
+            }
+            if !posts.isEmpty { break }
         }
         var out: [ResourceDetector] = []
         var seen = Set<String>()
@@ -73,9 +79,6 @@ public actor ThenkiriDetector {
 
         for post in posts {
             if out.count >= Self.maxResults { break }
-            let (name, postYear) = Self.splitPostTitle(post.title.rendered)
-            guard Self.titleMatches(postName: name, reqTitle: trimmed) else { continue }
-            if seasonVal == 0 && episodeVal == 0 && yearVal > 0 && postYear > 0 && yearVal != postYear { continue }
             guard let postURL = URL(string: post.link) else { continue }
 
             postChecked += 1
@@ -88,12 +91,15 @@ public actor ThenkiriDetector {
                 continue
             }
 
+            let titleSeason = Self.postSeason(post.title.rendered)
+            let seasonOverride = seasonVal > 0 && titleSeason == seasonVal ? seasonVal : 0
             for gate in Self.gateLinks(in: page) {
                 if out.count >= Self.maxResults { break }
                 guard let item = Self.toResource(
                     gate: gate,
                     reqSeason: seasonVal,
-                    reqEpisode: episodeVal
+                    reqEpisode: episodeVal,
+                    seasonOverride: seasonOverride
                 ) else { continue }
                 if seen.insert(item.resourceId).inserted {
                     out.append(item)
@@ -120,6 +126,7 @@ public actor ThenkiriDetector {
         components.queryItems = [
             URLQueryItem(name: "search", value: title),
             URLQueryItem(name: "per_page", value: String(Self.maxPosts)),
+            URLQueryItem(name: "orderby", value: "relevance"),
             URLQueryItem(name: "_fields", value: "id,link,title,date"),
         ]
         guard let url = components.url else {
@@ -198,9 +205,34 @@ public actor ThenkiriDetector {
         return (text, year)
     }
 
+    /// Drops provider dub tags such as "[Hindi]" and apostrophes, which
+    /// WordPress search treats as literal characters and answers with zero posts.
+    static func searchTerm(_ title: String) -> String {
+        let noApostrophe = replacing(#"['’‘ʼ]"#, in: title, with: "")
+        let stripped = replacing(#"\[[^\]]*\]"#, in: noApostrophe, with: " ")
+        let trimmed = replacing(#"\s+"#, in: stripped, with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? title.trimmingCharacters(in: .whitespacesAndNewlines) : trimmed
+    }
+
+    /// Year-qualified search first so older titles are not buried by
+    /// date-ordered results; plain title as the fallback.
+    static func searchQueries(title: String, year: Int, season: Int, episode: Int) -> [String] {
+        let base = searchTerm(title)
+        if season > 0 {
+            return ["\(base) Season \(season)", base]
+        }
+        if episode > 0 {
+            return ["\(base) Episode \(episode)", base]
+        }
+        if year > 0 {
+            return ["\(base) \(year)", base]
+        }
+        return [base]
+    }
+
     static func titleMatches(postName: String, reqTitle: String) -> Bool {
-        let p = normalize(postName)
-        let q = normalize(reqTitle)
+        let p = normalize(searchTerm(postName))
+        let q = normalize(searchTerm(reqTitle))
         if p.isEmpty || q.isEmpty || p == q {
             return true
         }
@@ -225,7 +257,7 @@ public actor ThenkiriDetector {
             let raw = unescape(String(page[range])).trimmingCharacters(in: .whitespacesAndNewlines)
             guard var components = URLComponents(string: raw),
                   let host = components.host?.lowercased(),
-                  host == "downloadwella.com" || host.hasSuffix(".downloadwella.com"),
+                  Self.isFileHost(host),
                   components.path.lowercased().hasSuffix(".html") else { continue }
             components.query = nil
             components.fragment = nil
@@ -237,7 +269,33 @@ public actor ThenkiriDetector {
         return out
     }
 
-    private static func toResource(gate: String, reqSeason: Int, reqEpisode: Int) -> ResourceDetector? {
+    private static func isFileHost(_ host: String) -> Bool {
+        host == "downloadwella.com" || host.hasSuffix(".downloadwella.com")
+            || host == "wetafiles.com" || host.hasSuffix(".wetafiles.com")
+    }
+
+    /// Reads a single season named in a post title, such as "S02" or
+    /// "Season 2". Some posts say S02 while their file links still say S01.
+    static func postSeason(_ rendered: String) -> Int {
+        let text = unescape(rendered)
+        let pattern = #"(?i)(?:^|[^a-z0-9])(?:s(\d{1,2})|season\s*(\d{1,2}))(?:[^0-9]|$)"#
+        var seasons = Set<Int>()
+        for match in allMatches(pattern, in: text) {
+            for idx in 1...2 where match.numberOfRanges > idx {
+                if let range = Range(match.range(at: idx), in: text), let n = Int(text[range]), n > 0 {
+                    seasons.insert(n)
+                }
+            }
+        }
+        return seasons.count == 1 ? seasons.first! : 0
+    }
+
+    private static func toResource(
+        gate: String,
+        reqSeason: Int,
+        reqEpisode: Int,
+        seasonOverride: Int = 0
+    ) -> ResourceDetector? {
         guard let url = URL(string: gate) else { return nil }
         let path = url.path
         guard let slash = path.lastIndex(of: "/") else { return nil }
@@ -246,8 +304,15 @@ public actor ThenkiriDetector {
             file = String(file.dropLast(5))
         }
         guard !file.isEmpty else { return nil }
-        let (season, episode, hasEp) = parseEpisode(file)
-        if reqSeason > 0 && (!hasEp || season != reqSeason) { return nil }
+        let (parsedSeason, episode, hasEp) = parseEpisode(file)
+        var season = parsedSeason
+        if reqSeason > 0 {
+            guard hasEp else { return nil }
+            if season != reqSeason {
+                guard seasonOverride == reqSeason, season < reqSeason else { return nil }
+                season = reqSeason
+            }
+        }
         if reqEpisode > 0 && (!hasEp || episode != reqEpisode) { return nil }
         var quality: String?
         if let match = firstMatch(#"(?i)\b(2160p|1080p|720p|480p|360p)\b"#, in: file),

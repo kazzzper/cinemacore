@@ -26,6 +26,31 @@ private let page = #"""
     #expect(!ThenkiriDetector.titleMatches(postName: "Other Show", reqTitle: "Some Show"))
 }
 
+@Test func thenkiriSearchQueriesStripDubTagsAndPreferYear() {
+    #expect(ThenkiriDetector.titleMatches(postName: "VisionQuest", reqTitle: "VisionQuest [Hindi]"))
+    #expect(
+        ThenkiriDetector.searchQueries(title: "VisionQuest [Hindi]", year: 2026, season: 0, episode: 0)
+            == ["VisionQuest 2026", "VisionQuest"]
+    )
+    #expect(
+        ThenkiriDetector.searchQueries(title: "Some Show [English]", year: 0, season: 2, episode: 0)
+            == ["Some Show Season 2", "Some Show"]
+    )
+}
+
+@Test func thenkiriApostrophesAndPostSeason() {
+    #expect(ThenkiriDetector.searchQueries(title: "You Can’t Leave", year: 2026, season: 0, episode: 0)
+        == ["You Cant Leave 2026", "You Cant Leave"])
+    #expect(ThenkiriDetector.titleMatches(
+        postName: "True to the Game: Quadir’s Redemption",
+        reqTitle: "True to the Game: Quadirs Redemption"
+    ))
+    #expect(ThenkiriDetector.postSeason("On Your Ground S02 (Episode 1 & 2 Added) | Korean Drama") == 2)
+    #expect(ThenkiriDetector.postSeason("Some Show Season 1 (2026) | Download") == 1)
+    let wetafiles = ThenkiriDetector.gateLinks(in: #"<a href="https://wetafiles.com/code/Show.S01E01.mkv.html">x</a>"#)
+    #expect(wetafiles == ["https://wetafiles.com/code/Show.S01E01.mkv.html"])
+}
+
 @Test func thenkiriSplitPostTitleAndEpisodeMarker() {
     let (name, year) = ThenkiriDetector.splitPostTitle("Some Show (2026) | Download Complete")
     #expect(name == "Some Show")

@@ -71,10 +71,18 @@ class ThenkiriDetector(
             cache.remove(key)
         }
 
-        val posts = if (seasonVal > 0) {
-            search("$trimmed Season $seasonVal").ifEmpty { search(trimmed) }
-        } else {
-            search(trimmed)
+        var posts: List<WPPost> = emptyList()
+        for (query in searchQueries(trimmed, yearVal, seasonVal, episodeVal)) {
+            val found = search(query)
+            posts = found.filter { post ->
+                val (name, postYear) = splitPostTitle(post.title.rendered)
+                if (!titleMatches(name, trimmed)) return@filter false
+                if (seasonVal == 0 && episodeVal == 0 && yearVal > 0 && postYear > 0 && yearVal != postYear) {
+                    return@filter false
+                }
+                true
+            }
+            if (posts.isNotEmpty()) break
         }
         val out = mutableListOf<ResourceDetector>()
         val seen = HashSet<String>()
@@ -84,9 +92,6 @@ class ThenkiriDetector(
 
         for (post in posts) {
             if (out.size >= MAX_RESULTS) break
-            val (name, postYear) = splitPostTitle(post.title.rendered)
-            if (!titleMatches(name, trimmed)) continue
-            if (seasonVal == 0 && episodeVal == 0 && yearVal > 0 && postYear > 0 && yearVal != postYear) continue
             if (post.link.isBlank()) continue
 
             postChecked++
@@ -100,9 +105,11 @@ class ThenkiriDetector(
                 continue
             }
 
+            val titleSeason = postSeason(post.title.rendered)
+            val seasonOverride = if (seasonVal > 0 && titleSeason == seasonVal) seasonVal else 0
             for (gate in gateLinks(page)) {
                 if (out.size >= MAX_RESULTS) break
-                val item = toResource(gate, seasonVal, episodeVal) ?: continue
+                val item = toResource(gate, seasonVal, episodeVal, seasonOverride) ?: continue
                 if (seen.add(item.resourceId)) {
                     out += item
                 }
@@ -131,6 +138,7 @@ class ThenkiriDetector(
             ?.newBuilder()
             ?.addQueryParameter("search", title)
             ?.addQueryParameter("per_page", MAX_POSTS.toString())
+            ?.addQueryParameter("orderby", "relevance")
             ?.addQueryParameter("_fields", "id,link,title,date")
             ?.build()
             ?: throw CinemacoreError.BadURL("Invalid resource search URL.")
@@ -193,6 +201,9 @@ class ThenkiriDetector(
         private val episodeRe = Regex("""(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:[^0-9]|$)""")
         private val nonAlnumRe = Regex("""[^a-z0-9 ]+""")
         private val spaceRe = Regex("""\s+""")
+        private val bracketRe = Regex("""\[[^\]]*\]""")
+        private val apostropheRe = Regex("""['’‘ʼ]""")
+        private val postSeasonRe = Regex("""(?i)(?:^|[^a-z0-9])(?:s(\d{1,2})|season\s*(\d{1,2}))(?:[^0-9]|$)""")
         private val noiseRe = Regex(
             """(?i)\b(?:season\s+\d+(?:\s*[-–]\s*\d+)?|s\d{1,2}(?:\s*e\d{1,3})?|episode\s+\d+|ep\s*\d+|complete(?:\s+series|\s+season)?|full\s+movie|series|movie|hindi\s+dubbed|dual\s+audio|web\s*-?rip|web\s*-?dl|blu\s*-?ray|hdrip|hdcam)\b.*$""",
         )
@@ -210,9 +221,35 @@ class ThenkiriDetector(
             return text to year
         }
 
+        /** Drops dub tags such as "[Hindi]" and apostrophes, which WordPress search rejects. */
+        fun searchTerm(title: String): String {
+            val noApostrophe = apostropheRe.replace(title, "")
+            val stripped = spaceRe.replace(bracketRe.replace(noApostrophe, " "), " ").trim()
+            return stripped.ifEmpty { title.trim() }
+        }
+
+        /** Reads a single season named in a post title, e.g. "S02" or "Season 2". */
+        fun postSeason(rendered: String): Int {
+            val seasons = postSeasonRe.findAll(unescape(rendered))
+                .flatMap { match -> match.groupValues.drop(1).mapNotNull { it.toIntOrNull()?.takeIf { n -> n > 0 } } }
+                .toSet()
+            return if (seasons.size == 1) seasons.first() else 0
+        }
+
+        /** Year-qualified search first, plain title as fallback. */
+        fun searchQueries(title: String, year: Int, season: Int, episode: Int): List<String> {
+            val base = searchTerm(title)
+            return when {
+                season > 0 -> listOf("$base Season $season", base)
+                episode > 0 -> listOf("$base Episode $episode", base)
+                year > 0 -> listOf("$base $year", base)
+                else -> listOf(base)
+            }
+        }
+
         fun titleMatches(postName: String, reqTitle: String): Boolean {
-            val p = normalize(postName)
-            val q = normalize(reqTitle)
+            val p = normalize(searchTerm(postName))
+            val q = normalize(searchTerm(reqTitle))
             if (p.isEmpty() || q.isEmpty() || p == q) return true
             val pClean = noiseRe.replace(p, "").trim()
             val qClean = noiseRe.replace(q, "").trim()
@@ -228,13 +265,17 @@ class ThenkiriDetector(
                 val raw = unescape(match.groupValues[1]).trim()
                 val parsed = raw.toHttpUrlOrNull() ?: continue
                 val host = parsed.host.lowercase()
-                if (host != "downloadwella.com" && !host.endsWith(".downloadwella.com")) continue
+                if (!isFileHost(host)) continue
                 if (!parsed.encodedPath.lowercase().endsWith(".html")) continue
                 val clean = parsed.newBuilder().query(null).fragment(null).build().toString()
                 seen.add(clean)
             }
             return seen.toList()
         }
+
+        private fun isFileHost(host: String): Boolean =
+            host == "downloadwella.com" || host.endsWith(".downloadwella.com") ||
+                host == "wetafiles.com" || host.endsWith(".wetafiles.com")
 
         fun parseEpisode(file: String): Triple<Int, Int, Boolean> {
             val match = episodeRe.find(file) ?: return Triple(0, 0, false)
@@ -243,13 +284,25 @@ class ThenkiriDetector(
             return Triple(s, e, true)
         }
 
-        private fun toResource(gate: String, reqSeason: Int, reqEpisode: Int): ResourceDetector? {
+        private fun toResource(
+            gate: String,
+            reqSeason: Int,
+            reqEpisode: Int,
+            seasonOverride: Int = 0,
+        ): ResourceDetector? {
             val url = gate.toHttpUrlOrNull() ?: return null
             val path = url.encodedPath
             val file = path.substringAfterLast('/').removeSuffix(".html")
             if (file.isEmpty()) return null
-            val (season, episode, hasEp) = parseEpisode(file)
-            if (reqSeason > 0 && (!hasEp || season != reqSeason)) return null
+            val (parsedSeason, episode, hasEp) = parseEpisode(file)
+            var season = parsedSeason
+            if (reqSeason > 0) {
+                if (!hasEp) return null
+                if (season != reqSeason) {
+                    if (seasonOverride != reqSeason || season > reqSeason) return null
+                    season = reqSeason
+                }
+            }
             if (reqEpisode > 0 && (!hasEp || episode != reqEpisode)) return null
             val quality = qualityRe.find(file)?.groupValues?.get(1)?.lowercase()
             return ResourceDetector(

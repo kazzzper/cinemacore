@@ -100,7 +100,8 @@ class ResourceGateResolver(private val http: OkHttpClient) {
                 val raw = unescape(match.groupValues[1])
                 val url = raw.toHttpUrlOrNull() ?: continue
                 if (url.scheme != "https") continue
-                if (!url.host.endsWith(".downloadwella.com")) continue
+                val host = url.host.lowercase()
+                if (!host.endsWith(".downloadwella.com") && !host.endsWith(".wetafiles.com")) continue
                 if (!url.encodedPath.startsWith("/d/")) continue
                 return raw
             }
