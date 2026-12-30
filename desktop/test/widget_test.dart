@@ -70,6 +70,8 @@ void main() {
     expect(find.text('CINEMACORE'), findsOneWidget);
     expect(find.text('Home'), findsWidgets);
     expect(find.text('Search'), findsOneWidget);
+    expect(find.text('My List'), findsOneWidget);
+    expect(find.text('Rankings'), findsOneWidget);
     expect(find.text('Downloads'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
     expect(AppConfig.displayVersion, 'desktop v0.0.1 · core v0.0.0-dev (1) local');

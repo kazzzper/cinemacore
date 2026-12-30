@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -54,8 +55,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final List<StreamSubscription> _subscriptions = [];
   Timer? _hideTimer;
 
-  Duration _position = Duration.zero;
+  final ValueNotifier<Duration> _positionNotifier = ValueNotifier(Duration.zero);
   Duration _duration = Duration.zero;
+  Duration get _position => _positionNotifier.value;
   double _volume = 100;
   double _lastVolume = 100;
   bool _playing = false;
@@ -94,7 +96,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }),
       _player.stream.position.listen((position) {
         if (!mounted) return;
-        setState(() => _position = position);
+        _positionNotifier.value = position;
         _maybeSeekInitial();
         _persistResume();
       }),
@@ -140,8 +142,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _openStream() async {
     final native = _player.platform;
     if (native is NativePlayer) {
-      final hwdec = widget.services.settings.hwdec;
+      final rawHwdec = widget.services.settings.hwdec;
+      final hwdec = (Platform.isLinux && rawHwdec == 'auto-safe')
+          ? 'auto-copy'
+          : rawHwdec;
       await native.setProperty('hwdec', hwdec);
+      await native.setProperty('framedrop', 'vo');
+      await native.setProperty('vd-lavc-threads', '0');
+      await native.setProperty('cache', 'yes');
+      await native.setProperty('demuxer-max-bytes', '64MiB');
+      await native.setProperty('demuxer-readahead-secs', '20');
       await native.setProperty('keep-open', 'yes');
     }
     final source = widget.localFile
@@ -167,8 +177,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final target = widget.initialPosition.clamp(0, total > 10 ? total - 2 : 0).toDouble();
     if (target > 0) {
       _initialSeekDone = true;
-      _player.seek(Duration(milliseconds: (target * 1000).round()));
-      setState(() => _position = Duration(milliseconds: (target * 1000).round()));
+      final targetDuration = Duration(milliseconds: (target * 1000).round());
+      _player.seek(targetDuration);
+      _positionNotifier.value = targetDuration;
     }
   }
 
@@ -352,6 +363,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       sub.cancel();
     }
     _focusNode.dispose();
+    _positionNotifier.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -359,7 +371,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final total = _duration.inMilliseconds / 1000.0;
-    final current = _dragSeconds ?? (_position.inMilliseconds / 1000.0).clamp(0, total > 0 ? total : 0).toDouble();
     return Scaffold(
       backgroundColor: CinemaColors.canvas,
       body: Focus(
@@ -462,32 +473,49 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    formatClock(current),
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                  Expanded(
-                                    child: Slider(
-                                      value: total > 0 ? current.clamp(0, total).toDouble() : 0,
-                                      max: total > 0 ? total : 1,
-                                      onChanged: total > 0
-                                          ? (value) => setState(() => _dragSeconds = value)
-                                          : null,
-                                      onChangeEnd: total > 0
-                                          ? (value) {
-                                              setState(() => _dragSeconds = null);
-                                              _player.seek(Duration(milliseconds: (value * 1000).round()));
-                                            }
-                                          : null,
-                                    ),
-                                  ),
-                                  Text(
-                                    formatClock(total),
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                ],
+                              ValueListenableBuilder<Duration>(
+                                valueListenable: _positionNotifier,
+                                builder: (context, pos, _) {
+                                  final current = _dragSeconds ??
+                                      (pos.inMilliseconds / 1000.0)
+                                          .clamp(0, total > 0 ? total : 0)
+                                          .toDouble();
+                                  return Row(
+                                    children: [
+                                      Text(
+                                        formatClock(current),
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      Expanded(
+                                        child: Slider(
+                                          value: total > 0
+                                              ? current.clamp(0, total).toDouble()
+                                              : 0,
+                                          max: total > 0 ? total : 1,
+                                          onChanged: total > 0
+                                              ? (value) =>
+                                                  setState(() => _dragSeconds = value)
+                                              : null,
+                                          onChangeEnd: total > 0
+                                              ? (value) {
+                                                  setState(() => _dragSeconds = null);
+                                                  _player.seek(
+                                                    Duration(
+                                                      milliseconds:
+                                                          (value * 1000).round(),
+                                                    ),
+                                                  );
+                                                }
+                                              : null,
+                                        ),
+                                      ),
+                                      Text(
+                                        formatClock(total),
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ],
+                                  );
+                                },
                               ),
                               Row(
                                 children: [

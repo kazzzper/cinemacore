@@ -11,11 +11,13 @@ import '../theme/cinema_theme.dart';
 import 'downloads_screen.dart';
 import 'home_screen.dart';
 import 'layout.dart';
+import 'rankings_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
+import 'watchlist_screen.dart';
 import 'widgets.dart';
 
-enum _NavTab { home, search, downloads, settings }
+enum _NavTab { home, search, watchlist, rankings, downloads, settings }
 
 /// Desktop shell with integrated dark titlebar controls (minimize / maximize /
 /// close), collapsible sidebar with the bundled brand icon, subtle ambient
@@ -71,8 +73,12 @@ class _DesktopShellState extends State<DesktopShell> {
         const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
             _selectTab(_NavTab.search),
         const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
-            _selectTab(_NavTab.downloads),
+            _selectTab(_NavTab.watchlist),
         const SingleActivator(LogicalKeyboardKey.digit4, control: true): () =>
+            _selectTab(_NavTab.rankings),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () =>
+            _selectTab(_NavTab.downloads),
+        const SingleActivator(LogicalKeyboardKey.digit6, control: true): () =>
             _selectTab(_NavTab.settings),
       },
       child: LayoutBuilder(
@@ -117,6 +123,8 @@ class _DesktopShellState extends State<DesktopShell> {
                                           services: widget.services,
                                           focusNode: _searchFocus,
                                         ),
+                                        WatchlistScreen(services: widget.services),
+                                        RankingsScreen(services: widget.services),
                                         DownloadsScreen(services: widget.services),
                                         SettingsScreen(services: widget.services),
                                       ],
@@ -241,6 +249,8 @@ class _DesktopShellState extends State<DesktopShell> {
       destinations: const [
         NavigationDestination(icon: Icon(LucideIcons.house), label: 'Home'),
         NavigationDestination(icon: Icon(LucideIcons.search), label: 'Search'),
+        NavigationDestination(icon: Icon(LucideIcons.bookmark), label: 'My List'),
+        NavigationDestination(icon: Icon(LucideIcons.trophy), label: 'Top'),
         NavigationDestination(icon: Icon(LucideIcons.download), label: 'Downloads'),
         NavigationDestination(icon: Icon(LucideIcons.settings), label: 'Settings'),
       ],
@@ -250,6 +260,8 @@ class _DesktopShellState extends State<DesktopShell> {
   String _tabTitle(_NavTab tab) => switch (tab) {
         _NavTab.home => 'Home',
         _NavTab.search => 'Search',
+        _NavTab.watchlist => 'My List',
+        _NavTab.rankings => 'Rankings',
         _NavTab.downloads => 'Downloads',
         _NavTab.settings => 'Settings',
       };
@@ -359,8 +371,10 @@ class _DesktopSidebar extends StatelessWidget {
   static const _items = [
     (_NavTab.home, LucideIcons.house, 'Home', 'Ctrl 1'),
     (_NavTab.search, LucideIcons.search, 'Search', 'Ctrl 2'),
-    (_NavTab.downloads, LucideIcons.download, 'Downloads', 'Ctrl 3'),
-    (_NavTab.settings, LucideIcons.settings, 'Settings', 'Ctrl 4'),
+    (_NavTab.watchlist, LucideIcons.bookmark, 'My List', 'Ctrl 3'),
+    (_NavTab.rankings, LucideIcons.trophy, 'Rankings', 'Ctrl 4'),
+    (_NavTab.downloads, LucideIcons.download, 'Downloads', 'Ctrl 5'),
+    (_NavTab.settings, LucideIcons.settings, 'Settings', 'Ctrl 6'),
   ];
 
   @override

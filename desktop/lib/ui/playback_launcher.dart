@@ -139,3 +139,68 @@ Future<void> launchSubjectPlayback(
     ),
   );
 }
+
+bool _isManifestUrl(String url) {
+  final lower = url.toLowerCase();
+  return lower.contains('.m3u8') || lower.contains('.mpd');
+}
+
+/// Resolves play-info and queues a direct progressive file into [DownloadManager].
+Future<void> launchSubjectDownload(
+  BuildContext context,
+  AppServices services, {
+  required Subject subject,
+  String? playSubjectId,
+  int season = 0,
+  int episode = 0,
+  String? displayTitle,
+}) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  void toast(String message) {
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const Center(child: CircularProgressIndicator()),
+  );
+  PlayInfo info;
+  try {
+    info = await services.api.play(
+      playSubjectId ?? subject.id,
+      season: season,
+      episode: episode,
+    );
+  } on ApiException catch (error) {
+    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    toast(error.message);
+    return;
+  } catch (_) {
+    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    toast('The download source could not be resolved. Try again.');
+    return;
+  }
+  if (!context.mounted) return;
+  Navigator.of(context, rootNavigator: true).pop();
+
+  final directStreams = info.streams
+      .where((s) => !s.isWeb && s.url.isNotEmpty && !_isManifestUrl(s.url))
+      .toList(growable: false);
+  if (directStreams.isEmpty) {
+    toast('Only streaming embeds or playlists are available for this title.');
+    return;
+  }
+
+  final picked = pickStream(directStreams, services.settings.defaultQuality);
+  final title = displayTitle ?? subject.title;
+  await services.downloads.enqueueDirect(
+    title: title,
+    url: picked.url,
+    referer: picked.referer,
+  );
+  toast('Queued download: $title (${picked.quality})');
+}

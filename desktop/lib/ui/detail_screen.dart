@@ -104,6 +104,18 @@ class _DetailScreenState extends State<DetailScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _downloadEpisode(Episode episode, Season season) async {
+    await launchSubjectDownload(
+      context,
+      widget.services,
+      subject: _subject,
+      playSubjectId: episode.subjectId.isNotEmpty ? episode.subjectId : _subject.id,
+      season: season.number,
+      episode: episode.number,
+      displayTitle: '${_subject.title} · S${season.number}E${episode.number}',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final subject = _subject;
@@ -145,6 +157,7 @@ class _DetailScreenState extends State<DetailScreen> {
               children: [
                 _DetailHero(
                   subject: subject,
+                  services: widget.services,
                   metrics: metrics,
                   onPlay: () {
                     if (subject.isSeries) {
@@ -154,6 +167,16 @@ class _DetailScreenState extends State<DetailScreen> {
                       }
                     } else {
                       launchSubjectPlayback(context, widget.services, subject: subject);
+                    }
+                  },
+                  onDownload: () {
+                    if (subject.isSeries) {
+                      final season = _selectedSeason;
+                      if (season != null && season.episodes.isNotEmpty) {
+                        _downloadEpisode(season.episodes.first, season);
+                      }
+                    } else {
+                      launchSubjectDownload(context, widget.services, subject: subject);
                     }
                   },
                 ),
@@ -273,6 +296,7 @@ class _DetailScreenState extends State<DetailScreen> {
                             services: widget.services,
                             subjectId: subject.id,
                             onPlay: (episode) => _playEpisode(episode, _selectedSeason!),
+                            onDownload: (episode) => _downloadEpisode(episode, _selectedSeason!),
                           ),
                         ],
                       ],
@@ -326,13 +350,17 @@ class _DetailScreenState extends State<DetailScreen> {
 class _DetailHero extends StatelessWidget {
   const _DetailHero({
     required this.subject,
+    required this.services,
     required this.metrics,
     required this.onPlay,
+    required this.onDownload,
   });
 
   final Subject subject;
+  final AppServices services;
   final LayoutMetrics metrics;
   final VoidCallback onPlay;
+  final VoidCallback onDownload;
 
   @override
   Widget build(BuildContext context) {
@@ -388,10 +416,35 @@ class _DetailHero extends StatelessWidget {
                         style: Theme.of(context).textTheme.headlineLarge,
                       ),
                       const SizedBox(height: 14),
-                      FilledButton.icon(
-                        onPressed: onPlay,
-                        icon: const Icon(LucideIcons.play, size: 17),
-                        label: Text(subject.isSeries ? 'Play first episode' : 'Play'),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: onPlay,
+                            icon: const Icon(LucideIcons.play, size: 17),
+                            label: Text(subject.isSeries ? 'Play first episode' : 'Play'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: onDownload,
+                            icon: const Icon(LucideIcons.download, size: 17),
+                            label: Text(subject.isSeries ? 'Download E1' : 'Download'),
+                          ),
+                          ListenableBuilder(
+                            listenable: services.settings,
+                            builder: (context, _) {
+                              final inList = services.settings.isInWatchlist(subject.id);
+                              return OutlinedButton.icon(
+                                onPressed: () => services.settings.toggleWatchlist(subject),
+                                icon: Icon(
+                                  inList ? LucideIcons.check : LucideIcons.plus,
+                                  size: 17,
+                                ),
+                                label: Text(inList ? 'In My List' : 'My List'),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -411,12 +464,14 @@ class _EpisodeList extends StatelessWidget {
     required this.services,
     required this.subjectId,
     required this.onPlay,
+    required this.onDownload,
   });
 
   final Season season;
   final AppServices services;
   final String subjectId;
   final ValueChanged<Episode> onPlay;
+  final ValueChanged<Episode> onDownload;
 
   @override
   Widget build(BuildContext context) {
@@ -479,6 +534,12 @@ class _EpisodeList extends StatelessWidget {
                             ],
                           ),
                         ),
+                        IconButton(
+                          tooltip: 'Download episode',
+                          onPressed: () => onDownload(episode),
+                          icon: const Icon(LucideIcons.download, size: 18),
+                        ),
+                        const SizedBox(width: 4),
                         const Icon(LucideIcons.play, size: 20),
                       ],
                     ),
