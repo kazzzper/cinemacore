@@ -429,6 +429,17 @@ public struct StreamRendition: Identifiable, Hashable, Sendable, Codable {
         return raw
     }
 
+    /// Parsed byte count advertised in ``size``, or 0 when it is absent or
+    /// not a recognizable size. Used to seed a queued download's total before
+    /// the server probe completes, so the row can show its size immediately.
+    public var sizeBytes: Int64 {
+        guard let raw = size?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return 0
+        }
+        if let bytes = Int64(raw), bytes > 0 { return bytes }
+        return ResourceGateResolver.byteCount(fromSize: raw) ?? 0
+    }
+
     /// Sort key so `1080p` outranks `720p` rather than sorting lexically.
     ///
     /// `4K` is matched before the leading-digit parse: it *starts* with a digit,

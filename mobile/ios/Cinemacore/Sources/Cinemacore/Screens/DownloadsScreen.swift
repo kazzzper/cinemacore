@@ -208,25 +208,29 @@ struct DownloadsScreen: View {
     /// is already on the device.
     private func statusLine(for row: DownloadsModel.TitleRow) -> String {
         let size = row.totalBytes > 0 ? DownloadsModel.sizeText(row.totalBytes) : nil
+        let quality = row.qualityLabel
         if row.isSeries {
             var parts = ["\(row.finishedCount) of \(row.items.count) downloaded"]
             if row.seasonCount > 1 { parts.insert("\(row.seasonCount) seasons", at: 0) }
+            if let quality { parts.append(quality) }
             if let size { parts.append(size) }
             return parts.joined(separator: " · ")
         }
+        let parts: [String?]
         switch row.status {
         case .completed:
-            return size.map { "Ready to watch · \($0)" } ?? "Ready to watch"
+            parts = ["Ready to watch", quality, size]
         case .failed:
-            return "Download failed"
+            parts = ["Download failed", quality]
         case .paused:
-            return size.map { "Paused · \($0)" } ?? "Paused"
+            parts = ["Paused", quality, size]
         case .queued:
-            return "Waiting to start"
+            parts = ["Waiting to start", quality, size]
         case .downloading:
             let percent = "\(Int((row.progress * 100).rounded()))%"
-            return size.map { "Downloading · \(percent) · \($0)" } ?? "Downloading · \(percent)"
+            parts = ["Downloading", percent, quality, size]
         }
+        return parts.compactMap { $0 }.joined(separator: " · ")
     }
 
     private func failureLine(_ row: DownloadsModel.TitleRow) -> String {

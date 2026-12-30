@@ -8,10 +8,13 @@ import FoundationNetworking
 public struct ResolvedResource: Sendable, Equatable {
     public let url: URL
     public let referer: String
+    /// Exact file size advertised by the gate page, or 0 when it is absent.
+    public let totalBytes: Int64
 
-    public init(url: URL, referer: String) {
+    public init(url: URL, referer: String, totalBytes: Int64 = 0) {
         self.url = url
         self.referer = referer
+        self.totalBytes = totalBytes
     }
 }
 
@@ -51,6 +54,7 @@ public struct ResourceGateResolver: Sendable {
             throw ResourceGateError("The download page refused the request.")
         }
         let page = String(decoding: pageData, as: UTF8.self)
+        let totalBytes = Self.fileSize(from: page)
         guard let fields = Self.gateForm(from: page) else {
             throw ResourceGateError("The download page has changed. Try again later.")
         }
@@ -80,7 +84,11 @@ public struct ResourceGateResolver: Sendable {
         guard let url = Self.directLink(from: body) else {
             throw ResourceGateError("The direct download link is not available. Try again later.")
         }
-        return ResolvedResource(url: url, referer: gateURL.absoluteString)
+        return ResolvedResource(
+            url: url,
+            referer: gateURL.absoluteString,
+            totalBytes: totalBytes > 0 ? totalBytes : Self.fileSize(from: body)
+        )
     }
 
     // MARK: - Parsing (shared vectors in contracts/resource-gate-vectors.json)
@@ -122,6 +130,48 @@ public struct ResourceGateResolver: Sendable {
             return url
         }
         return nil
+    }
+
+    /// Reads the human-readable size beside the gate form, e.g. `"120.0 MB"`.
+    public static func sizeLabel(from html: String) -> String? {
+        let pattern = #"(?is)<span\b[^>]*\bclass\s*=\s*["'][^"']*\bstatd\b[^"']*["'][^>]*>\s*size\s*</span>\s*<span\b[^>]*>([^<]+)</span>"#
+        guard let match = regex(pattern, in: html).first,
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: html) else { return nil }
+        let label = unescape(String(html[range])).trimmingCharacters(in: .whitespacesAndNewlines)
+        return label.isEmpty ? nil : label
+    }
+
+    /// Exact bytes from the forum-code block, falling back to the rounded size
+    /// label when the exact count is absent.
+    public static func fileSize(from html: String) -> Int64 {
+        if let match = regex(#"(?i)-\s*(\d+)\s*\[/URL\]"#, in: html).first,
+           match.numberOfRanges > 1,
+           let range = Range(match.range(at: 1), in: html),
+           let bytes = Int64(html[range]), bytes > 0 {
+            return bytes
+        }
+        guard let label = sizeLabel(from: html), let bytes = byteCount(fromSize: label) else {
+            return 0
+        }
+        return bytes
+    }
+
+    /// Converts a base-1024 size label into bytes; used only when the gate does
+    /// not print the exact byte count.
+    public static func byteCount(fromSize label: String) -> Int64? {
+        let cleaned = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let match = regex(#"^([0-9]+(?:\.[0-9]+)?)\s*(B|KB|MB|GB|TB)$"#, in: cleaned).first,
+              match.numberOfRanges > 2,
+              let valueRange = Range(match.range(at: 1), in: cleaned),
+              let unitRange = Range(match.range(at: 2), in: cleaned),
+              let value = Double(cleaned[valueRange]), value > 0 else { return nil }
+        let powers = ["B": 0, "KB": 1, "MB": 2, "GB": 3, "TB": 4]
+        let power = powers[cleaned[unitRange].uppercased()] ?? 0
+        var bytes = value
+        for _ in 0..<power { bytes *= 1024 }
+        let rounded = Int64(bytes.rounded())
+        return rounded > 0 ? rounded : nil
     }
 
     // MARK: - Internals

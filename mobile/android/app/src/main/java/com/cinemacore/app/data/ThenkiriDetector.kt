@@ -197,7 +197,8 @@ class ThenkiriDetector(
 
         private val anchorRe = Regex("""(?is)<a\b[^>]*\bhref\s*=\s*"([^"]+)"""")
         private val titleYearRe = Regex("""\((\d{4})\)""")
-        private val qualityRe = Regex("""(?i)\b(2160p|1080p|720p|480p|360p)\b""")
+        private val resolutionRe = Regex("""(?i)\b(2160p|1080p|720p|480p|360p|4k)\b""")
+        private val sourceRe = Regex("""(?i)\b(webrip|web-dl|webdl|bluray|blu-ray|hdtv|hdrip|cam)\b""")
         private val episodeRe = Regex("""(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:[^0-9]|$)""")
         private val nonAlnumRe = Regex("""[^a-z0-9 ]+""")
         private val spaceRe = Regex("""\s+""")
@@ -253,7 +254,12 @@ class ThenkiriDetector(
             if (p.isEmpty() || q.isEmpty() || p == q) return true
             val pClean = noiseRe.replace(p, "").trim()
             val qClean = noiseRe.replace(q, "").trim()
-            return pClean == qClean
+            if (pClean == qClean) return true
+            // WordPress search treats "Vision Quest" and "VisionQuest" as the
+            // same title; the detector should too instead of dropping the post.
+            val compactP = pClean.replace(" ", "")
+            val compactQ = qClean.replace(" ", "")
+            return compactP.isNotEmpty() && compactP == compactQ
         }
 
         fun normalize(value: String): String =
@@ -284,6 +290,32 @@ class ThenkiriDetector(
             return Triple(s, e, true)
         }
 
+        /**
+         * Prefers a resolution marker, then the release source, then the
+         * container extension so Thenkiri's unlabeled files still have a label.
+         */
+        fun qualityFor(file: String): String? {
+            resolutionRe.find(file)?.groupValues?.get(1)?.let { return canonicalQuality(it) }
+            sourceRe.find(file)?.groupValues?.get(1)?.let { return canonicalQuality(it) }
+            val dot = file.lastIndexOf('.')
+            if (dot >= 0 && dot < file.length - 1) {
+                val ext = file.substring(dot + 1)
+                if (ext.length in 2..5 && ext.all { it.isLetter() }) return ext.uppercase()
+            }
+            return null
+        }
+
+        private fun canonicalQuality(raw: String): String = when (raw.lowercase()) {
+            "webrip" -> "WEBRip"
+            "web-dl", "webdl" -> "WEB-DL"
+            "bluray", "blu-ray" -> "BluRay"
+            "hdtv" -> "HDTV"
+            "hdrip" -> "HDRip"
+            "cam" -> "CAM"
+            "4k" -> "4K"
+            else -> raw.lowercase()
+        }
+
         private fun toResource(
             gate: String,
             reqSeason: Int,
@@ -304,7 +336,7 @@ class ThenkiriDetector(
                 }
             }
             if (reqEpisode > 0 && (!hasEp || episode != reqEpisode)) return null
-            val quality = qualityRe.find(file)?.groupValues?.get(1)?.lowercase()
+            val quality = qualityFor(file)
             return ResourceDetector(
                 resourceId = "$PROVIDER_ID:${path.trimStart('/')}",
                 name = file,

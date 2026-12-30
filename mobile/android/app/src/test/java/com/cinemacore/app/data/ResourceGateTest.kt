@@ -35,6 +35,22 @@ class ResourceGateTest {
             root.getValue("direct_url").jsonPrimitive.content,
             ResourceGateResolver.parseDirectLink(directHtml),
         )
+        assertEquals(
+            root.getValue("gate_size").jsonPrimitive.content,
+            ResourceGateResolver.parseSizeLabel(html),
+        )
+        assertEquals(
+            root.getValue("gate_bytes").jsonPrimitive.content.toLong(),
+            ResourceGateResolver.parseFileSize(html),
+        )
+    }
+
+    @Test
+    fun `human size is a fallback when the exact byte count is absent`() {
+        val page = """<span class="statd">size</span><span>1.5 GB</span>"""
+        assertEquals("1.5 GB", ResourceGateResolver.parseSizeLabel(page))
+        assertEquals((1.5 * 1024 * 1024 * 1024).toLong(), ResourceGateResolver.parseFileSize(page))
+        assertEquals(0L, ResourceGateResolver.parseFileSize("<html>no size</html>"))
     }
 
     @Test

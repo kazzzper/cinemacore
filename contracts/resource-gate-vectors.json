@@ -1,5 +1,5 @@
 {
-  "gate_html": "<form name=\"F1\" method=\"POST\" action=\"\">\n<input type=\"hidden\" name=\"op\" value=\"download2\">\n<input type=\"hidden\" name=\"id\" value=\"REDACTEDCODE\">\n<input type=\"hidden\" name=\"rand\" value=\"\">\n<input type=\"hidden\" name=\"referer\" value=\"https://thenkiri.com/\">\n<input type=\"hidden\" name=\"method_free\" value=\"\">\n<input type=\"hidden\" name=\"method_premium\" value=\"\">\n</form>",
+  "gate_html": "<form name=\"F1\" method=\"POST\" action=\"\">\n<input type=\"hidden\" name=\"op\" value=\"download2\">\n<input type=\"hidden\" name=\"id\" value=\"REDACTEDCODE\">\n<input type=\"hidden\" name=\"rand\" value=\"\">\n<input type=\"hidden\" name=\"referer\" value=\"https://thenkiri.com/\">\n<input type=\"hidden\" name=\"method_free\" value=\"\">\n<input type=\"hidden\" name=\"method_premium\" value=\"\">\n</form>\n<div class=\"lft sec\">\n<span class=\"statd\">size</span>\n<span>120.0 MB</span>\n</div>\n<textarea readonly=\"\" style=\"width: 100%\">[URL=https://downloadwella.com/psglmpvc26vr/VisionQuest.S01E01.mkv.html]VisionQuest.S01E01.mkv -  125850401[/URL]</textarea>",
   "gate_fields": {
     "op": "download2",
     "id": "REDACTEDCODE",
@@ -9,5 +9,7 @@
     "method_premium": ""
   },
   "direct_html": "<p>This direct link will be available for your IP next 15 hours</p>\n<a href=\"https://dwbe01.downloadwella.com/d/REDACTEDTOKEN/The.Cat.In.The.Hat.(THENKIRI.COM).2026.WEBRip.DOWNLOADED.FROM.THENKIRI.COM.mkv\">\n<button class=\"downloadbtn\"><span id=\"direct_link\">Start download</span></button>\n</a>",
-  "direct_url": "https://dwbe01.downloadwella.com/d/REDACTEDTOKEN/The.Cat.In.The.Hat.(THENKIRI.COM).2026.WEBRip.DOWNLOADED.FROM.THENKIRI.COM.mkv"
+  "direct_url": "https://dwbe01.downloadwella.com/d/REDACTEDTOKEN/The.Cat.In.The.Hat.(THENKIRI.COM).2026.WEBRip.DOWNLOADED.FROM.THENKIRI.COM.mkv",
+  "gate_size": "120.0 MB",
+  "gate_bytes": 125850401
 }

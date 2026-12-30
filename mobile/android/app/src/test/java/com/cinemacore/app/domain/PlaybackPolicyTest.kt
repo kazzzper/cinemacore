@@ -257,6 +257,16 @@ class PlaybackPolicyTest {
     }
 
     @Test
+    fun `parse size reads raw bytes and human labels`() {
+        assertEquals(0L, PlaybackPolicy.parseSizeBytes(null))
+        assertEquals(0L, PlaybackPolicy.parseSizeBytes(""))
+        assertEquals(0L, PlaybackPolicy.parseSizeBytes("not a size"))
+        assertEquals(125850401L, PlaybackPolicy.parseSizeBytes("125850401"))
+        assertEquals((120.0 * 1024 * 1024).toLong(), PlaybackPolicy.parseSizeBytes("120.0 MB"))
+        assertEquals((1.5 * 1024 * 1024 * 1024).toLong(), PlaybackPolicy.parseSizeBytes("1.5 GB"))
+    }
+
+    @Test
     fun `format size stops scaling at terabytes`() {
         val rendered = PlaybackPolicy.formatSize(2048L * 1024 * 1024 * 1024)
 

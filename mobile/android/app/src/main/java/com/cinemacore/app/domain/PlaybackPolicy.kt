@@ -123,6 +123,25 @@ object PlaybackPolicy {
         else -> null
     }
 
+    /**
+     * Parses a human size label such as `"120.0 MB"` (or a raw byte count)
+     * into bytes on the same base-1024 scale as [formatSize]. Returns 0 when
+     * the input is absent or not a size.
+     */
+    fun parseSizeBytes(label: String?): Long {
+        val raw = label?.trim()?.takeIf { it.isNotEmpty() } ?: return 0L
+        raw.toLongOrNull()?.let { return it.coerceAtLeast(0L) }
+        val match = Regex("""(?i)^([0-9]+(?:\.[0-9]+)?)\s*(B|KB|MB|GB|TB)$""")
+            .matchEntire(raw) ?: return 0L
+        val value = match.groupValues[1].toDoubleOrNull()?.takeIf { it > 0 } ?: return 0L
+        val power = listOf("B", "KB", "MB", "GB", "TB")
+            .indexOf(match.groupValues[2].uppercase())
+        if (power < 0) return 0L
+        var bytes = value
+        repeat(power) { bytes *= 1024 }
+        return bytes.toLong().takeIf { it > 0 } ?: 0L
+    }
+
     fun formatSize(bytes: Long?): String? {
         val value = bytes?.takeIf { it > 0 } ?: return null
         val units = listOf("B", "KB", "MB", "GB", "TB")

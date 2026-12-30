@@ -512,6 +512,8 @@ class CinemacoreViewModel(private val container: AppContainer) : ViewModel() {
                     episode = resource.episode?.takeIf { it > 0 },
                     episodeTitle = null,
                     stream = stream,
+                    totalBytes = resolved.totalBytes.takeIf { it > 0 }
+                        ?: PlaybackPolicy.parseSizeBytes(resource.size),
                 ),
             ),
         )

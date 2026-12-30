@@ -316,6 +316,13 @@ private fun EpisodeRow(
                         color = CinemaColors.TextPrimary,
                     )
                 }
+                item.qualityLabel?.let { quality ->
+                    Text(
+                        text = quality,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CinemaColors.TextSecondary,
+                    )
+                }
                 Text(
                     text = item.status.name.lowercase().replaceFirstChar { it.uppercase() },
                     style = MaterialTheme.typography.bodySmall,

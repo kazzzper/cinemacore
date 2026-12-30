@@ -225,7 +225,8 @@ func (d *Detector) get(ctx context.Context, target string) (string, error) {
 var (
 	anchorRe     = regexp.MustCompile(`(?is)<a\b[^>]*\bhref\s*=\s*"([^"]+)"`)
 	titleYear    = regexp.MustCompile(`\((\d{4})\)`)
-	qualityRe    = regexp.MustCompile(`(?i)\b(2160p|1080p|720p|480p|360p)\b`)
+	resolutionRe = regexp.MustCompile(`(?i)\b(2160p|1080p|720p|480p|360p|4k)\b`)
+	sourceRe     = regexp.MustCompile(`(?i)\b(webrip|web-dl|webdl|bluray|blu-ray|hdtv|hdrip|cam)\b`)
 	episodeRe    = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:[^0-9]|$)`)
 	nonAlnumRe   = regexp.MustCompile(`[^a-z0-9 ]+`)
 	spaceRe      = regexp.MustCompile(`\s+`)
@@ -306,7 +307,14 @@ func titleMatches(postName, reqTitle string) bool {
 	}
 	pClean := strings.TrimSpace(titleNoiseRe.ReplaceAllString(p, ""))
 	qClean := strings.TrimSpace(titleNoiseRe.ReplaceAllString(q, ""))
-	return pClean == qClean
+	if pClean == qClean {
+		return true
+	}
+	// WordPress search treats "Vision Quest" and "VisionQuest" as the same
+	// title; the detector should too instead of dropping the matching post.
+	compactP := strings.ReplaceAll(pClean, " ", "")
+	compactQ := strings.ReplaceAll(qClean, " ", "")
+	return compactP != "" && compactP == compactQ
 }
 
 func matchingPosts(posts []wpPost, title string, req resources.Request) []wpPost {
@@ -399,10 +407,7 @@ func toResource(gate string, req resources.Request, seasonOverride int) (models.
 	if req.Episode > 0 && (!hasEp || episode != req.Episode) {
 		return models.ResourceDetector{}, false
 	}
-	quality := ""
-	if m := qualityRe.FindStringSubmatch(file); m != nil {
-		quality = strings.ToLower(m[1])
-	}
+	quality := fileQuality(file)
 	item := models.ResourceDetector{
 		ResourceID: ID + ":" + strings.TrimPrefix(u.Path, "/"),
 		Name:       file,
@@ -414,6 +419,54 @@ func toResource(gate string, req resources.Request, seasonOverride int) (models.
 		Episode:    episode,
 	}
 	return item, true
+}
+
+// fileQuality prefers a resolution marker, then the release source, then the
+// container extension so Thenkiri's unlabeled files still have a useful label.
+func fileQuality(file string) string {
+	if m := resolutionRe.FindStringSubmatch(file); m != nil {
+		return canonicalQuality(m[1])
+	}
+	if m := sourceRe.FindStringSubmatch(file); m != nil {
+		return canonicalQuality(m[1])
+	}
+	if dot := strings.LastIndex(file, "."); dot >= 0 && dot < len(file)-1 {
+		ext := strings.ToLower(file[dot+1:])
+		if len(ext) >= 2 && len(ext) <= 5 {
+			valid := true
+			for _, r := range ext {
+				if r < 'a' || r > 'z' {
+					valid = false
+					break
+				}
+			}
+			if valid {
+				return strings.ToUpper(ext)
+			}
+		}
+	}
+	return ""
+}
+
+func canonicalQuality(raw string) string {
+	switch strings.ToLower(raw) {
+	case "webrip":
+		return "WEBRip"
+	case "web-dl", "webdl":
+		return "WEB-DL"
+	case "bluray", "blu-ray":
+		return "BluRay"
+	case "hdtv":
+		return "HDTV"
+	case "hdrip":
+		return "HDRip"
+	case "cam":
+		return "CAM"
+	case "4k":
+		return "4K"
+	default:
+		return strings.ToLower(raw)
+	}
 }
 
 // sessionEpisode reads SxxEyy from a file name.

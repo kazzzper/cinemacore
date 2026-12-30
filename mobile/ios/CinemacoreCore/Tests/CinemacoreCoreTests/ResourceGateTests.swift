@@ -5,6 +5,8 @@ import Testing
 private struct GateVectors: Decodable {
     let gate_html: String
     let gate_fields: [String: String]
+    let gate_size: String
+    let gate_bytes: Int64
     let direct_html: String
     let direct_url: String
 }
@@ -31,6 +33,15 @@ private func loadGateVectors() throws -> GateVectors {
     }
     let direct = try #require(ResourceGateResolver.directLink(from: vectors.direct_html))
     #expect(direct.absoluteString == vectors.direct_url)
+    #expect(ResourceGateResolver.sizeLabel(from: vectors.gate_html) == vectors.gate_size)
+    #expect(ResourceGateResolver.fileSize(from: vectors.gate_html) == vectors.gate_bytes)
+}
+
+@Test func gateParser_fallsBackToHumanSizeWhenExactCountIsMissing() {
+    let page = #"<span class="statd">size</span><span>1.5 GB</span>"#
+    #expect(ResourceGateResolver.sizeLabel(from: page) == "1.5 GB")
+    #expect(ResourceGateResolver.fileSize(from: page) == Int64(1.5 * 1024 * 1024 * 1024))
+    #expect(ResourceGateResolver.fileSize(from: "<html>no size</html>") == 0)
 }
 
 @Test func gateParser_rejectsPagesWithoutFormOrWrongHost() {

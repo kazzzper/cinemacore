@@ -23,7 +23,15 @@ private let page = #"""
 @Test func thenkiriTitleMatchesIgnoresReleaseNoise() {
     #expect(ThenkiriDetector.titleMatches(postName: "Some Show Season 1", reqTitle: "Some Show"))
     #expect(ThenkiriDetector.titleMatches(postName: "Some Show", reqTitle: "some show"))
+    #expect(ThenkiriDetector.titleMatches(postName: "VisionQuest S01 (Complete)", reqTitle: "Vision Quest"))
     #expect(!ThenkiriDetector.titleMatches(postName: "Other Show", reqTitle: "Some Show"))
+}
+
+@Test func thenkiriQualityFallsBackToSourceOrContainer() {
+    #expect(ThenkiriDetector.quality(for: "Some.Show.S01E01.1080p.WEB-DL.mkv") == "1080p")
+    #expect(ThenkiriDetector.quality(for: "Movie.2026.WEBRip.mkv") == "WEBRip")
+    #expect(ThenkiriDetector.quality(for: "VisionQuest.S01E01.(NKIRI.COM).mkv") == "MKV")
+    #expect(ThenkiriDetector.quality(for: "clip") == nil)
 }
 
 @Test func thenkiriSearchQueriesStripDubTagsAndPreferYear() {

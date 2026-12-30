@@ -629,6 +629,14 @@ private fun DownloadRowView(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }
+                item.qualityLabel?.let { quality ->
+                    Text(
+                        text = quality,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CinemaColors.TextSecondary,
+                        maxLines = 1,
+                    )
+                }
                 Text(
                     text = statusLabel(item.status),
                     style = MaterialTheme.typography.labelMedium,
@@ -1047,7 +1055,10 @@ private fun statusLabel(status: DownloadStatus): String = stringResource(
 
 @Composable
 private fun detailText(item: DownloadItem): String? = when (item.status) {
-    DownloadStatus.QUEUED -> stringResource(R.string.downloads_waiting)
+    DownloadStatus.QUEUED -> listOfNotNull(
+        item.sizeText,
+        stringResource(R.string.downloads_waiting),
+    ).joinToString(" \u00B7 ")
     DownloadStatus.FAILED -> null
     DownloadStatus.COMPLETED -> {
         val size = item.sizeText

@@ -27,6 +27,27 @@ func TestParseGate_FormFields(t *testing.T) {
 	if gate.Fields["op"] != "download2" || gate.Fields["id"] != "REDACTEDCODE" {
 		t.Errorf("unexpected fields: %#v", gate.Fields)
 	}
+	if gate.Size != "120.0 MB" {
+		t.Errorf("Size = %q, want 120.0 MB", gate.Size)
+	}
+	if gate.Bytes != 125850401 {
+		t.Errorf("Bytes = %d, want 125850401", gate.Bytes)
+	}
+}
+
+func TestSizeLabel_FallbackToHumanSize(t *testing.T) {
+	page := `<span class="statd">size</span><span>1.5 GB</span>`
+	gate, err := ParseGate(`<form name="F1"><input name="op" value="download2"><input name="id" value="x"></form>` + page)
+	if err != nil {
+		t.Fatalf("ParseGate: %v", err)
+	}
+	if gate.Size != "1.5 GB" {
+		t.Fatalf("Size = %q", gate.Size)
+	}
+	want := int64(1.5 * 1024 * 1024 * 1024)
+	if gate.Bytes != want {
+		t.Fatalf("Bytes = %d, want %d", gate.Bytes, want)
+	}
 }
 
 func TestParseGate_MissingForm_Errors(t *testing.T) {
@@ -69,6 +90,8 @@ func TestSharedVectors_MatchGoParser(t *testing.T) {
 	var v struct {
 		GateHTML   string            `json:"gate_html"`
 		GateFields map[string]string `json:"gate_fields"`
+		GateSize   string            `json:"gate_size"`
+		GateBytes  int64             `json:"gate_bytes"`
 		DirectHTML string            `json:"direct_html"`
 		DirectURL  string            `json:"direct_url"`
 	}
@@ -83,6 +106,12 @@ func TestSharedVectors_MatchGoParser(t *testing.T) {
 		if got := gate.Fields[k]; got != want {
 			t.Errorf("field %s = %q, want %q", k, got, want)
 		}
+	}
+	if gate.Size != v.GateSize {
+		t.Errorf("Size = %q, want %q", gate.Size, v.GateSize)
+	}
+	if gate.Bytes != v.GateBytes {
+		t.Errorf("Bytes = %d, want %d", gate.Bytes, v.GateBytes)
 	}
 	got, err := ParseDirectLink(v.DirectHTML)
 	if err != nil {

@@ -32,7 +32,16 @@ class ThenkiriDetectorTest {
     fun titleMatchesIgnoresReleaseNoise() {
         assertTrue(ThenkiriDetector.titleMatches("Some Show Season 1", "Some Show"))
         assertTrue(ThenkiriDetector.titleMatches("Some Show", "some show"))
+        assertTrue(ThenkiriDetector.titleMatches("VisionQuest S01 (Complete)", "Vision Quest"))
         assertFalse(ThenkiriDetector.titleMatches("Other Show", "Some Show"))
+    }
+
+    @Test
+    fun qualityFallsBackToSourceOrContainer() {
+        assertEquals("1080p", ThenkiriDetector.qualityFor("Some.Show.S01E01.1080p.WEB-DL.mkv"))
+        assertEquals("WEBRip", ThenkiriDetector.qualityFor("Movie.2026.WEBRip.mkv"))
+        assertEquals("MKV", ThenkiriDetector.qualityFor("VisionQuest.S01E01.(NKIRI.COM).mkv"))
+        assertEquals(null, ThenkiriDetector.qualityFor("clip"))
     }
 
     @Test

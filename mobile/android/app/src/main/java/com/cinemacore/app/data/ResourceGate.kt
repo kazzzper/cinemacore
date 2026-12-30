@@ -1,5 +1,6 @@
 package com.cinemacore.app.data
 
+import com.cinemacore.app.domain.PlaybackPolicy
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,7 +11,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /** A resolved direct file URL and the referer its host expects. */
-data class ResolvedResource(val url: String, val referer: String)
+data class ResolvedResource(
+    val url: String,
+    val referer: String,
+    /** Exact file size advertised by the gate page, or 0 when absent. */
+    val totalBytes: Long = 0L,
+)
 
 /** Why a download gate could not be resolved, in user-facing words. */
 class ResourceGateException(message: String) : Exception(message)
@@ -44,6 +50,7 @@ class ResourceGateResolver(private val http: OkHttpClient) {
         } catch (error: IOException) {
             throw ResourceGateException("The download page is not reachable right now.")
         }
+        val gateBytes = parseFileSize(html)
         val fields = parseGateForm(html)
             ?: throw ResourceGateException("The download page has changed. Try again later.")
         val referer = fields["referer"]?.takeIf { it.isNotBlank() } ?: (gate.origin() + "/")
@@ -70,7 +77,11 @@ class ResourceGateResolver(private val http: OkHttpClient) {
         }
         val direct = parseDirectLink(body)
             ?: throw ResourceGateException("The direct download link is not available. Try again later.")
-        ResolvedResource(url = direct, referer = gateUrl)
+        ResolvedResource(
+            url = direct,
+            referer = gateUrl,
+            totalBytes = if (gateBytes > 0) gateBytes else parseFileSize(body),
+        )
     }
 
     companion object {
@@ -107,6 +118,25 @@ class ResourceGateResolver(private val http: OkHttpClient) {
             }
             return null
         }
+
+        /** Reads the human-readable size beside the gate form, e.g. `"120.0 MB"`. */
+        fun parseSizeLabel(html: String): String? {
+            val pattern = Regex(
+                """(?is)<span\b[^>]*\bclass\s*=\s*["'][^"']*\bstatd\b[^"']*["'][^>]*>\s*size\s*</span>\s*<span\b[^>]*>([^<]+)</span>""",
+            )
+            val label = pattern.find(html)?.groupValues?.get(1)?.let(::unescape)?.trim()
+            return label?.takeIf { it.isNotEmpty() }
+        }
+
+        /** Exact bytes from the forum-code block, falling back to the size label. */
+        fun parseFileSize(html: String): Long {
+            Regex("""(?i)-\s*(\d+)\s*\[/URL]""").find(html)?.groupValues?.get(1)
+                ?.toLongOrNull()?.takeIf { it > 0 }?.let { return it }
+            val label = parseSizeLabel(html) ?: return 0L
+            return parseHumanBytes(label)
+        }
+
+        fun parseHumanBytes(label: String): Long = PlaybackPolicy.parseSizeBytes(label)
 
         private fun attribute(tag: String, name: String): String {
             val pattern = Regex("(?i)\\b$name\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")

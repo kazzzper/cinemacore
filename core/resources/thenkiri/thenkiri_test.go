@@ -68,11 +68,70 @@ func TestFind_Movie(t *testing.T) {
 	if strings.Contains(it.URL, "dwbe") {
 		t.Errorf("URL must be the gate page, not the direct link: %q", it.URL)
 	}
-	if it.Quality != "" {
-		t.Errorf("sample name has no resolution, got quality %q", it.Quality)
+	if it.Quality != "WEBRip" {
+		t.Errorf("sample name has no resolution; source fallback should be WEBRip, got %q", it.Quality)
 	}
 	if it.Name != "The.Cat.In.The.Hat.(THENKIRI.COM).2026.WEBRip.DOWNLOADED.FROM.THENKIRI.COM.mkv" {
 		t.Errorf("unexpected name %q", it.Name)
+	}
+}
+
+func TestTitleMatches_SpacedCatalogTitle(t *testing.T) {
+	if !titleMatches("VisionQuest S01 (Complete)", "Vision Quest") {
+		t.Fatal("spaced catalog title should match the joined post title")
+	}
+	if !titleMatches("VisionQuest", "Vision Quest") {
+		t.Fatal("spaced catalogue title should match the joined post title")
+	}
+}
+
+func TestFind_SpacedTitleMatchesJoinedPostTitle(t *testing.T) {
+	var queries []string
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/wp-json/wp/v2/posts"):
+			queries = append(queries, r.URL.Query().Get("search"))
+			_, _ = w.Write([]byte(`[{"id":1,"link":"` + srv.URL + `/visionquest/","title":{"rendered":"VisionQuest S01 (Complete) | TV Series"}}]`))
+		case r.URL.Path == "/visionquest/":
+			_, _ = w.Write([]byte(`<a href="https://downloadwella.com/c1/VisionQuest.S01E01.(THENKIRI.COM).mkv.html">1</a>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	d := New(srv.Client())
+	d.base = srv.URL
+
+	items, err := d.Find(context.Background(), resources.Request{Title: "Vision Quest"})
+	if err != nil {
+		t.Fatalf("Find: %v", err)
+	}
+	if len(queries) == 0 || queries[0] != "Vision Quest" {
+		t.Fatalf("first WordPress query = %#v, want Vision Quest", queries)
+	}
+	if len(items) != 1 {
+		t.Fatalf("got %d items, want 1: %#v", len(items), items)
+	}
+	if items[0].Quality != "MKV" {
+		t.Errorf("quality = %q, want MKV fallback", items[0].Quality)
+	}
+	if items[0].Season != 1 || items[0].Episode != 1 {
+		t.Errorf("season/episode = %d/%d, want 1/1", items[0].Season, items[0].Episode)
+	}
+}
+
+func TestFileQuality_FallbackLabels(t *testing.T) {
+	cases := map[string]string{
+		"Some.Show.S01E01.1080p.WEB-DL.mkv":  "1080p",
+		"Movie.2026.WEBRip.mkv":              "WEBRip",
+		"VisionQuest.S01E01.(NKIRI.COM).mkv": "MKV",
+		"clip":                               "",
+	}
+	for input, want := range cases {
+		if got := fileQuality(input); got != want {
+			t.Errorf("fileQuality(%q) = %q, want %q", input, got, want)
+		}
 	}
 }
 

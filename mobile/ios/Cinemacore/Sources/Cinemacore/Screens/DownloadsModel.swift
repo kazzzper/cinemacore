@@ -37,6 +37,20 @@ final class DownloadsModel {
         var failedCount: Int { items.filter { $0.status == .failed }.count }
         var isFullyDownloaded: Bool { !items.isEmpty && items.allSatisfy(\.isFinished) }
 
+        /// The distinct quality labels represented by this title, in item
+        /// order, so a movie or a uniform season shows one label and a mixed
+        /// season does not silently hide one of them.
+        var qualityLabel: String? {
+            var seen = Set<String>()
+            var labels: [String] = []
+            for item in items {
+                let label = item.quality.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !label.isEmpty, seen.insert(label).inserted else { continue }
+                labels.append(label)
+            }
+            return labels.isEmpty ? nil : labels.joined(separator: "/")
+        }
+
         /// The most urgent state across the title's episodes: something moving
         /// outranks something waiting, which outranks something broken.
         var status: DownloadStatus {
@@ -119,19 +133,32 @@ final class DownloadsModel {
     /// The measured line under an episode row: bytes, percentage, and ETA when
     /// known. A failed row returns `nil` because the failure reason replaces it.
     func detailText(for item: DownloadItem) -> String? {
+        let quality = item.quality.trimmingCharacters(in: .whitespacesAndNewlines)
+        let qualityLabel = quality.isEmpty ? nil : quality
         switch item.status {
         case .queued:
-            return "Waiting to start"
+            return Self.joinMetadata([qualityLabel, item.sizeText, "Waiting to start"])
         case .failed:
-            return nil
+            return qualityLabel
         case .completed:
-            return item.sizeText.map { "\($0) · Available offline" }
+            return Self.joinMetadata([qualityLabel, item.sizeText, "Available offline"])
         case .paused, .downloading:
-            guard let total = item.sizeText else { return "Starting…" }
+            guard let total = item.sizeText else {
+                return Self.joinMetadata([qualityLabel, "Starting…"])
+            }
             var text = "\(Self.sizeText(item.bytesWritten)) of \(total)"
             if let eta = etaText(for: item) { text += " · \(eta)" }
-            return text
+            return Self.joinMetadata([qualityLabel, text])
         }
+    }
+
+    private static func joinMetadata(_ parts: [String?]) -> String? {
+        let present = parts.compactMap { part -> String? in
+            guard let part else { return nil }
+            let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        return present.isEmpty ? nil : present.joined(separator: " · ")
     }
 
     /// `"4m left"`, or `nil` until two samples make an estimate honest.

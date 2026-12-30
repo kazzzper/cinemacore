@@ -239,7 +239,12 @@ public actor ThenkiriDetector {
         let noise = #"(?i)\b(?:season\s+\d+(?:\s*[-–]\s*\d+)?|s\d{1,2}(?:\s*e\d{1,3})?|episode\s+\d+|ep\s*\d+|complete(?:\s+series|\s+season)?|full\s+movie|series|movie|hindi\s+dubbed|dual\s+audio|web\s*-?rip|web\s*-?dl|blu\s*-?ray|hdrip|hdcam)\b.*$"#
         let pClean = replacing(noise, in: p, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         let qClean = replacing(noise, in: q, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return pClean == qClean
+        if pClean == qClean { return true }
+        // WordPress search treats "Vision Quest" and "VisionQuest" as the same
+        // title; the detector should too instead of dropping the matching post.
+        let compactP = pClean.replacingOccurrences(of: " ", with: "")
+        let compactQ = qClean.replacingOccurrences(of: " ", with: "")
+        return !compactP.isEmpty && compactP == compactQ
     }
 
     static func normalize(_ value: String) -> String {
@@ -314,12 +319,7 @@ public actor ThenkiriDetector {
             }
         }
         if reqEpisode > 0 && (!hasEp || episode != reqEpisode) { return nil }
-        var quality: String?
-        if let match = firstMatch(#"(?i)\b(2160p|1080p|720p|480p|360p)\b"#, in: file),
-           match.numberOfRanges > 1,
-           let range = Range(match.range(at: 1), in: file) {
-            quality = String(file[range]).lowercased()
-        }
+        let quality = Self.quality(for: file)
         let trimmedPath = path.hasPrefix("/") ? String(path.dropFirst()) : path
         return ResourceDetector(
             resourceId: "\(providerID):\(trimmedPath)",
@@ -344,6 +344,43 @@ public actor ThenkiriDetector {
             return (0, 0, false)
         }
         return (s, e, true)
+    }
+
+    /// Prefers a resolution marker, then the release source, then the
+    /// container extension so Thenkiri's unlabeled files still have a label.
+    static func quality(for file: String) -> String? {
+        let resolution = #"(?i)\b(2160p|1080p|720p|480p|360p|4k)\b"#
+        if let match = firstMatch(resolution, in: file),
+           match.numberOfRanges > 1,
+           let range = Range(match.range(at: 1), in: file) {
+            return canonicalQuality(String(file[range]))
+        }
+        let source = #"(?i)\b(webrip|web-dl|webdl|bluray|blu-ray|hdtv|hdrip|cam)\b"#
+        if let match = firstMatch(source, in: file),
+           match.numberOfRanges > 1,
+           let range = Range(match.range(at: 1), in: file) {
+            return canonicalQuality(String(file[range]))
+        }
+        if let dot = file.lastIndex(of: ".") {
+            let ext = String(file[file.index(after: dot)...])
+            if (2...5).contains(ext.count), ext.allSatisfy({ $0.isASCII && $0.isLetter }) {
+                return ext.uppercased()
+            }
+        }
+        return nil
+    }
+
+    static func canonicalQuality(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "webrip": return "WEBRip"
+        case "web-dl", "webdl": return "WEB-DL"
+        case "bluray", "blu-ray": return "BluRay"
+        case "hdtv": return "HDTV"
+        case "hdrip": return "HDRip"
+        case "cam": return "CAM"
+        case "4k": return "4K"
+        default: return raw.lowercased()
+        }
     }
 
     private static func firstMatch(_ pattern: String, in text: String) -> NSTextCheckingResult? {

@@ -90,4 +90,7 @@ data class DownloadItem(
             bytesWritten > 0 -> PlaybackPolicy.formatSize(bytesWritten)
             else -> null
         }
+
+    val qualityLabel: String?
+        get() = quality.trim().takeIf { it.isNotEmpty() }
 }

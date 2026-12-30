@@ -244,6 +244,15 @@ struct DownloadItemTests {
         #expect(makeItem(totalBytes: 3 * 1024 * 1024 * 1024 / 2).sizeText == "1.5 GB")
     }
 
+    @Test("a stream size label seeds the queued item's byte total")
+    func streamSizeBytes() {
+        #expect(StreamRendition(quality: "1080p", url: "https://cdn.test/a.mp4", size: "120.0 MB").sizeBytes
+            == Int64(120.0 * 1024 * 1024))
+        #expect(StreamRendition(quality: "1080p", url: "https://cdn.test/a.mp4", size: "125850401").sizeBytes
+            == 125850401)
+        #expect(StreamRendition(quality: "1080p", url: "https://cdn.test/a.mp4").sizeBytes == 0)
+    }
+
     @Test("remainingBytes never goes negative")
     func remaining() {
         #expect(makeItem(totalBytes: 1000, bytesWritten: 400).remainingBytes == 600)

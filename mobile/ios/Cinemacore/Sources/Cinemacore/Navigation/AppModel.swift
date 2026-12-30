@@ -740,7 +740,7 @@ final class AppModel {
             referer: rendition.referer,
             container: container,
             status: .queued,
-            totalBytes: 0,
+            totalBytes: rendition.sizeBytes,
             bytesWritten: 0,
             attempts: 0,
             failure: nil,
@@ -845,6 +845,12 @@ final class AppModel {
             episode: episode,
             quality: quality
         )
+        let parsedResourceSize = resource.size.flatMap { raw -> Int64? in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let bytes = Int64(trimmed), bytes > 0 { return bytes }
+            return ResourceGateResolver.byteCount(fromSize: trimmed)
+        } ?? 0
+        let totalBytes = resolved.totalBytes > 0 ? resolved.totalBytes : parsedResourceSize
         let item = DownloadItem(
             id: id,
             subjectID: subject.id,
@@ -858,6 +864,7 @@ final class AppModel {
             referer: resolved.referer,
             container: container,
             status: .queued,
+            totalBytes: totalBytes,
             localFileName: Self.fileName(for: id, container: container)
         )
         return await enqueue([item], requested: 1, failed: 0, reason: nil)

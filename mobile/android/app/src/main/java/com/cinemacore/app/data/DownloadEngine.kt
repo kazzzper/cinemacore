@@ -39,6 +39,8 @@ data class DownloadRequest(
     val episode: Int?,
     val episodeTitle: String?,
     val stream: StreamRendition,
+    /** Exact size from a resolved detector gate, when one was available. */
+    val totalBytes: Long = 0L,
 )
 
 data class EnqueueResult(
@@ -128,6 +130,11 @@ class DownloadEngine(
                 referer = request.stream.referer,
                 container = container,
                 status = DownloadStatus.QUEUED,
+                totalBytes = if (request.totalBytes > 0) {
+                    request.totalBytes
+                } else {
+                    PlaybackPolicy.parseSizeBytes(request.stream.size)
+                },
                 createdAt = now,
                 updatedAt = now,
                 fileName = "$id.${container.assetExtension}",
