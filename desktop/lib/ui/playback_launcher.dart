@@ -37,6 +37,7 @@ const String pickStreamEmptyMessage =
 Map<String, String> mediaHeaders(StreamRendition stream) => {
       'User-Agent': mediaUserAgent,
       if (stream.cookie.isNotEmpty) 'Cookie': stream.cookie,
+      if (stream.referer.isNotEmpty) 'Referer': stream.referer,
     };
 
 /// Resolves play-info and opens the native player or the KindWeb web player.

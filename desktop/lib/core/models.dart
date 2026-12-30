@@ -236,6 +236,7 @@ class StreamRendition {
     required this.url,
     this.size = '',
     this.cookie = '',
+    this.referer = '',
     this.kind = '',
   });
 
@@ -243,6 +244,7 @@ class StreamRendition {
   final String url;
   final String size;
   final String cookie;
+  final String referer;
   final String kind;
 
   bool get isWeb => kind == 'web';
@@ -252,6 +254,7 @@ class StreamRendition {
         url: _asString(json['url']),
         size: _asString(json['size']),
         cookie: _asString(json['cookie']),
+        referer: _asString(json['referer']),
         kind: _asString(json['kind']),
       );
 }
