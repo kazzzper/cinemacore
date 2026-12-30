@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.1-beta.8] - 2026-12-30
+
+### Features
+
+- **desktop:** polish UI, caching, boot screen, and Linux/Windows CI
+- **desktop:** polish shell and fix UI-check regressions
+- **desktop:** build Flutter desktop app with libmpv and KindWeb
+
+### Bug Fixes
+
+- **desktop:** forward optional rendition referer to the player
+- **downloads:** show file size in download picker
+- **downloads:** show detector file size and quality
+- **resources:** find Thenkiri downloads reliably
+
+### Other
+
+- **desktop:** add Linux WebKit dependency and build scripts
+
 ## [0.1.1-beta.7] - 2026-12-27
 
 ### Bug Fixes
