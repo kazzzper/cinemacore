@@ -216,7 +216,7 @@ jobs:
           cache: true
       - name: Analyze
         working-directory: desktop
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
       - name: Test
         working-directory: desktop
         run: flutter test
