@@ -8,7 +8,8 @@ RELEASE_DIR := $(CURDIR)/release
 .PHONY: help version check fmt tag changelog build test test-go test-swift test-android \
 	dev-ios dev-android \
 	ios-xtool ios-ipa ios-xcode ios-release android android-apk android-release \
-	tag-release release release-dry-run web
+	tag-release release release-dry-run web \
+	desktop-deps desktop-test desktop-build desktop-run
 
 help:
 	@printf '%s\n' \
@@ -37,11 +38,17 @@ help:
 	  '  make android-apk             debug APK alias' \
 	  '  make android-release         installable release APK (debug-signed without a keystore)' \
 	  '' \
+	  'Desktop' \
+	  '  make desktop-deps            install GTK/WebKitGTK/libmpv build dependencies' \
+	  '  make desktop-test            flutter analyze + desktop tests' \
+	  '  make desktop-build ARGS=debug   Go sidecar + Linux bundle (debug or release)' \
+	  '  make desktop-run             run the debug Linux bundle' \
+	  '' \
 	  'Releases' \
 	  '  make release-dry-run ARGS="patch --channel beta"' \
 	  '  make release ARGS="patch --channel beta"' \
 	  '' \
-	  'Docs: docs/BUILDING.md, RELEASING.md, docs/IOS-CI.md'
+	  'Docs: docs/BUILDING.md, RELEASING.md, docs/IOS-CI.md, desktop/README.md'
 
 version:
 	./scripts/generate-version
@@ -142,3 +149,15 @@ release:
 
 web:
 	@echo "No web app yet. Future web surfaces live in web/ — see web/README.md."
+
+desktop-deps:
+	./desktop/scripts/linux-deps.sh $(ARGS)
+
+desktop-test:
+	cd desktop && flutter analyze && flutter test
+
+desktop-build:
+	./desktop/scripts/build-linux.sh $(or $(ARGS),debug)
+
+desktop-run:
+	./desktop/scripts/run-linux.sh $(ARGS)
