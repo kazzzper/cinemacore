@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/models.dart';
@@ -55,11 +56,13 @@ class PosterImage extends StatelessWidget {
     required this.url,
     this.fit = BoxFit.cover,
     this.radius = 10,
+    this.cacheWidth = 420,
   });
 
   final String url;
   final BoxFit fit;
   final double radius;
+  final int cacheWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -74,10 +77,17 @@ class PosterImage extends StatelessWidget {
         : Image.network(
             url,
             fit: fit,
+            cacheWidth: cacheWidth,
             width: double.infinity,
             height: double.infinity,
             filterQuality: FilterQuality.medium,
-            errorBuilder: (_, _, _) => placeholder,
+            errorBuilder: (_, error, _) {
+              assert(() {
+                debugPrint('PosterImage failed for $url: $error');
+                return true;
+              }());
+              return placeholder;
+            },
             loadingBuilder: (context, widget, progress) =>
                 progress == null ? widget : placeholder,
           );
@@ -86,7 +96,7 @@ class PosterImage extends StatelessWidget {
   }
 }
 
-class CinemaPosterCard extends StatelessWidget {
+class CinemaPosterCard extends StatefulWidget {
   const CinemaPosterCard({
     super.key,
     required this.subject,
@@ -99,25 +109,55 @@ class CinemaPosterCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<CinemaPosterCard> createState() => _CinemaPosterCardState();
+}
+
+class _CinemaPosterCardState extends State<CinemaPosterCard> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
-    final height = width * 1.5;
+    final height = widget.width * 1.5;
+    final active = _hovered || _focused;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return SizedBox(
-      width: width,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: width,
-              height: height,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  PosterImage(url: subject.poster, radius: 10),
-                  if (subject.rating > 0)
-                    Positioned(
+      width: widget.width,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: InkWell(
+          onTap: widget.onTap,
+          onFocusChange: (value) => setState(() => _focused = value),
+          borderRadius: BorderRadius.circular(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AnimatedScale(
+                scale: (!reduceMotion && active) ? 1.03 : 1.0,
+                duration: const Duration(milliseconds: 150),
+                curve: Curves.easeOutCubic,
+                child: Container(
+                  width: widget.width,
+                  height: height,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: _focused
+                          ? CinemaColors.brand
+                          : _hovered
+                              ? Colors.white.withValues(alpha: 0.32)
+                              : Colors.transparent,
+                      width: _focused ? 1.5 : 1.0,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PosterImage(url: widget.subject.poster, radius: 0),
+                      if (widget.subject.rating > 0)
+                        Positioned(
                       top: 8,
                       right: 8,
                       child: Container(
@@ -132,7 +172,7 @@ class CinemaPosterCard extends StatelessWidget {
                             const Icon(LucideIcons.star, size: 11, color: Color(0xFFF5C518)),
                             const SizedBox(width: 3),
                             Text(
-                              subject.rating.toStringAsFixed(1),
+                              widget.subject.rating.toStringAsFixed(1),
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -143,24 +183,241 @@ class CinemaPosterCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              subject.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            if (subject.year > 0)
+              const SizedBox(height: 8),
               Text(
-                '${subject.year}',
+                widget.subject.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
+                style: Theme.of(context).textTheme.titleSmall,
               ),
+              if (widget.subject.year > 0)
+                Text(
+                  '${widget.subject.year}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class HorizontalRail extends StatefulWidget {
+  const HorizontalRail({
+    super.key,
+    required this.height,
+    required this.itemCount,
+    required this.gap,
+    required this.itemBuilder,
+  });
+
+  final double height;
+  final int itemCount;
+  final double gap;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  State<HorizontalRail> createState() => _HorizontalRailState();
+}
+
+class _HorizontalRailState extends State<HorizontalRail> {
+  final ScrollController _controller = ScrollController();
+  bool _hovered = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _scrollBy(double delta) {
+    if (!_controller.hasClients) return;
+    final max = _controller.position.maxScrollExtent;
+    final target = (_controller.offset + delta).clamp(0.0, max);
+    _controller.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: SizedBox(
+        height: widget.height,
+        child: Stack(
+          children: [
+            ListView.separated(
+              controller: _controller,
+              scrollDirection: Axis.horizontal,
+              itemCount: widget.itemCount,
+              separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+              itemBuilder: widget.itemBuilder,
+            ),
+            if (_hovered) ...[
+              Positioned(
+                left: 4,
+                top: 0,
+                bottom: 44,
+                child: Center(
+                  child: _RailArrowButton(
+                    icon: LucideIcons.chevronLeft,
+                    onTap: () => _scrollBy(-480),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 4,
+                top: 0,
+                bottom: 44,
+                child: Center(
+                  child: _RailArrowButton(
+                    icon: LucideIcons.chevronRight,
+                    onTap: () => _scrollBy(480),
+                  ),
+                ),
+              ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RailArrowButton extends StatelessWidget {
+  const _RailArrowButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: CinemaColors.canvas.withValues(alpha: 0.8),
+      shape: const CircleBorder(side: BorderSide(color: CinemaColors.separator)),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(icon, size: 18, color: CinemaColors.textPrimary),
+        ),
+      ),
+    );
+  }
+}
+
+class CastAvatar extends StatelessWidget {
+  const CastAvatar({super.key, required this.url, this.size = 64});
+
+  final String url;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = ColoredBox(
+      color: CinemaColors.elevated,
+      child: Center(
+        child: Icon(
+          LucideIcons.user,
+          size: size * 0.42,
+          color: CinemaColors.textSecondary,
+        ),
+      ),
+    );
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: CinemaColors.separator),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: url.isEmpty
+          ? fallback
+          : Image.network(
+              url,
+              fit: BoxFit.cover,
+              cacheWidth: (size * 2).round(),
+              errorBuilder: (_, _, _) => fallback,
+            ),
+    );
+  }
+}
+
+class CastAvatarCard extends StatefulWidget {
+  const CastAvatarCard({
+    super.key,
+    required this.member,
+    required this.onTap,
+  });
+
+  final CastMember member;
+  final VoidCallback onTap;
+
+  @override
+  State<CastAvatarCard> createState() => _CastAvatarCardState();
+}
+
+class _CastAvatarCardState extends State<CastAvatarCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 96,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: InkWell(
+          onTap: widget.member.name.isEmpty ? null : widget.onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Column(
+              children: [
+                AnimatedScale(
+                  scale: _hovered ? 1.05 : 1.0,
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOutCubic,
+                  child: CastAvatar(url: widget.member.avatar, size: 64),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  widget.member.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: CinemaColors.textPrimary,
+                      ),
+                ),
+                if (widget.member.role.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.member.role,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: CinemaColors.textSecondary,
+                        ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -368,39 +625,49 @@ class SplitScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: CinemaColors.canvas,
-      body: Column(
-        children: [
-          Container(
-            height: 60,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: const BoxDecoration(
-              color: CinemaColors.canvas,
-              border: Border(bottom: BorderSide(color: CinemaColors.separator)),
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: 'Back (Esc)',
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(LucideIcons.arrowLeft),
+    void goBack() => Navigator.of(context).maybePop();
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): goBack,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): goBack,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: CinemaColors.canvas,
+          body: Column(
+            children: [
+              Container(
+                height: 60,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: const BoxDecoration(
+                  color: CinemaColors.canvas,
+                  border: Border(bottom: BorderSide(color: CinemaColors.separator)),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Back (Esc)',
+                      onPressed: goBack,
+                      icon: const Icon(LucideIcons.arrowLeft),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    ...?actions,
+                  ],
                 ),
-                ...?actions,
-              ],
-            ),
+              ),
+              Expanded(child: child),
+            ],
           ),
-          Expanded(child: child),
-        ],
+        ),
       ),
     );
   }

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/api_client.dart';
 import '../core/app_services.dart';
 import '../core/models.dart';
+import '../core/sidecar_service.dart';
 import '../theme/cinema_theme.dart';
 import 'detail_screen.dart';
 import 'layout.dart';
@@ -31,17 +34,36 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _hasSearched = false;
   String? _error;
   String _lastQuery = '';
+  SidecarStatus? _lastSidecarStatus;
 
   @override
   void initState() {
     super.initState();
-    _loadTrending();
+    _lastSidecarStatus = widget.services.sidecar.status;
+    widget.services.sidecar.addListener(_onSidecarChanged);
+    if (_lastSidecarStatus == SidecarStatus.running ||
+        _lastSidecarStatus == SidecarStatus.unavailable) {
+      _loadTrending();
+    }
   }
 
   @override
   void dispose() {
+    widget.services.sidecar.removeListener(_onSidecarChanged);
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onSidecarChanged() {
+    final next = widget.services.sidecar.status;
+    if (next == _lastSidecarStatus) return;
+    _lastSidecarStatus = next;
+    if (next == SidecarStatus.running && _trending.isEmpty) {
+      // Let the caller apply the sidecar's base URI first.
+      Timer.run(() {
+        if (mounted) _loadTrending();
+      });
+    }
   }
 
   Future<void> _loadTrending() async {

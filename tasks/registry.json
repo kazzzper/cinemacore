@@ -1039,7 +1039,7 @@
       "owner": "buffy",
       "deps": [],
       "acceptance": "Work in feat/desktop-port branch at .worktrees/desktop; Flutter app in desktop/ talking to local Go server/sidecar; embedded libmpv player (hwdec=auto-safe, Cookie/User-Agent/Referer, subtitles & drift); KindWeb WebView with ad-block; ResourceGateResolver (contracts/resource-gate-vectors.json) + Range downloads + Save-to-Files; responsive UI matching docs/DESIGN.md across windowed to 4K",
-      "updatedAt": "2026-12-30T18:27:41.518Z",
+      "updatedAt": "2026-12-30T19:28:18.858Z",
       "links": []
     }
   ]

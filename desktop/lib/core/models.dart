@@ -365,3 +365,30 @@ class Ranking {
     );
   }
 }
+
+class Person {
+  const Person({
+    required this.name,
+    this.role = '',
+    this.avatar = '',
+    this.titles = const [],
+  });
+
+  final String name;
+  final String role;
+  final String avatar;
+  final List<Subject> titles;
+
+  factory Person.fromJson(Map<String, dynamic> json) {
+    final rawTitles = (json['titles'] as List<dynamic>?) ?? const [];
+    return Person(
+      name: _asString(json['name']),
+      role: _asString(json['role']),
+      avatar: _asString(json['avatar']),
+      titles: rawTitles
+          .whereType<Map<String, dynamic>>()
+          .map(Subject.fromJson)
+          .toList(growable: false),
+    );
+  }
+}

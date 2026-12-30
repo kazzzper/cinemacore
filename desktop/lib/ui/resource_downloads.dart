@@ -251,7 +251,7 @@ class _FindDownloadsFormState extends State<FindDownloadsForm> {
                 ),
               ),
               SizedBox(
-                width: 84,
+                width: 100,
                 child: TextField(
                   controller: _season,
                   keyboardType: TextInputType.number,
@@ -259,7 +259,7 @@ class _FindDownloadsFormState extends State<FindDownloadsForm> {
                 ),
               ),
               SizedBox(
-                width: 84,
+                width: 100,
                 child: TextField(
                   controller: _episode,
                   keyboardType: TextInputType.number,

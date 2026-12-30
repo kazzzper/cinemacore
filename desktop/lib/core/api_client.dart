@@ -245,5 +245,10 @@ class CinemacoreApiClient {
     return Ranking.fromJson(decoded);
   }
 
+  Future<Person> person(String name) async {
+    final decoded = await _getJson('/v1/person', query: {'name': name});
+    return Person.fromJson(decoded);
+  }
+
   void dispose() => _client.close();
 }

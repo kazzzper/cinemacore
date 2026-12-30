@@ -80,8 +80,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
     _controller = VideoController(
       _player,
-      configuration: const VideoControllerConfiguration(
-        enableHardwareAcceleration: true,
+      configuration: VideoControllerConfiguration(
+        enableHardwareAcceleration: widget.services.settings.hwdec != 'no',
       ),
     );
     _subscriptions.addAll([

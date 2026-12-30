@@ -6,6 +6,7 @@ import '../core/app_services.dart';
 import '../core/models.dart';
 import '../theme/cinema_theme.dart';
 import 'layout.dart';
+import 'person_screen.dart';
 import 'playback_launcher.dart';
 import 'resource_downloads.dart';
 import 'widgets.dart';
@@ -211,32 +212,29 @@ class _DetailScreenState extends State<DetailScreen> {
                         ),
                       ],
                       if (subject.cast.isNotEmpty) ...[
-                        const SizedBox(height: 20),
-                        Text('Cast', style: Theme.of(context).textTheme.titleMedium),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 8,
-                          children: [
-                            for (final member in subject.cast)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: CinemaColors.surface,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: CinemaColors.separator),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(member.name, style: Theme.of(context).textTheme.titleSmall),
-                                    if (member.role.isNotEmpty)
-                                      Text(member.role, style: Theme.of(context).textTheme.bodySmall),
-                                  ],
+                        const SizedBox(height: 28),
+                        const SectionTitle(title: 'Cast'),
+                        const SizedBox(height: 12),
+                        HorizontalRail(
+                          height: 138,
+                          itemCount: subject.cast.length,
+                          gap: 8,
+                          itemBuilder: (context, index) {
+                            final member = subject.cast[index];
+                            return CastAvatarCard(
+                              member: member,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => PersonScreen(
+                                    services: widget.services,
+                                    name: member.name,
+                                    initialRole: member.role,
+                                    initialAvatar: member.avatar,
+                                  ),
                                 ),
                               ),
-                          ],
+                            );
+                          },
                         ),
                       ],
                       if (subject.isSeries) ...[
@@ -290,30 +288,27 @@ class _DetailScreenState extends State<DetailScreen> {
                         const SizedBox(height: 30),
                         const SectionTitle(title: 'More like this'),
                         const SizedBox(height: 12),
-                        SizedBox(
-                          height: metrics.posterHeight + 54,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: _related.length,
-                            separatorBuilder: (_, _) => const SizedBox(width: 12),
-                            itemBuilder: (context, index) {
-                              final item = _related[index];
-                              return CinemaPosterCard(
-                                subject: item,
-                                width: metrics.posterWidth,
-                                onTap: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => DetailScreen(
-                                        services: widget.services,
-                                        subject: item,
-                                      ),
+                        HorizontalRail(
+                          height: metrics.posterHeight + 56,
+                          itemCount: _related.length,
+                          gap: metrics.cardGap,
+                          itemBuilder: (context, index) {
+                            final item = _related[index];
+                            return CinemaPosterCard(
+                              subject: item,
+                              width: metrics.posterWidth,
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => DetailScreen(
+                                      services: widget.services,
+                                      subject: item,
                                     ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
                         ),
                       ],
                     ],
@@ -341,42 +336,65 @@ class _DetailHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: metrics.compact ? 240 : 340,
+    return Container(
+      height: metrics.compact ? 250 : 320,
+      decoration: const BoxDecoration(color: CinemaColors.surface),
+      clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          PosterImage(url: subject.poster, radius: 0),
+          Opacity(
+            opacity: 0.25,
+            child: PosterImage(url: subject.poster, radius: 0, cacheWidth: 720),
+          ),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Colors.black26, Colors.transparent, CinemaColors.canvas],
-                stops: [0, 0.45, 1],
+                colors: [Colors.black45, Colors.black54, CinemaColors.canvas],
+                stops: [0, 0.55, 1],
               ),
             ),
           ),
-          Positioned(
-            left: metrics.gutter,
-            right: metrics.gutter,
-            bottom: 20,
+          Padding(
+            padding: EdgeInsets.fromLTRB(metrics.gutter, 20, metrics.gutter, 20),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Expanded(
-                  child: Text(
-                    subject.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.headlineLarge,
+                if (!metrics.compact) ...[
+                  AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: CinemaColors.separator),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: PosterImage(url: subject.poster, radius: 0, cacheWidth: 420),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 16),
-                FilledButton.icon(
-                  onPressed: onPlay,
-                  icon: const Icon(LucideIcons.play, size: 18),
-                  label: Text(subject.isSeries ? 'Play first episode' : 'Play'),
+                  const SizedBox(width: 24),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text(
+                        subject.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.headlineLarge,
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: onPlay,
+                        icon: const Icon(LucideIcons.play, size: 17),
+                        label: Text(subject.isSeries ? 'Play first episode' : 'Play'),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
